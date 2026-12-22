@@ -9,6 +9,9 @@ COPY src ./src
 RUN pnpm build
 
 FROM node:22-alpine AS runtime
+# Runtime only needs node: take fixed Alpine packages and drop npm and its bundled modules, which the
+# image scan would otherwise report.
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production
 WORKDIR /app
 RUN corepack enable
