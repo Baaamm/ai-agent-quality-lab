@@ -1,0 +1,5 @@
+# Extra port for docker-compose.yml: pods in a kind cluster reach Langfuse through the gateway of the
+# "kind" Docker network. Used by the reisebot-simulate workflow.
+services:
+  langfuse-web:
+    ports: ["${KIND_GATEWAY:?set KIND_GATEWAY}:3000:3000"]

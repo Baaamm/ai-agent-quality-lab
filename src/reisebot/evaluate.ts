@@ -61,3 +61,30 @@ export async function evaluate(
 
 export const passedCount = (results: readonly CaseResult[]) =>
   results.filter((r) => r.passed).length;
+
+export interface Comparison {
+  /** Passed with the base config, fails with the new one. */
+  regressions: string[];
+  /** Cases of the base branch that no longer exist. */
+  removed: string[];
+  before: number;
+  after: number;
+}
+
+/** Both configs run on the new cases, so added cases do not count against the old state. */
+export async function compare(
+  base: BotConfig,
+  head: BotConfig,
+  cases: readonly Case[],
+  baseCases: readonly Case[],
+): Promise<Comparison> {
+  const before = await evaluate(base, cases);
+  const after = await evaluate(head, cases);
+  const ids = new Set(cases.map((c) => c.id));
+  return {
+    regressions: after.filter((r, i) => before[i]?.passed && !r.passed).map((r) => r.id),
+    removed: baseCases.filter((c) => !ids.has(c.id)).map((c) => c.id),
+    before: passedCount(before),
+    after: passedCount(after),
+  };
+}
