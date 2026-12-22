@@ -214,6 +214,12 @@ jobs:
           helm upgrade --install llm-eval-lab deploy/helm/llm-eval-lab \
             --namespace llm-eval-lab -f deploy/helm/values/kind.yaml --wait --timeout 3m
 
+      - name: Deploy the travel bot and its database
+        run: |
+          make -C deploy reisebot-deploy
+          kubectl -n reisebot-data rollout status statefulset/postgres --timeout 3m
+          kubectl -n llm-eval-lab rollout status deployment/reisebot --timeout 3m
+
       - name: Install logging (VictoriaLogs and Fluent Bit) and Prometheus
         run: |
           helm repo add vm https://victoriametrics.github.io/helm-charts/

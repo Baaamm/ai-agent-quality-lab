@@ -1,0 +1,18 @@
+# Replace REPO_URL with your repository. Create the Secrets first: make -C deploy reisebot-secrets
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reisebot
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/REPO_URL.git
+    targetRevision: main
+    path: deploy/helm/reisebot
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: llm-eval-lab
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

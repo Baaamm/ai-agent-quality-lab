@@ -1,0 +1,61 @@
+# Travel bot demo: bot, Postgres, Prometheus, Grafana. Everything bound to 127.0.0.1, no login.
+#
+#   docker compose -f docker-compose.reisebot.yml up -d --build      # http://localhost:8090
+#   docker compose -f docker-compose.reisebot.yml --profile llm up -d  # adds Ollama
+#
+# With a model: docker compose -f docker-compose.reisebot.yml exec ollama ollama pull <model>
+# then set REISEBOT_PROVIDER=ollama and OLLAMA_MODEL=<model> and run "up -d" again.
+name: reisebot
+
+services:
+  reisebot:
+    build: .
+    command: ["node", "dist/reisebot/cli.js", "serve"]
+    environment:
+      REISEBOT_HOST: 0.0.0.0
+      DATABASE_URL: postgres://reisebot:${REISEBOT_DB_PASSWORD:-local-only}@db:5432/reisebot
+      REISEBOT_PROVIDER: ${REISEBOT_PROVIDER:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      OLLAMA_BASE_URL: http://ollama:11434
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    ports: ["127.0.0.1:8090:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: reisebot
+      POSTGRES_DB: reisebot
+      POSTGRES_PASSWORD: ${REISEBOT_DB_PASSWORD:-local-only}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "reisebot"]
+      interval: 5s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ["./deploy/reisebot/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      # Local demo only: anonymous read access, port bound to 127.0.0.1.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+    volumes:
+      - ./deploy/reisebot/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./deploy/reisebot/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    ports: ["127.0.0.1:3001:3000"]
+
+  ollama:
+    profiles: [llm]
+    image: ollama/ollama:latest
+    volumes: ["ollama:/root/.ollama"]
+
+volumes:
+  db:
+  ollama:
