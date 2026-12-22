@@ -1,0 +1,4 @@
+# Managed by Ansible (role linux_hardening). Local changes are overwritten.
+{% for key, value in linux_hardening_sysctl.items() | sort %}
+{{ key }} = {{ value }}
+{% endfor %}

@@ -1,0 +1,8 @@
+llm-eval-lab
+Copyright 2026 the llm-eval-lab contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It deploys third-party open source services through Docker Compose
+(Langfuse, Qdrant, Apache AGE, PostgreSQL, ClickHouse, Valkey, SeaweedFS,
+Ollama, LiteLLM). They are not part of this repository and keep their own
+licenses; see the "Licenses" section of the README.

@@ -1,0 +1,32 @@
+# Values for the fluent/fluent-bit Helm chart (Apache-2.0).
+# Collects the application's container logs and ships them to VictoriaLogs.
+# Only the llm-eval-lab pods are collected, so the demo stays small.
+config:
+  inputs: |
+    [INPUT]
+        Name              tail
+        Tag               kube.*
+        Path              /var/log/containers/llm-eval-lab-*_llm-eval-lab_app-*.log
+        multiline.parser  cri
+        Mem_Buf_Limit     5MB
+        Skip_Long_Lines   On
+
+  filters: |
+    [FILTER]
+        Name                kubernetes
+        Match               kube.*
+        Merge_Log           On
+        Keep_Log            On
+        K8S-Logging.Parser  Off
+        K8S-Logging.Exclude Off
+
+  outputs: |
+    [OUTPUT]
+        Name               http
+        Match              kube.*
+        Host               victoria-logs-victoria-logs-single-server.logging.svc.cluster.local
+        Port               9428
+        URI                /insert/jsonline?_stream_fields=stream,kubernetes.pod_name&_msg_field=log&_time_field=date
+        Format             json_lines
+        Json_date_format   iso8601
+        Retry_Limit        5

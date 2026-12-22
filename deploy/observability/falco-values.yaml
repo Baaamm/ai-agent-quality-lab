@@ -1,0 +1,8 @@
+# Values for the falcosecurity/falco Helm chart (Apache-2.0). Optional, see enable_falco in deploy/infra/stacks/platform.
+driver:
+  # No kernel module: the modern eBPF probe ships inside the Falco binary.
+  kind: modern_ebpf
+# Events go to stdout; Fluent Bit (or kubectl logs) can pick them up from the falco namespace.
+tty: true
+falcosidekick:
+  enabled: false

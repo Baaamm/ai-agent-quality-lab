@@ -1,0 +1,89 @@
+# Default values. Environment specific values live in deploy/helm/values/.
+
+replicaCount: 2
+
+image:
+  repository: llm-eval-lab
+  # Never "latest": the Kyverno policy rejects it.
+  tag: local
+  pullPolicy: IfNotPresent
+
+# The service runs offline (mock model): no credentials, no outbound traffic.
+args: ["serve", "--offline"]
+
+logLevel: info
+
+service:
+  port: 8080
+
+# Optional Secret with the key "token". Without it the admin endpoint stays disabled.
+adminTokenSecret:
+  name: llm-eval-lab-admin
+  key: token
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8080"
+  prometheus.io/path: /metrics
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+probes:
+  readiness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  liveness:
+    initialDelaySeconds: 15
+    periodSeconds: 20
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+networkPolicy:
+  enabled: true
+  # Pods with these labels, in the same namespace, may call the service.
+  clientLabels:
+    app.kubernetes.io/role: client
+  prometheus:
+    enabled: true
+    namespace: monitoring
+    podLabels:
+      app.kubernetes.io/name: prometheus
+
+# Scheduled evaluation that feeds the quality alerts.
+eval:
+  enabled: false
+  schedule: "17 */6 * * *"
+  activeDeadlineSeconds: 600
+  args: ["eval-metrics", "--offline"]
+  pushgatewayUrl: http://prometheus-prometheus-pushgateway.monitoring.svc:9091
+  pushgatewayNamespace: monitoring
+  pushgatewayPort: 9091
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

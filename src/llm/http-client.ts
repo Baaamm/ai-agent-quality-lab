@@ -1,0 +1,192 @@
+import { z } from "zod";
+import {
+  type ChatClient,
+  type ChatRequest,
+  type ChatResponse,
+  type Embedder,
+  LlmError,
+  type ToolCall,
+} from "./types.js";
+
+export interface HttpLlmOptions {
+  /** e.g. http://ollama:11434/v1 or http://litellm:4000/v1 */
+  baseUrl: string;
+  apiKey?: string | undefined;
+  model: string;
+  timeoutMs?: number;
+  maxRetries?: number;
+  /** Injectable for tests. */
+  fetchImpl?: typeof fetch;
+}
+
+const chatResponseSchema = z.object({
+  model: z.string().optional(),
+  choices: z
+    .array(
+      z.object({
+        message: z.object({
+          content: z.string().nullable().optional(),
+          tool_calls: z
+            .array(
+              z.object({
+                id: z.string().optional(),
+                function: z.object({
+                  name: z.string(),
+                  arguments: z.union([z.string(), z.record(z.string(), z.unknown())]),
+                }),
+              }),
+            )
+            .optional(),
+        }),
+      }),
+    )
+    .min(1),
+  usage: z
+    .object({ prompt_tokens: z.number().optional(), completion_tokens: z.number().optional() })
+    .optional(),
+});
+
+const embeddingResponseSchema = z.object({
+  data: z.array(z.object({ index: z.number().optional(), embedding: z.array(z.number()) })),
+});
+
+function parseArguments(raw: string | Record<string, unknown>): { parsed: unknown; raw: string } {
+  if (typeof raw !== "string") return { parsed: raw, raw: JSON.stringify(raw) };
+  try {
+    return { parsed: JSON.parse(raw) as unknown, raw };
+  } catch {
+    return { parsed: undefined, raw };
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Minimal OpenAI-compatible client over plain HTTP (fetch). Works with Ollama and LiteLLM. */
+export class HttpLlmClient implements ChatClient, Embedder {
+  readonly name: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
+
+  constructor(private readonly options: HttpLlmOptions) {
+    this.name = options.model;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? 120_000;
+    this.maxRetries = options.maxRetries ?? 2;
+  }
+
+  async chat(request: ChatRequest): Promise<ChatResponse> {
+    const body = {
+      model: request.model ?? this.options.model,
+      temperature: request.temperature ?? 0,
+      ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
+      messages: request.messages.map((m) => ({
+        role: m.role,
+        content: m.content,
+        ...(m.name !== undefined ? { name: m.name } : {}),
+        ...(m.toolCallId !== undefined ? { tool_call_id: m.toolCallId } : {}),
+        ...(m.toolCalls !== undefined
+          ? {
+              tool_calls: m.toolCalls.map((c) => ({
+                id: c.id,
+                type: "function",
+                function: { name: c.name, arguments: c.rawArguments },
+              })),
+            }
+          : {}),
+      })),
+      ...(request.tools !== undefined && request.tools.length > 0
+        ? {
+            tools: request.tools.map((t) => ({
+              type: "function",
+              function: { name: t.name, description: t.description, parameters: t.parameters },
+            })),
+          }
+        : {}),
+    };
+    const json = await this.post("/chat/completions", body, request.signal);
+    const parsed = chatResponseSchema.safeParse(json);
+    if (!parsed.success)
+      throw new LlmError(`Unexpected chat response: ${parsed.error.message}`, false);
+    const choice = parsed.data.choices[0];
+    if (choice === undefined) throw new LlmError("Empty choices", false);
+    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map((c, i) => {
+      const args = parseArguments(c.function.arguments);
+      return {
+        id: c.id ?? `call_${i}`,
+        name: c.function.name,
+        arguments: args.parsed,
+        rawArguments: args.raw,
+      };
+    });
+    return {
+      content: choice.message.content ?? "",
+      toolCalls,
+      usage: {
+        promptTokens: parsed.data.usage?.prompt_tokens ?? 0,
+        completionTokens: parsed.data.usage?.completion_tokens ?? 0,
+      },
+      model: parsed.data.model ?? this.options.model,
+    };
+  }
+
+  async embed(texts: string[], model?: string): Promise<number[][]> {
+    const json = await this.post("/embeddings", {
+      model: model ?? this.options.model,
+      input: texts,
+    });
+    const parsed = embeddingResponseSchema.safeParse(json);
+    if (!parsed.success)
+      throw new LlmError(`Unexpected embeddings response: ${parsed.error.message}`, false);
+    return [...parsed.data.data]
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      .map((d) => d.embedding);
+  }
+
+  private async post(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
+    const url = `${this.options.baseUrl.replace(/\/$/, "")}${path}`;
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      try {
+        const timeout = AbortSignal.timeout(this.timeoutMs);
+        const res = await this.fetchImpl(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(this.options.apiKey !== undefined
+              ? { authorization: `Bearer ${this.options.apiKey}` }
+              : {}),
+          },
+          body: JSON.stringify(body),
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+        if (!res.ok) {
+          const retryable = res.status === 429 || res.status >= 500;
+          throw new LlmError(`HTTP ${res.status} from ${url}`, retryable, res.status);
+        }
+        return (await res.json()) as unknown;
+      } catch (err) {
+        lastError = err;
+        const retryable = err instanceof LlmError ? err.retryable : !(signal?.aborted ?? false);
+        if (!retryable || attempt === this.maxRetries) break;
+        await sleep(200 * 2 ** attempt);
+      }
+    }
+    if (lastError instanceof LlmError) throw lastError;
+    throw new LlmError(`Request to ${url} failed: ${String(lastError)}`, true);
+  }
+}
+
+/** Adapter exposing the embeddings endpoint with a fixed embedding model. */
+export class HttpEmbedder implements Embedder {
+  readonly name: string;
+  constructor(
+    private readonly client: HttpLlmClient,
+    private readonly model: string,
+  ) {
+    this.name = model;
+  }
+  embed(texts: string[]): Promise<number[][]> {
+    return this.client.embed(texts, this.model);
+  }
+}

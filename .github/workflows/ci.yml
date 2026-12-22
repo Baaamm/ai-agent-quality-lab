@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm licenses:check
+      - run: pnpm build
+      - name: Offline simulation (mock model, no services needed)
+        run: pnpm simulate:offline
+      - name: Strategy benchmark, small (3 strategies, 1 seed)
+        run: pnpm benchmark:offline --strategies rules,search-adaptive,rules+pareto --budget 20 --seeds 1 --noise 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulation-report
+          path: |
+            reports/latest.md
+            reports/latest.html
+            reports/latest-benchmark.md
+            reports/latest-benchmark.html
+      - name: Validate the Compose file
+        run: docker compose --profile sim --profile litellm config -q
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the application image
+        run: docker build -t llm-eval-lab:ci .
+      - name: Run the offline simulation inside the image
+        run: docker run --rm llm-eval-lab:ci node dist/cli.js simulate --offline
+      - name: Build the DeepEval sidecar image
+        run: docker build -t llm-eval-lab-deepeval:ci evals/deepeval-sidecar
+
+  promptfoo:
+    name: Promptfoo replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm simulate:offline
+      - name: Replay the attacks with Promptfoo against the weak and the improved system
+        run: pnpm promptfoo:offline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: promptfoo-results
+          path: reports/promptfoo-*.json
+
+  stack:
+    name: Stack smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (the full stack does not fit on the default runner disk)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+      - name: Pull every image of the stack (fails on a tag that does not exist)
+        run: docker compose --profile litellm pull --ignore-buildable
+      - name: Start the data stores and Langfuse
+        run: |
+          docker compose up -d --wait --wait-timeout 300 \
+            qdrant age langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
+      - name: Show state on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 80
+      - name: Stop
+        if: always()
+        run: docker compose down -v

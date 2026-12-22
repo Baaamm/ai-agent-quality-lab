@@ -1,0 +1,20 @@
+# Post-deploy tests. They run against the current kubectl context (kind in CI and locally):
+#   chainsaw test deploy/tests/chainsaw
+apiVersion: chainsaw.kyverno.io/v1alpha2
+kind: Configuration
+metadata:
+  name: llm-eval-lab
+spec:
+  timeouts:
+    apply: 30s
+    assert: 3m
+    cleanup: 1m
+    delete: 1m
+    error: 1m
+    exec: 3m
+  execution:
+    # One test at a time and in name order: 04 reads logs that 03 produced.
+    parallel: 1
+    failFast: true
+  cleanup:
+    skipDelete: false

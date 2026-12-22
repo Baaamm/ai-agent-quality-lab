@@ -1,0 +1,74 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: pod-security
+  annotations:
+    policies.kyverno.io/title: Hardened pods
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Least privilege for workloads: non-root, no privilege escalation, a read-only
+      root file system and no Linux capabilities. Namespace labels for the built-in
+      Pod Security Admission ask for a similar baseline; Kyverno adds the read-only
+      root file system and gives a readable message per rule.
+spec:
+  background: true
+  rules:
+    - name: run-as-non-root
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "Pods must set runAsNonRoot: true."
+        pattern:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+    - name: no-privilege-escalation
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "Containers must set allowPrivilegeEscalation: false."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+    - name: read-only-root-filesystem
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "Containers must set readOnlyRootFilesystem: true."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  readOnlyRootFilesystem: true
+    - name: drop-all-capabilities
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "Containers must drop ALL Linux capabilities."
+        foreach:
+          - list: request.object.spec.containers
+            deny:
+              conditions:
+                all:
+                  - key: ALL
+                    operator: AnyNotIn
+                    value: "{{ element.securityContext.capabilities.drop[] || `[]` }}"

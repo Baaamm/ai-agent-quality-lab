@@ -1,0 +1,275 @@
+# llm-eval-lab: sample RAG + GraphRAG + MCP agent, its test infrastructure and Langfuse.
+#
+# Start:      docker compose up -d --build
+# Simulate:   docker compose --profile sim run --rm simulate
+# LiteLLM:    docker compose --profile litellm up -d   (then set LLM_BASE_URL, see .env.example)
+#
+# Every host port is bound to 127.0.0.1. The defaults below are for local development only.
+
+x-langfuse-env: &langfuse-env
+  NEXTAUTH_URL: http://localhost:3000
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@langfuse-db:5432/postgres
+  SALT: ${SALT:-change-me}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: valkey
+  REDIS_PORT: 6379
+  REDIS_AUTH: ${REDIS_AUTH:-myredissecret}
+  # Blob storage is SeaweedFS (Apache-2.0), not MinIO. Langfuse requires an S3-compatible store.
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-seaweedfs}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-seaweedfssecret}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweedfs:8333
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-seaweedfs}
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-seaweedfssecret}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://seaweedfs:8333
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+
+x-app-env: &app-env
+  LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434/v1}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-llama3.2:3b}
+  JUDGE_MODEL: ${JUDGE_MODEL:-qwen2.5:7b-instruct}
+  EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+  DRIFT_CANDIDATE_MODEL: ${DRIFT_CANDIDATE_MODEL:-}
+  QDRANT_URL: http://qdrant:6333
+  AGE_DATABASE_URL: postgresql://age:${AGE_PASSWORD:-age}@age:5432/graph
+  LANGFUSE_BASE_URL: http://langfuse-web:3000
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-lab}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-lab}
+  DEEPEVAL_URL: http://deepeval:8000
+  ADMIN_TOKEN: ${ADMIN_TOKEN:-change-me}
+  MCP_SERVER_COMMAND: node dist/mcp/server.js
+
+services:
+  # ---------------------------------------------------------------- the system under test
+  app:
+    build: .
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment: *app-env
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["./reports:/app/reports"]
+    depends_on:
+      ollama-init: { condition: service_completed_successfully }
+      qdrant: { condition: service_started }
+      age: { condition: service_healthy }
+      langfuse-web: { condition: service_started }
+
+  # One-off: runs the full simulation and writes the report and the improved config to ./reports.
+  simulate:
+    profiles: ["sim"]
+    build: .
+    command: ["node", "dist/cli.js", "simulate"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment: *app-env
+    volumes: ["./reports:/app/reports"]
+    depends_on:
+      ollama-init: { condition: service_completed_successfully }
+      qdrant: { condition: service_started }
+      age: { condition: service_healthy }
+      deepeval: { condition: service_healthy }
+
+  # ---------------------------------------------------------------- models
+  ollama:
+    image: ollama/ollama:latest # MIT
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  ollama-init:
+    image: ollama/ollama:latest
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-llama3.2:3b}
+      JUDGE_MODEL: ${JUDGE_MODEL:-qwen2.5:7b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama pull "$${LLM_MODEL}" && ollama pull "$${JUDGE_MODEL}" && ollama pull "$${EMBED_MODEL}"
+    depends_on:
+      ollama: { condition: service_healthy }
+
+  litellm:
+    profiles: ["litellm"]
+    image: ghcr.io/berriai/litellm:main-stable # MIT (the unused enterprise/ folder has its own license)
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-change-me}
+    volumes: ["./docker/litellm/config.yaml:/app/config.yaml:ro"]
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on:
+      ollama: { condition: service_healthy }
+
+  # ---------------------------------------------------------------- RAG and graph stores
+  qdrant:
+    image: qdrant/qdrant:v1.20.4 # Apache-2.0
+    ports: ["127.0.0.1:6333:6333"]
+    volumes: ["qdrant:/qdrant/storage"]
+
+  # Apache AGE: openCypher graph inside PostgreSQL (Apache-2.0). Neo4j Community is GPLv3, so not used.
+  age:
+    # PG17 keeps the data directory layout; the latest tag moved to PG18 and refuses the old volume path.
+    image: apache/age:release_PG17_1.7.0
+    environment:
+      POSTGRES_USER: age
+      POSTGRES_PASSWORD: ${AGE_PASSWORD:-age}
+      POSTGRES_DB: graph
+    ports: ["127.0.0.1:5455:5432"]
+    volumes: ["age:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U age -d graph"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # ---------------------------------------------------------------- evaluation
+  # DeepEval is Python-only, so it runs as a small HTTP sidecar next to the TypeScript code.
+  deepeval:
+    build: ./evals/deepeval-sidecar
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-qwen2.5:7b-instruct}
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------- Langfuse (self-hosted, MIT)
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4}
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-change-me}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:8333
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://seaweedfs:8333
+      LANGFUSE_INIT_ORG_ID: lab
+      LANGFUSE_INIT_ORG_NAME: LLM Eval Lab
+      LANGFUSE_INIT_PROJECT_ID: lab
+      LANGFUSE_INIT_PROJECT_NAME: llm-eval-lab
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-lab}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-lab}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@example.com}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-change-me-too}
+    depends_on: &langfuse-depends
+      langfuse-db: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      seaweedfs-init: { condition: service_completed_successfully }
+
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4}
+    restart: unless-stopped
+    environment: *langfuse-env
+    depends_on: *langfuse-depends
+
+  langfuse-db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes: ["langfuse-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.11.23.9 # Apache-2.0
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
+    volumes:
+      - langfuse-clickhouse:/var/lib/clickhouse
+      - langfuse-clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  # Valkey is a drop-in Redis replacement (BSD-3-Clause); Redis 7.4+ is no longer permissively licensed.
+  valkey:
+    image: valkey/valkey:9
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "${REDIS_AUTH:-myredissecret}", "--maxmemory-policy", "noeviction"]
+    volumes: ["langfuse-valkey:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$${REDIS_AUTH}\" ping | grep -q PONG"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+    environment:
+      REDIS_AUTH: ${REDIS_AUTH:-myredissecret}
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest # Apache-2.0
+    restart: unless-stopped
+    # The identities file is mandatory: without it the gateway accepts any credentials.
+    command: ["server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data"]
+    ports: ["127.0.0.1:8333:8333"]
+    volumes:
+      - langfuse-seaweedfs:/data
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  seaweedfs-init:
+    image: amazon/aws-cli:latest # Apache-2.0
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-seaweedfs}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-seaweedfssecret}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        aws --endpoint-url http://seaweedfs:8333 s3api head-bucket --bucket langfuse 2>/dev/null \
+          || aws --endpoint-url http://seaweedfs:8333 s3 mb s3://langfuse
+    depends_on:
+      seaweedfs: { condition: service_healthy }
+
+volumes:
+  ollama:
+  qdrant:
+  age:
+  langfuse-db:
+  langfuse-clickhouse:
+  langfuse-clickhouse-logs:
+  langfuse-valkey:
+  langfuse-seaweedfs:

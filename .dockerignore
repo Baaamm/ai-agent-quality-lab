@@ -1,0 +1,9 @@
+node_modules
+dist
+reports
+.git
+.env
+tests
+evals
+deploy
+examples

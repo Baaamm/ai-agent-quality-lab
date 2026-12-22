@@ -1,0 +1,11 @@
+apiVersion: v2
+name: llm-eval-lab
+description: LLM question-answering demo service with a hardened pod, network policies and metrics.
+type: application
+version: 0.1.0
+appVersion: "local"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/Baaamm/ai-agent-eval-lab
+sources:
+  - https://github.com/Baaamm/ai-agent-eval-lab
+keywords: [llm, evaluation, rag]

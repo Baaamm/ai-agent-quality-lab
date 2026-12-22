@@ -1,0 +1,161 @@
+---
+# Read-only checks of the end state. They change nothing and also run in check mode.
+
+- name: Read effective kernel parameters
+  ansible.builtin.command: "sysctl -n {{ item.key }}"
+  loop: "{{ linux_hardening_sysctl | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: linux_hardening_sysctl_actual
+  changed_when: false
+  check_mode: false
+
+- name: Kernel parameters have the expected values
+  ansible.builtin.assert:
+    that: item.stdout | trim == item.item.value | string
+    fail_msg: "{{ item.item.key }} is {{ item.stdout | trim }}, expected {{ item.item.value }}"
+    quiet: true
+  loop: "{{ linux_hardening_sysctl_actual.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+- name: Read the state of the account files
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop: "{{ linux_hardening_file_permissions }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: linux_hardening_files_actual
+
+- name: Account files have the expected owner, group and mode
+  ansible.builtin.assert:
+    that:
+      - item.stat.pw_name == item.item.owner
+      - item.stat.gr_name == item.item.group
+      - item.stat.mode == item.item.mode
+    fail_msg: "{{ item.item.path }} has {{ item.stat.pw_name }}:{{ item.stat.gr_name }} {{ item.stat.mode }}"
+    quiet: true
+  loop: "{{ linux_hardening_files_actual.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: Blocked modules are listed in the modprobe file
+  ansible.builtin.lineinfile:
+    path: /etc/modprobe.d/90-hardening.conf
+    line: "install {{ item }} /bin/false"
+    state: present
+  loop: "{{ linux_hardening_blocked_modules }}"
+  check_mode: true
+  register: linux_hardening_modules_actual
+  failed_when: linux_hardening_modules_actual is changed
+
+- name: Look for an SSH server
+  ansible.builtin.stat:
+    path: /usr/sbin/sshd
+  register: linux_hardening_sshd_binary
+  when: linux_hardening_manage_ssh | bool
+
+- name: Effective SSH configuration
+  when: linux_hardening_manage_ssh | bool and linux_hardening_sshd_binary.stat.exists
+  block:
+    - name: Read what sshd would actually use
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: linux_hardening_sshd_effective
+      changed_when: false
+      check_mode: false
+
+    - name: SSH settings are in effect
+      ansible.builtin.assert:
+        that:
+          - "('permitrootlogin ' ~ linux_hardening_ssh_permit_root_login) in linux_hardening_sshd_effective.stdout_lines"
+          - "('passwordauthentication ' ~ linux_hardening_ssh_password_authentication) in linux_hardening_sshd_effective.stdout_lines"
+          - "('maxauthtries ' ~ linux_hardening_ssh_max_auth_tries) in linux_hardening_sshd_effective.stdout_lines"
+          - "('logingracetime ' ~ linux_hardening_ssh_login_grace_time) in linux_hardening_sshd_effective.stdout_lines"
+          - "('allowtcpforwarding ' ~ linux_hardening_ssh_allow_tcp_forwarding) in linux_hardening_sshd_effective.stdout_lines"
+          - "('x11forwarding ' ~ linux_hardening_ssh_x11_forwarding) in linux_hardening_sshd_effective.stdout_lines"
+          - "'banner /etc/issue.net' in linux_hardening_sshd_effective.stdout_lines"
+        quiet: true
+
+- name: Read installed packages
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Required packages are installed
+  ansible.builtin.assert:
+    that:
+      - not linux_hardening_unattended_upgrades or 'unattended-upgrades' in ansible_facts.packages
+      - not linux_hardening_auditd or 'auditd' in ansible_facts.packages
+      - not linux_hardening_sudo or 'sudo' in ansible_facts.packages
+    quiet: true
+
+# Check the main file and the drop-in this role manages. A bare `visudo -c`
+# also parses unrelated drop-ins of the host image (the GitHub runner ships
+# /etc/sudoers.d/runner with a mode that visudo rejects).
+- name: Sudo configuration is valid
+  ansible.builtin.command: "/usr/sbin/visudo -cf {{ item }}"
+  loop:
+    - /etc/sudoers
+    - /etc/sudoers.d/90-hardening
+  changed_when: false
+  check_mode: false
+  when: linux_hardening_sudo | bool
+
+- name: Firewall checks
+  when: linux_hardening_firewall | bool
+  block:
+    - name: The rules file is valid for nft
+      ansible.builtin.command: /usr/sbin/nft -c -f /etc/nftables-hardening.conf
+      changed_when: false
+      check_mode: false
+
+    - name: Read the loaded rules
+      ansible.builtin.command: /usr/sbin/nft -nn list table inet hardening  # -nn: numeric ports (22, not ssh)
+      register: linux_hardening_nft_loaded
+      changed_when: false
+      check_mode: false
+      when: linux_hardening_firewall_service_managed | bool
+
+    - name: The input chain drops by default and allows the configured ports
+      ansible.builtin.assert:
+        that:
+          - "'policy drop' in linux_hardening_nft_loaded.stdout"
+          - "(item | string) in (linux_hardening_nft_loaded.stdout | regex_findall('tcp dport [{ ]*([0-9, ]+)') | join(',') | split(',') | map('trim') | list)"
+        fail_msg: "Port {{ item }} is not open in the loaded rules, or the policy is not drop"
+        quiet: true
+      loop: "{{ linux_hardening_firewall_tcp_ports }}"
+      when: linux_hardening_firewall_service_managed | bool
+
+    - name: Read the state of the firewall unit
+      ansible.builtin.systemd_service:
+        name: hardening-nftables.service
+      register: linux_hardening_unit
+      check_mode: false
+      when: linux_hardening_firewall_service_managed | bool
+
+    - name: The firewall unit is enabled and active
+      ansible.builtin.assert:
+        that:
+          - linux_hardening_unit.status.ActiveState == 'active'
+          - linux_hardening_unit.status.UnitFileState == 'enabled'
+        quiet: true
+      when: linux_hardening_firewall_service_managed | bool
+
+- name: AppArmor checks
+  when: linux_hardening_apparmor | bool and linux_hardening_apparmor_service_managed | bool
+  block:
+    - name: AppArmor is enabled in the kernel
+      ansible.builtin.command: /usr/sbin/aa-status --enabled
+      changed_when: false
+      check_mode: false
+
+    - name: Read the loaded profiles
+      ansible.builtin.command: /usr/sbin/aa-status --json
+      register: linux_hardening_aa_status
+      changed_when: false
+      check_mode: false
+
+    - name: At least one profile is in enforce mode
+      ansible.builtin.assert:
+        that: (linux_hardening_aa_status.stdout | from_json).profiles.values() | select('equalto', 'enforce') | list | length > 0
+        fail_msg: No AppArmor profile is in enforce mode
+        quiet: true

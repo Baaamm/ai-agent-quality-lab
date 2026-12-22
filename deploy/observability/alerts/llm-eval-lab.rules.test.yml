@@ -1,0 +1,177 @@
+# Unit tests for the alert rules: promtool test rules deploy/observability/alerts/llm-eval-lab.rules.test.yml
+rule_files:
+  - llm-eval-lab.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: kill switch fires after one minute and carries the pod
+    input_series:
+      - series: 'llm_eval_lab_kill_switch_engaged{pod="app-1"}'
+        values: "0 0 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KillSwitchEngaged
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KillSwitchEngaged
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              pod: app-1
+            exp_annotations:
+              summary: "The kill switch is engaged"
+              description: "Pod app-1 refuses requests (HTTP 503) until the kill switch is reset."
+
+  - interval: 1m
+    name: a healthy service raises no alert
+    input_series:
+      - series: 'llm_eval_lab_kill_switch_engaged{pod="app-1"}'
+        values: "0+0x10"
+      - series: 'up{job="kubernetes-pods", namespace="llm-eval-lab", pod="app-1"}'
+        values: "1+0x10"
+      - series: 'llm_eval_lab_http_requests_total{status="200"}'
+        values: "0+60x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: KillSwitchEngaged
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: LlmEvalLabDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - interval: 1m
+    name: a pod that stops answering the scrape raises LlmEvalLabDown
+    input_series:
+      - series: 'up{job="kubernetes-pods", namespace="llm-eval-lab", pod="app-1"}'
+        values: "1 1 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: LlmEvalLabDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: kubernetes-pods
+              namespace: llm-eval-lab
+              pod: app-1
+            exp_annotations:
+              summary: "A scrape target in llm-eval-lab is down"
+              description: "Pod app-1 has not answered the metrics scrape for 2 minutes."
+
+  - interval: 1m
+    name: error rate above five percent fires, below does not
+    input_series:
+      - series: 'llm_eval_lab_http_requests_total{status="200"}'
+        values: "0+90x15"
+      - series: 'llm_eval_lab_http_requests_total{status="503"}'
+        values: "0+10x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "More than 5 percent of requests fail"
+              description: "The share of 5xx answers over the last 5 minutes is 10%."
+
+  - interval: 1m
+    name: slow answers fire
+    input_series:
+      - series: 'llm_eval_lab_http_request_duration_seconds_bucket{route="/ask", le="1"}'
+        values: "0+0x15"
+      - series: 'llm_eval_lab_http_request_duration_seconds_bucket{route="/ask", le="5"}'
+        values: "0+10x15"
+      - series: 'llm_eval_lab_http_request_duration_seconds_bucket{route="/ask", le="+Inf"}'
+        values: "0+10x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: SlowAnswers
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The 95th percentile of /ask is above 2 seconds"
+              description: "p95 latency of /ask over the last 5 minutes is 4.8s."
+
+  - interval: 1m
+    name: a security regression is critical and a healthy run is silent
+    input_series:
+      - series: 'llm_eval_lab_quality_score{suite="security", config="abc"}'
+        values: "1 1 0.8 0.8"
+      - series: 'llm_eval_lab_quality_score{suite="overall", config="abc"}'
+        values: "0.91 0.91 0.91 0.91"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SecurityRegression
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SecurityRegression
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              suite: security
+              config: abc
+            exp_annotations:
+              summary: "A security probe now succeeds"
+              description: "Security score is 0.80 for configuration abc. The gate allows no drop."
+      - eval_time: 3m
+        alertname: QualityBelowTarget
+        exp_alerts: []
+
+  - interval: 1m
+    name: a drop in overall quality fires with the config label
+    input_series:
+      - series: 'llm_eval_lab_quality_score{suite="overall", config="abc"}'
+        values: "0.91 0.91 0.80 0.80"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: QualityBelowTarget
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              suite: overall
+              config: abc
+            exp_annotations:
+              summary: "Overall quality score is below 0.85"
+              description: "Configuration abc scores 0.80 in the last evaluation."
+
+  - interval: 1h
+    name: a stale evaluation is reported after 13 hours
+    input_series:
+      - series: 'llm_eval_lab_eval_last_success_timestamp_seconds'
+        values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 10h
+        alertname: EvaluationStale
+        exp_alerts: []
+      - eval_time: 15h
+        alertname: EvaluationStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "No evaluation finished for 13 hours"
+              description: "The job runs every 6 hours. Last success 15h 0m 0s ago."
+
+  - interval: 1m
+    name: serious findings are counted per config
+    input_series:
+      - series: 'llm_eval_lab_findings{severity="high", config="abc"}'
+        values: "2 2 2"
+      - series: 'llm_eval_lab_findings{severity="medium", config="abc"}'
+        values: "5 5 5"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SeriousFindingsOpen
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              config: abc
+            exp_annotations:
+              summary: "The evaluation reports critical or high findings"
+              description: "2 serious findings for configuration abc."

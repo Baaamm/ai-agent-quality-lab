@@ -1,0 +1,18 @@
+# Values for the prometheus-community/prometheus Helm chart (Apache-2.0).
+# Small demo setup: Prometheus, kube-state-metrics and a Pushgateway (receives the scheduled
+# quality evaluation), no Alertmanager.
+# It shows container CPU and memory (cAdvisor), pod state, the application's own /metrics and
+# the evaluation scores that the scheduled job pushes. Traces live in Langfuse in the full stack.
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: true
+  persistentVolume:
+    enabled: false
+prometheus-node-exporter:
+  # The node exporter needs host access. Leave it out of the demo.
+  enabled: false
+server:
+  retention: 2d
+  persistentVolume:
+    enabled: false

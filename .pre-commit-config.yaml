@@ -1,0 +1,46 @@
+# Install once: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: check-yaml
+        exclude: ^deploy/helm/llm-eval-lab/templates/
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict
+      - id: detect-private-key
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.35.1
+    hooks:
+      - id: yamllint
+        args: [-c, .yamllint.yaml, --strict]
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.7
+    hooks:
+      - id: actionlint
+  - repo: local
+    hooks:
+      - id: tofu-fmt
+        name: tofu fmt
+        entry: tofu fmt -check -recursive deploy/infra
+        language: system
+        pass_filenames: false
+        files: \.(tf|hcl)$
+      - id: tflint
+        name: tflint
+        entry: tflint --chdir deploy/infra --recursive
+        language: system
+        pass_filenames: false
+        files: \.(tf|hcl)$
+      - id: biome
+        name: biome
+        entry: pnpm exec biome check .
+        language: system
+        pass_filenames: false
+        files: \.(ts|json)$
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.0
+    hooks:
+      - id: gitleaks

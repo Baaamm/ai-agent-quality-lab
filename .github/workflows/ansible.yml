@@ -1,0 +1,79 @@
+name: ansible
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["deploy/ansible/**", ".github/workflows/ansible.yml", ".yamllint.yaml"]
+  pull_request:
+    paths: ["deploy/ansible/**", ".github/workflows/ansible.yml", ".yamllint.yaml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ansible-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: deploy/ansible
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: deploy/ansible/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Syntax check
+        run: |
+          for playbook in playbooks/*.yml; do
+            ansible-playbook -i localhost, -c local -e target=all --syntax-check "$playbook"
+          done
+      - name: ansible-lint (production profile)
+        run: ansible-lint
+
+  converge:
+    # Applies the role to the runner itself (a fresh Ubuntu 24.04 VM), applies it a
+    # second time to prove idempotence, then audits the result with the verify playbook.
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: deploy/ansible/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Prepare the runner (SSH server, apt bindings for the system Python)
+        run: sudo apt-get install -y --no-install-recommends openssh-server python3-apt
+        working-directory: .
+      - name: Apply the role
+        run: |
+          set -euo pipefail
+          # The auditd service is not started here: a hosted runner does not
+          # promise audit support in its kernel. Package and rules are still checked.
+          ansible-playbook -i localhost, -c local -e target=all \
+            -e ansible_python_interpreter=/usr/bin/python3 \
+            -e linux_hardening_auditd_service_managed=false \
+            playbooks/harden.yml
+      - name: Apply again, nothing may change (idempotence)
+        run: |
+          set -euo pipefail
+          ansible-playbook -i localhost, -c local -e target=all \
+            -e ansible_python_interpreter=/usr/bin/python3 \
+            -e linux_hardening_auditd_service_managed=false \
+            playbooks/harden.yml | tee second-run.log
+          grep -E "changed=0 .*failed=0" second-run.log
+      - name: Verify the hardened state
+        run: |
+          ansible-playbook -i localhost, -c local -e target=all \
+            -e ansible_python_interpreter=/usr/bin/python3 \
+            -e linux_hardening_auditd_service_managed=false \
+            playbooks/verify.yml

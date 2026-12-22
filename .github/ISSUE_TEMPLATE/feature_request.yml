@@ -1,0 +1,14 @@
+name: Idea for a new test or feature
+description: A test suite, a metric, a failure mode or an optimizer rule that is missing
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should be tested or improved?
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How would you recognise a failure?
+      description: A finding code, a metric, an example question or attack.

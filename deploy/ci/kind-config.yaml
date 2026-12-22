@@ -1,0 +1,11 @@
+# kind cluster used by CI and by deploy/Makefile.
+# The default CNI (kindnet) does not enforce NetworkPolicy, so it is switched off
+# and Cilium is installed instead.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

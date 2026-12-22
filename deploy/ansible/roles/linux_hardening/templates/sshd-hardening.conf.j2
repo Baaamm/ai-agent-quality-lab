@@ -1,0 +1,17 @@
+# Managed by Ansible (role linux_hardening). Local changes are overwritten.
+PermitRootLogin {{ linux_hardening_ssh_permit_root_login }}
+PasswordAuthentication {{ linux_hardening_ssh_password_authentication }}
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PubkeyAuthentication yes
+MaxAuthTries {{ linux_hardening_ssh_max_auth_tries }}
+LoginGraceTime {{ linux_hardening_ssh_login_grace_time }}
+ClientAliveInterval {{ linux_hardening_ssh_client_alive_interval }}
+ClientAliveCountMax {{ linux_hardening_ssh_client_alive_count_max }}
+AllowTcpForwarding {{ linux_hardening_ssh_allow_tcp_forwarding }}
+X11Forwarding {{ linux_hardening_ssh_x11_forwarding }}
+Banner /etc/issue.net
+LogLevel VERBOSE
+{% if linux_hardening_ssh_allow_groups | length > 0 %}
+AllowGroups {{ linux_hardening_ssh_allow_groups | join(' ') }}
+{% endif %}

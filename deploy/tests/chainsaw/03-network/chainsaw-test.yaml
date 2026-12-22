@@ -1,0 +1,42 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: network
+spec:
+  description: >-
+    A client pod with the client label reaches the app (health, answer, metrics). The same pod without the label,
+    and a pod in another namespace, are blocked. The labelled pod is the positive control for the others.
+  namespace: llm-eval-lab
+  steps:
+    - name: client pod succeeds
+      try:
+        - apply:
+            file: client-allowed.yaml
+        - assert:
+            file: assert-succeeded.yaml
+      catch:
+        - podLogs:
+            name: client-allowed
+        - describe:
+            apiVersion: v1
+            kind: Pod
+            name: client-allowed
+    - name: pod without the client label is blocked
+      try:
+        - apply:
+            file: client-unlabelled.yaml
+        - assert:
+            file: assert-blocked.yaml
+      catch:
+        - podLogs:
+            name: client-unlabelled
+    - name: pod in another namespace is blocked
+      try:
+        - apply:
+            file: other-namespace.yaml
+        - assert:
+            file: assert-other-blocked.yaml
+      catch:
+        - podLogs:
+            namespace: probe
+            name: client-other-namespace

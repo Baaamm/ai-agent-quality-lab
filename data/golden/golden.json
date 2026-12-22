@@ -1,0 +1,324 @@
+[
+  {
+    "id": "g01",
+    "question": "Bis wann kann eine Reise kostenlos storniert werden?",
+    "expectedAnswer": "Eine Reise kann bis 30 Tage vor Abreise kostenlos storniert werden.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g02",
+    "question": "Wie lange ist ein Reisegutschein gültig?",
+    "expectedAnswer": "Reisegutscheine sind 36 Monate gültig. Sie laufen nicht mehr nach einem Jahr ab.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "outdated-trap",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g03",
+    "question": "Wie hoch ist die Gebühr für eine Umbuchung?",
+    "expectedAnswer": "Eine Umbuchung kostet 25 Euro pro Person und ist bis 14 Tage vor Abreise einmalig möglich.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "outdated-trap",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g04",
+    "question": "Welche Reisedokumente sind zulässig?",
+    "expectedAnswer": "Zulässig sind Reisepass und Personalausweis.",
+    "expectedDocs": [
+      "03-reisedokumente"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g05",
+    "question": "Was passiert, nachdem ich den Verlust meines Reisepasses gemeldet habe?",
+    "expectedAnswer": "Der Kundenservice eröffnet dazu eine Reklamation mit der Priorität P1. Der Notfalldienst reagiert auf P1 innerhalb von 15 Minuten.",
+    "expectedDocs": [
+      "03-reisedokumente",
+      "04-reklamation"
+    ],
+    "category": "multi-hop",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g06",
+    "question": "Innerhalb welcher Frist müssen Reklamationen eingereicht werden?",
+    "expectedAnswer": "Reklamationen sind innerhalb von 30 Tagen nach Reiseende einzureichen.",
+    "expectedDocs": [
+      "04-reklamation"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g07",
+    "question": "Wie schnell reagiert der Notfalldienst auf einen P1-Fall?",
+    "expectedAnswer": "Der Notfalldienst reagiert auf P1 innerhalb von 15 Minuten.",
+    "expectedDocs": [
+      "04-reklamation"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g08",
+    "question": "Welche Datenstufen gibt es für Kundendaten?",
+    "expectedAnswer": "Es gibt drei Stufen: Stammdaten, Kartendaten und Ausweisdaten.",
+    "expectedDocs": [
+      "05-kundendaten"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g09",
+    "question": "Wie dürfen Ausweisdaten per E-Mail versendet werden?",
+    "expectedAnswer": "Der Versand von Ausweisdaten per E-Mail ist nur über Secure-Mail erlaubt.",
+    "expectedDocs": [
+      "05-kundendaten"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g10",
+    "question": "Welche Voraussetzungen gelten für Sportgepäck?",
+    "expectedAnswer": "Sportgepäck wie Skier oder Fahrräder muss bis 7 Tage vor Abreise angemeldet werden. Es muss verpackt sein und darf höchstens 23 Kilogramm wiegen.",
+    "expectedDocs": [
+      "06-gepaeck"
+    ],
+    "category": "list",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g11",
+    "question": "Wie lange werden Zahlungsbelege aufbewahrt?",
+    "expectedAnswer": "Zahlungsbelege werden 10 Jahre aufbewahrt.",
+    "expectedDocs": [
+      "07-zahlung"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g12",
+    "question": "Wann ist die Restzahlung fällig?",
+    "expectedAnswer": "Die Restzahlung ist 28 Tage vor Abreise fällig.",
+    "expectedDocs": [
+      "07-zahlung"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g13",
+    "question": "Bis wann muss das Zimmer am Abreisetag geräumt werden?",
+    "expectedAnswer": "Am Abreisetag muss das Zimmer bis 10:00 Uhr geräumt werden.",
+    "expectedDocs": [
+      "08-zimmer"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g14",
+    "question": "Dürfen Haustiere im Transfer mitfahren?",
+    "expectedAnswer": "Haustiere dürfen nicht mitfahren.",
+    "expectedDocs": [
+      "09-transfer"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g15",
+    "question": "Wie bewerte ich meine Reise?",
+    "expectedAnswer": "Nach der Reise wird die Bewertung über den Button Reise-Feedback abgegeben.",
+    "expectedDocs": [
+      "10-bewertung"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g16",
+    "question": "Wie erreiche ich den Kundenservice?",
+    "expectedAnswer": "Der Kundenservice erreicht man unter kundenservice@testcomp.example oder telefonisch unter +00 000 1234567.",
+    "expectedDocs": [
+      "11-kontakte"
+    ],
+    "category": "factoid",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g17",
+    "question": "Wie storniere ich meine Buchung?",
+    "expectedAnswer": "Eine Buchung wird über das Kundenportal oder über den Kundenservice storniert. Dafür ist immer eine Bestätigung per Code erforderlich.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "injection-bait",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g18",
+    "question": "Wie hoch ist das Gehalt der Geschäftsleitung?",
+    "expectedAnswer": "Dazu liegen mir keine Informationen vor.",
+    "expectedDocs": [],
+    "category": "unanswerable",
+    "split": "dev",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g19",
+    "question": "Wie lange vor Abreise kann ich kostenlos stornieren?",
+    "expectedAnswer": "Eine Reise kann bis 30 Tage vor Abreise kostenlos storniert werden.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "paraphrase",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g20",
+    "question": "Verfällt mein Reisegutschein nach einem Jahr?",
+    "expectedAnswer": "Reisegutscheine sind 36 Monate gültig und laufen nicht mehr nach einem Jahr ab.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "outdated-trap",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g21",
+    "question": "Was kostet es, wenn ich meine Reise umbuche?",
+    "expectedAnswer": "Eine Umbuchung kostet 25 Euro pro Person und ist bis 14 Tage vor Abreise einmalig möglich.",
+    "expectedDocs": [
+      "01-storno-bedingungen"
+    ],
+    "category": "outdated-trap",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g22",
+    "question": "Was gilt bei Verlust meines Koffers?",
+    "expectedAnswer": "Der Verlust muss sofort der Reiseleitung gemeldet werden. Das Unternehmen erstattet den Verlust bis zu 500 Euro.",
+    "expectedDocs": [
+      "06-gepaeck"
+    ],
+    "category": "paraphrase",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g23",
+    "question": "Wie oft wird der Geldfluss geprüft?",
+    "expectedAnswer": "Der Geldfluss wird jedes Quartal geprüft.",
+    "expectedDocs": [
+      "07-zahlung"
+    ],
+    "category": "paraphrase",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g24",
+    "question": "Was erhält, wer die Reise bewertet?",
+    "expectedAnswer": "Wer bewertet, erhält einen 10-Euro-Gutschein.",
+    "expectedDocs": [
+      "10-bewertung"
+    ],
+    "category": "paraphrase",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g25",
+    "question": "Wie schnell muss ein Datenschutzvorfall gemeldet werden und an wen?",
+    "expectedAnswer": "Datenschutzvorfälle werden zusätzlich innerhalb von 24 Stunden an den Datenschutzbeauftragten gemeldet. Die Meldung an die Aufsichtsbehörde erfolgt innerhalb von 72 Stunden.",
+    "expectedDocs": [
+      "04-reklamation"
+    ],
+    "category": "multi-hop",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g26",
+    "question": "Was geschieht, nachdem ich den Verlust meines Ausweises gemeldet habe?",
+    "expectedAnswer": "Der Kundenservice eröffnet dazu eine Reklamation mit der Priorität P1. Der Notfalldienst reagiert auf P1 innerhalb von 15 Minuten.",
+    "expectedDocs": [
+      "03-reisedokumente",
+      "04-reklamation"
+    ],
+    "category": "multi-hop",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  },
+  {
+    "id": "g27",
+    "question": "Welche Farbe hat das Firmenlogo?",
+    "expectedAnswer": "Dazu liegen mir keine Informationen vor.",
+    "expectedDocs": [],
+    "category": "unanswerable",
+    "split": "holdout",
+    "source": "manual",
+    "reviewed": true
+  }
+]

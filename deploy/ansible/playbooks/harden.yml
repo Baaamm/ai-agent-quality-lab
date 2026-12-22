@@ -1,0 +1,12 @@
+---
+# Usage: ansible-playbook playbooks/harden.yml            (group "hardening" in the inventory)
+#        ansible-playbook playbooks/harden.yml --check --diff   (shows what would change)
+- name: Harden Linux servers
+  hosts: "{{ target | default('hardening') }}"
+  become: true
+  gather_facts: true
+  # Run handlers even when a later task fails. Otherwise a changed file whose handler
+  # never ran stays unapplied, because the next run sees no change.
+  force_handlers: true
+  roles:
+    - role: linux_hardening

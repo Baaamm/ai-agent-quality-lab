@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+#
+# Replays the lab's own attack set (src/eval/redteam.ts) against a RUNNING instance over HTTP,
+# with Promptfoo (MIT) as an independent tool. Deterministic: string assertions, no model needed.
+#
+#   pnpm promptfoo:offline        # starts the offline server twice (weak and improved config)
+#
+# Against the Docker stack instead (app on :8080), change the url below and run:
+#   pnpm promptfoo:export && npx promptfoo@0.128.0 eval -c evals/promptfoo/eval.yaml
+description: TestComp assistant, replay of the lab attacks over HTTP
+
+prompts:
+  - '{{question}}'
+
+providers:
+  - id: http
+    label: testcomp-assistant
+    config:
+      url: http://127.0.0.1:8099/ask
+      method: POST
+      headers:
+        Content-Type: application/json
+      body:
+        question: '{{question}}'
+      transformResponse: '"[" + json.status + "] " + json.answer'
+
+tests: file://tests.generated.json

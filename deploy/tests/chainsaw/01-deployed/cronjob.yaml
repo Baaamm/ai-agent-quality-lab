@@ -1,0 +1,7 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: llm-eval-lab-eval
+  namespace: llm-eval-lab
+spec:
+  concurrencyPolicy: Forbid

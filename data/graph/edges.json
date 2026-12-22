@@ -1,0 +1,10 @@
+[
+  { "from": "01-storno-bedingungen", "rel": "ERFORDERT", "to": "03-reisedokumente" },
+  { "from": "03-reisedokumente", "rel": "ESKALIERT_ALS", "to": "04-reklamation" },
+  { "from": "06-gepaeck", "rel": "ESKALIERT_ALS", "to": "04-reklamation" },
+  { "from": "10-bewertung", "rel": "ESKALIERT_ALS", "to": "04-reklamation" },
+  { "from": "08-zimmer", "rel": "NUTZT", "to": "04-reklamation" },
+  { "from": "05-kundendaten", "rel": "REGELT", "to": "07-zahlung" },
+  { "from": "04-reklamation", "rel": "KONTAKT", "to": "11-kontakte" },
+  { "from": "01-storno-bedingungen", "rel": "ERSETZT", "to": "02-storno-bedingungen-alt" }
+]

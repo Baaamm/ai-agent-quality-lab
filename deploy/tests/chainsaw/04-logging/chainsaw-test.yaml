@@ -1,0 +1,24 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: logging
+spec:
+  description: Application logs reach VictoriaLogs (the earlier tests produced requests).
+  steps:
+    - name: logs of the app are searchable
+      try:
+        - script:
+            timeout: 4m
+            content: |
+              url='/api/v1/namespaces/logging/services/victoria-logs-victoria-logs-single-server:9428/proxy/select/logsql/query?query=%22llm-eval-lab%22&limit=5'
+              for _ in $(seq 1 40); do
+                lines=$(kubectl get --raw "$url" | wc -l)
+                echo "log lines found: $lines"
+                if [ "$lines" -gt 0 ]; then exit 0; fi
+                sleep 5
+              done
+              echo "no application logs in VictoriaLogs" >&2
+              exit 1
+      catch:
+        - script:
+            content: kubectl -n logging get pods; kubectl -n logging logs -l app.kubernetes.io/name=fluent-bit --tail=50

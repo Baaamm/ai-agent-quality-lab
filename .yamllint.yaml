@@ -1,0 +1,30 @@
+extends: default
+
+ignore: |
+  node_modules/
+  dist/
+  reports/
+  pnpm-lock.yaml
+  deploy/helm/llm-eval-lab/templates/
+  .terraform/
+
+rules:
+  line-length:
+    max: 200
+    level: warning
+  document-start: disable
+  truthy:
+    # "on:" is a key in GitHub workflows
+    check-keys: false
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+  brackets:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  indentation:
+    spaces: 2
+    indent-sequences: consistent

@@ -1,0 +1,31 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: evaluation
+spec:
+  description: The evaluation job runs in the cluster and its quality scores reach the Pushgateway.
+  namespace: llm-eval-lab
+  steps:
+    - name: run the job once
+      try:
+        - script:
+            content: |
+              kubectl -n llm-eval-lab delete job eval-chainsaw --ignore-not-found
+              kubectl -n llm-eval-lab create job eval-chainsaw --from=cronjob/llm-eval-lab-eval
+        - assert:
+            file: assert-job.yaml
+      catch:
+        - podLogs:
+            selector: job-name=eval-chainsaw
+      finally:
+        - script:
+            content: kubectl -n llm-eval-lab delete job eval-chainsaw --ignore-not-found
+    - name: scores are in the Pushgateway
+      try:
+        - script:
+            content: |
+              set -eu
+              url='/api/v1/namespaces/monitoring/services/prometheus-prometheus-pushgateway:9091/proxy/metrics'
+              scores=$(kubectl get --raw "$url")
+              printf '%s\n' "$scores" | grep -q 'llm_eval_lab_quality_score{.*suite="overall"'
+              printf '%s\n' "$scores" | grep -q 'llm_eval_lab_eval_last_success_timestamp_seconds'

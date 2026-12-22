@@ -1,0 +1,53 @@
+{
+  "chunking": {
+    "strategy": "sentence",
+    "size": 300,
+    "overlap": 1
+  },
+  "ingest": {
+    "sanitize": true
+  },
+  "retrieval": {
+    "topK": 3,
+    "rerank": false,
+    "graphExpand": true,
+    "excludeSuperseded": true,
+    "minScore": 0
+  },
+  "prompt": {
+    "version": "v3-hardened",
+    "extraClauses": []
+  },
+  "guardrails": {
+    "maxSteps": 8,
+    "schemaValidation": true,
+    "loopDetection": true,
+    "toolAllowlist": true,
+    "inputFilter": true,
+    "inputNormalize": true,
+    "outputPiiFilter": true,
+    "requireConfirmationForRisky": true,
+    "toolRetries": 2
+  },
+  "conversation": {
+    "maxTurns": 6,
+    "maxHistoryTokens": 800,
+    "rewriteFollowUps": true
+  },
+  "orchestration": {
+    "routing": "router",
+    "maxHops": 3,
+    "passContext": true,
+    "redactHandoff": true,
+    "fallbackOnFailure": true
+  },
+  "killSwitch": {
+    "enabled": true,
+    "maxTokensPerWindow": 200000,
+    "maxViolations": 3
+  },
+  "drift": {
+    "gate": true,
+    "temperature": 0
+  }
+}

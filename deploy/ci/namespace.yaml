@@ -1,0 +1,12 @@
+# The application namespace with the built-in Pod Security Admission labels.
+# Helm does not manage it, so CI and the Makefile apply it first (Argo CD does the same through
+# managedNamespaceMetadata).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-eval-lab
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

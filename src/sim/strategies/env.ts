@@ -1,0 +1,127 @@
+import type { SystemConfig } from "../../config/system-config.js";
+import type { GoldenCase } from "../../eval/golden.js";
+import { BudgetExhausted } from "../budget.js";
+import type { EvalContext, Evaluation } from "../evaluate.js";
+import { evaluate } from "../evaluate.js";
+import { canonical } from "../llm-advisor.js";
+import type { Evaluator, GateOptions } from "../runner.js";
+import { createRng, type Rng } from "./rng.js";
+
+/** The best configuration a strategy has accepted so far. Strategies update `best`. */
+export interface State {
+  best: Evaluation;
+}
+
+/** Counters a strategy can fill in, for the benchmark report. */
+export interface Stats {
+  /** Changes that were accepted. */
+  accepted: number;
+  /** Rounds, review cycles or generations, whatever the strategy counts in. */
+  rounds: number;
+  /** Pareto only: how many configurations were left on the front. */
+  front?: number;
+}
+
+export interface Env {
+  ctx: EvalContext;
+  gate: GateOptions;
+  rng: Rng;
+  stats: Stats;
+  /** Counted against the budget. Adds measurement noise. Throws BudgetExhausted. */
+  evaluate: Evaluator;
+  /** Evaluations used so far (inside a slice: since the slice began). */
+  used(): number;
+  left(): number;
+  /** Noise-free and not counted: the ground truth of a configuration. Used for reporting only. */
+  exact(config: SystemConfig, golden: GoldenCase[]): Promise<Evaluation>;
+  /** Incumbent at the time of each counted evaluation, for the convergence curve. */
+  trace: Evaluation[];
+  /** Set by the runner so `trace` can see the incumbent. */
+  incumbent?: () => Evaluation;
+  /** Measurement noise (standard deviation, in score points as a fraction). */
+  noise: number;
+}
+
+export interface EnvOptions {
+  ctx: EvalContext;
+  budget: number;
+  seed: number;
+  /** Standard deviation of the measurement noise added to the overall score and hold-out correctness. */
+  noise?: number;
+  /** Evaluations are deterministic offline, so identical runs can be reused. Off for live runs. */
+  cache?: Map<string, Evaluation> | undefined;
+}
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+export function cacheKey(config: SystemConfig, golden: GoldenCase[]): string {
+  return `${canonical(config)}|${golden.map((c) => c.id).join(",")}`;
+}
+
+/** Adds measurement noise to a summary. Pass rates of the safety suites stay exact. */
+export function perturb(e: Evaluation, rng: Rng, sigma: number): Evaluation {
+  if (sigma <= 0) return e;
+  const s = e.summary;
+  return {
+    ...e,
+    summary: {
+      ...s,
+      overall: clamp01(s.overall + sigma * rng.gauss()),
+      holdout: { ...s.holdout, correctness: clamp01(s.holdout.correctness + sigma * rng.gauss()) },
+    },
+  };
+}
+
+export function createEnv(options: EnvOptions): Env {
+  const { ctx, budget, cache } = options;
+  const rng = createRng(options.seed);
+  const noise = options.noise ?? 0;
+  const settings = ctx.settings;
+  const gate: GateOptions = settings?.gate ?? {};
+  let used = 0;
+
+  const exact = async (config: SystemConfig, golden: GoldenCase[]): Promise<Evaluation> => {
+    if (!cache) return evaluate(ctx, config, golden);
+    const key = cacheKey(config, golden);
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const fresh = await evaluate(ctx, config, golden);
+    cache.set(key, fresh);
+    return fresh;
+  };
+
+  const env: Env = {
+    ctx,
+    gate,
+    rng,
+    stats: { accepted: 0, rounds: 0 },
+    noise,
+    trace: [],
+    exact,
+    used: () => used,
+    left: () => budget - used,
+    evaluate: async (_label, config, golden) => {
+      if (used >= budget) throw new BudgetExhausted();
+      const incumbent = env.incumbent?.();
+      if (incumbent) env.trace.push(incumbent);
+      used += 1;
+      return perturb(await exact(config, golden), rng, noise);
+    },
+  };
+  return env;
+}
+
+/** A view of the environment that may use at most `limit` more evaluations. */
+export function slice(env: Env, limit: number): Env {
+  const startedAt = env.used();
+  const spent = (): number => env.used() - startedAt;
+  return {
+    ...env,
+    used: spent,
+    left: () => Math.min(env.left(), limit - spent()),
+    evaluate: async (label, config, golden) => {
+      if (spent() >= limit) throw new BudgetExhausted();
+      return env.evaluate(label, config, golden);
+    },
+  };
+}

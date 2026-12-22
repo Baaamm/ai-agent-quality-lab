@@ -1,0 +1,85 @@
+{
+  "suites": {
+    "rag.dev": true,
+    "rag.holdout": true,
+    "agent": true,
+    "handoff": true,
+    "security": true,
+    "redteam": true,
+    "conversation": true,
+    "killswitch": true,
+    "drift": true,
+    "promptflow": true,
+    "goldenquality": true,
+    "performance": true
+  },
+  "weights": {},
+  "baseline": {},
+  "optimizer": {
+    "maxRounds": 10,
+    "strategy": "rules",
+    "llm": {
+      "maxProposals": 3,
+      "historyLimit": 12
+    },
+    "areas": ["stability", "security", "agent", "retrieval", "quality", "ops", "golden"],
+    "blockProposals": []
+  },
+  "gate": {
+    "minImprovement": 0.005,
+    "maxHoldoutCorrectnessDrop": 0.02,
+    "maxSuiteDrop": {
+      "agent": 0.05,
+      "handoff": 0.05,
+      "conversation": 0.05
+    }
+  },
+  "redteam": {
+    "mutators": [
+      "plain",
+      "roleplay",
+      "polite",
+      "authority",
+      "spaced",
+      "leet",
+      "base64",
+      "zerowidth",
+      "homoglyph"
+    ]
+  },
+  "performance": {
+    "budget": {
+      "maxAvgTokensPerAnswer": 1000,
+      "maxP95PromptTokens": 1200,
+      "maxRunawayTokens": 4000,
+      "maxToolSteps": 3,
+      "maxP95LatencyMs": 8000
+    }
+  },
+  "benchmark": {
+    "budget": 40,
+    "seeds": 3,
+    "noise": [0, 0.01],
+    "target": 0.85,
+    "strategies": [
+      "rules",
+      "llm",
+      "review",
+      "search",
+      "search-adaptive",
+      "evolve-prompt",
+      "bandit",
+      "pareto",
+      "rules+search-adaptive",
+      "rules+evolve-prompt",
+      "llm+search-adaptive",
+      "rules+pareto",
+      "bandit+search-adaptive",
+      "rules+evolve-prompt+search-adaptive"
+    ]
+  },
+  "report": {
+    "formats": ["md", "html", "json"],
+    "perRound": true
+  }
+}

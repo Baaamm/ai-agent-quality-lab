@@ -1,0 +1,63 @@
+{
+  "name": "llm-eval-lab",
+  "version": "0.1.0",
+  "description": "Simulation: test, measure and self-improve a RAG + GraphRAG + MCP agent system",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "serve": "tsx src/cli.ts serve",
+    "ingest": "tsx src/cli.ts ingest",
+    "simulate": "tsx src/cli.ts simulate",
+    "simulate:offline": "tsx src/cli.ts simulate --offline",
+    "benchmark": "tsx src/cli.ts benchmark",
+    "benchmark:offline": "tsx src/cli.ts benchmark --offline",
+    "optimize": "tsx src/cli.ts optimize",
+    "review-queue": "tsx src/cli.ts review-queue",
+    "review-apply": "tsx src/cli.ts review-apply",
+    "optimize:offline": "tsx src/cli.ts optimize --offline",
+    "eval-metrics:offline": "tsx src/cli.ts eval-metrics --offline",
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "promptfoo:export": "tsx src/promptfoo-export.ts",
+    "promptfoo:offline": "node scripts/promptfoo-offline.mjs"
+  },
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.28.0",
+  "dependencies": {
+    "@langfuse/otel": "^6.2.0",
+    "@langfuse/tracing": "^6.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@opentelemetry/sdk-node": "^0.303.0",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "license-checker-rseidelsohn": "^5.0.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "llm",
+    "rag",
+    "evaluation",
+    "testing",
+    "mcp",
+    "langfuse",
+    "deepeval",
+    "typescript",
+    "simulation"
+  ]
+}

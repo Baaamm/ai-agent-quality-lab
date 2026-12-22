@@ -1,0 +1,9 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-eval-lab
+  namespace: llm-eval-lab
+status:
+  readyReplicas: 2
+  availableReplicas: 2
+  updatedReplicas: 2

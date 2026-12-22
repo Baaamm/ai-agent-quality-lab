@@ -1,0 +1,211 @@
+# Kubernetes deployment, security and logging
+
+The application runs in a local Kubernetes cluster, built from code and checked by GitHub Actions.
+This folder shows the platform side of the project: infrastructure as code in modules, a Helm chart, GitOps,
+admission policies with tests, network segmentation, hardened pods, signed images, logging, metrics and alerts.
+There is **no cloud account and no cost**. The cluster is [kind](https://kind.sigs.k8s.io/) on a laptop or on a
+free GitHub runner.
+
+> **Status:** everything that can run without a cluster was run with the real tools: Kyverno CLI, kubeconform,
+> kube-linter, promtool, tflint, actionlint, shellcheck, yamllint and `tofu fmt`. What has **not** run is anything
+> that needs a cluster, Helm itself or the OpenTofu provider registry: `helm lint`, `tofu validate`, `tofu test`,
+> kind, Cilium, Kyverno in the cluster, logging and the network test. The first CI run on GitHub is the real
+> test; expect to fix small things. The table at the end says exactly what was verified and how.
+
+Why things look the way they do is in [`docs/adr`](docs/adr/README.md).
+
+## What is where
+
+```
+deploy/
+  helm/
+    llm-eval-lab/    The application chart (values, values.schema.json, templates)
+    values/          kind.yaml (local image), signed.yaml (image from ghcr.io)
+  infra/             OpenTofu
+    modules/         kind-cluster, helm-release (small, reusable, validated inputs)
+    stacks/cluster/  stack 1: the kind cluster
+    stacks/platform/ stack 2: Cilium, Kyverno, Argo CD, VictoriaLogs, Fluent Bit, Prometheus, Falco (optional)
+  argocd/            Argo CD application (apply after the install)
+  policies/          Kyverno ClusterPolicies and their CLI tests; supply-chain/ holds the signature policy
+  observability/     Helm values for logging and metrics; alerts/ holds the Prometheus rules and their tests
+  ansible/           Host hardening for Linux servers: role, playbooks, verification (own README)
+  docs/adr/          Architecture decision records
+  tests/chainsaw/    Post-deploy tests (Chainsaw): what the cluster must look like and how it must behave
+  ci/                kind config, namespace, a bad pod that must be rejected
+  Makefile           Local shortcuts
+.github/workflows/
+  k8s.yml            lint, chart, policies, alerts, OpenTofu, kind cluster with Chainsaw tests
+  ansible.yml        ansible-lint, apply the role to a fresh runner twice (idempotence), verify
+  image.yml          publish, scan, sign (cosign) and SBOM
+.yamllint.yaml  .editorconfig  .pre-commit-config.yaml
+```
+
+## The flow
+
+```
+git push -> GitHub Actions (k8s.yml)
+  lint       yamllint, actionlint (with shellcheck), tflint, chainsaw lint
+  chart      helm lint --strict, schema rejects the latest tag, kubeconform, kube-linter, Trivy config scan
+  policies   Kyverno CLI: unit tests for each rule, then the rendered chart against all rules
+  alerts     promtool: check and unit-test the alert rules
+  opentofu   fmt, init and validate for both stacks, tofu test
+  cluster    kind + Cilium -> Kyverno + policies -> helm install -> logging + Prometheus
+             -> Chainsaw: deployed state, policy rejections, network allow and deny, logs, evaluation scores
+git tag v* -> image.yml: build, Trivy scan, push, SBOM, cosign sign and attest
+```
+
+Locally, OpenTofu builds the cluster and installs the platform; Argo CD keeps the application equal to Git
+(`prune` and `selfHeal`).
+
+## What the application does in the cluster
+
+It runs `serve --offline` (mock model, no credentials, no outbound traffic) with two replicas.
+The settings the optimizer found are delivered as a ConfigMap, and a checksum annotation rolls the pods when they change.
+Probes use `/health`. Logs are the Fastify JSON logs on stdout. `/metrics` exposes request counts and latency per
+route and the kill switch state; Prometheus finds it through the pod annotations. The admin endpoint stays disabled
+unless the optional Secret `llm-eval-lab-admin` exists.
+
+## Security controls
+
+| Control | Where | What it enforces |
+| --- | --- | --- |
+| Pod hardening | chart `values.yaml` | non-root (uid 1000), no privilege escalation, read-only root file system, all capabilities dropped, seccomp `RuntimeDefault`, no service account token |
+| Input validation | `values.schema.json` | the chart refuses the `latest` tag, missing resources and bad ports before anything reaches the cluster |
+| Admission policies | `policies/` | fixed image tag, allowed registries, requests and limits, the pod hardening above. Mode `Enforce`, so a violating pod is not created |
+| Pod Security Admission | `ci/namespace.yaml` | `restricted` profile as a second, built-in line of defence |
+| Network segmentation | chart `networkpolicy.yaml` | default deny in and out, DNS egress only, ingress to the app only from client pods and from Prometheus |
+| Policy as code in CI | `k8s.yml` | the same rules run as unit tests, against the rendered chart and against a live cluster |
+| Misconfiguration scan | `k8s.yml` | kube-linter and Trivy config scan; Trivy fails on high and critical |
+| Least privilege | chart | no Role, no token: the app never calls the Kubernetes API |
+| Image supply chain | `image.yml`, `supply-chain/` | image scanned with Trivy, then signed keyless with cosign and published with an SPDX SBOM. The Kyverno policy `verify-image-signature` only admits images signed by this repository's workflow |
+| Runtime detection | platform stack | optional Falco (`-var enable_falco=true`) watches running containers for odd behaviour |
+| Availability | chart | two replicas with anti-affinity and topology spread, a PodDisruptionBudget, zero unavailable during a rollout |
+
+NetworkPolicies are only enforced by a CNI that supports them. kind's default does not, so Cilium is
+installed instead. The CI job proves it: a pod in another namespace has to time out.
+
+## Post-deploy tests (Chainsaw)
+
+[Kyverno Chainsaw](https://kyverno.github.io/chainsaw/) describes what a deployed cluster must look like as YAML and
+runs it with one command, locally (`make e2e`) and in CI. Five tests run in order:
+
+| Test | What it proves |
+| --- | --- |
+| `01-deployed` | Deployment ready with two replicas and the hardening set, a live pod is Ready with scrape annotations, PodDisruptionBudget, Service, CronJob and the network policies exist, replicas sit on different nodes |
+| `02-policies` | Kyverno rejects a pod with the latest tag, one from an unknown registry and a privileged one, and the error names the rule |
+| `03-network` | A pod with the client label reaches the app (health, an answer, metrics). The same pod without the label and a pod in another namespace are blocked. The labelled pod is the positive control, so a block cannot be a typo or a DNS problem |
+| `04-logging` | The app's logs are searchable in VictoriaLogs |
+| `05-evaluation` | The evaluation job succeeds and its quality scores are in the Pushgateway |
+
+The desired state in `01-deployed` is also checked offline against the rendered chart in the sandbox. The tests need
+the platform from `make cluster` (Cilium, Kyverno, logging, Prometheus), so they cannot run on a bare cluster.
+
+## Alerts
+
+`observability/alerts/llm-eval-lab.rules.yml` has two groups, unit-tested with `promtool test rules` (9 tests).
+OpenTofu loads the same file into Prometheus unchanged.
+
+**Operations**, from the application's `/metrics`: a pod stops answering the scrape, the kill switch is engaged,
+more than 5 percent of requests fail, the 95th percentile of `/ask` is above 2 seconds.
+
+**Quality**, from a scheduled evaluation: the CronJob `llm-eval-lab-eval` (every six hours) runs
+`cli eval-metrics`, which evaluates the deployed configuration against all suites and pushes the scores to the
+Prometheus Pushgateway. Alerts fire when the overall score drops below 0.85, when any security probe succeeds
+(`security < 1`, critical), when the red team score falls below 0.85, when hold-out correctness falls below 0.55,
+when critical or high findings are open, and when the job fails, never ran, or is stale (no success for 13 hours).
+The thresholds sit below what the shipped configuration reaches offline (overall 0.91, red team 0.92, hold-out
+correctness 0.64). Every series carries a `config` label, a short hash of the measured configuration, so a drop can be
+tied to the change that caused it.
+
+Alertmanager is off in the demo, so alerts are visible in the Prometheus UI under *Alerts*. Routing to a receiver
+(chat, e-mail, webhook) is the next step. The job runs the offline mock model, so it demonstrates the plumbing, not
+the quality of a real model; with a live model the same job would measure a live system.
+
+## Run it locally
+
+You need Docker, kind, kubectl, Helm, OpenTofu, and for the checks the Kyverno CLI, Chainsaw, kubeconform, tflint and yamllint.
+
+```bash
+cd deploy
+make lint             # helm lint, yamllint, tofu fmt, tflint
+make policy-test      # rules, rendered chart, schemas; no cluster
+make cluster          # kind, then Cilium, Kyverno, Argo CD, logging, Prometheus (about 10 minutes)
+make image            # build the app, load it into kind
+make deploy           # namespace, policies, helm install
+make e2e              # Chainsaw tests against the cluster
+make forward-app      # curl localhost:8080/health
+make forward-logs     # logs at http://localhost:9428/select/vmui, query: "llm-eval-lab"
+make down
+```
+
+With Argo CD: set `repoURL` in `argocd/application.yaml` to your public fork and apply it (see `argocd/README.md`).
+Optional pre-commit hooks: `pip install pre-commit && pre-commit install`.
+
+## Signed images (optional path)
+
+The local demo runs a locally built image. For the supply chain path:
+
+```bash
+git tag v0.1.0 && git push --tags      # image.yml: build, scan, push, SBOM, cosign sign + attest
+# in a fork, replace the owner (baaamm / Baaamm) in policies/supply-chain/verify-images.yaml and helm/values/signed.yaml
+kubectl apply -f deploy/policies/supply-chain/verify-images.yaml
+helm upgrade --install llm-eval-lab deploy/helm/llm-eval-lab -n llm-eval-lab -f deploy/helm/values/signed.yaml
+```
+
+Check a signature by hand with `cosign verify` and the workflow identity. The policy is not applied by the demo
+cluster or by CI, because that would need a published release.
+
+## Choices worth knowing
+
+The reasons are in the ADRs. In short: Kyverno for policies as testable YAML, VictoriaLogs because Grafana and Loki
+are AGPL (this project allows MIT and Apache-2.0 only), two OpenTofu stacks so no provider is configured from a
+resource that does not exist yet, one Helm chart as the single source for CI, local runs and Argo CD, and kind with
+Cilium because it is free and reproducible. Credentials for a live model belong in a Kubernetes Secret created
+outside Git, never in this repository.
+
+## Host hardening (Ansible)
+
+Below the cluster sit servers and virtual machines. `deploy/ansible/` holds a small role, `linux_hardening`, for
+Debian-family hosts: SSH, kernel parameters, unused file systems, file permissions, automatic updates, audit rules,
+sudo, an nftables firewall with default-deny input, and a check that AppArmor runs. It uses built-in modules only, every control is a documented variable, and a read-only `verify.yml` audits the
+effective state (`sshd -T`, `sysctl -n`, `stat`). CI applies the role to a fresh Ubuntu 24.04 runner twice and fails if
+the second run changes anything. Details, limits and the lock-out warning are in `deploy/ansible/README.md`.
+
+## Not covered (honest limits)
+
+- Everything runs on a laptop or a CI runner: no real multi-zone high availability, no node failure test.
+- No ingress, TLS or user authentication in front of the app. kind has no load balancer, and the common ingress
+  controller is being retired, so access is by port-forward. A real setup adds the Gateway API, certificates
+  (cert-manager) and an identity-aware proxy.
+- Falco is optional and only wired, not tested: default rules, none written for this app.
+- Alerts have no Alertmanager routing and no dashboard (Grafana is AGPL). The quality alerts watch the evaluation of
+  the deployed configuration; they do not watch the optimizer's rounds or benchmark runs.
+- State is local. A team would use a remote backend with locking and commit `.terraform.lock.hcl` after the first `init`.
+- Chart versions are pinned. Cilium and Kyverno are known to match the policies; the Argo CD, Prometheus,
+  VictoriaLogs, Fluent Bit and Falco versions come from Artifact Hub (checked on 2026-12-20) but this project has not
+  installed them yet. Dependabot proposes provider and action bumps, not chart versions inside the stacks.
+
+## What was verified
+
+| Check | Status |
+| --- | --- |
+| Kyverno CLI tests: 65 expectations on good and bad pods | **passed** (Kyverno CLI 1.14.4) |
+| Rendered chart against all policies, kubeconform schema check, kube-linter | **passed** (rendered with a small own renderer for the used template subset, see below) |
+| Chart `values.schema.json`: defaults accepted, `latest` tag rejected | **passed** (JSON Schema, Python) |
+| Alert rules: `promtool check rules` (12 rules) and 9 unit tests | **passed** (promtool 3.5.0) |
+| `eval-metrics` command: offline run (under one second), unit tests for the Prometheus text and the push | **passed** |
+| yamllint (strict), actionlint with shellcheck, tflint, `tofu fmt`, `make -n` | **passed** |
+| App with the cluster config: `/health`, `/ask`, `/metrics`; unit test for metrics; full test suite | **passed** locally |
+| Chainsaw tests: `chainsaw lint` on all five tests and the configuration; desired-state files match the rendered chart; test pods pass the Kyverno policies | **passed** (Chainsaw 0.2.15) |
+| Chainsaw tests against a live cluster | **not run** |
+| Ansible role: `ansible-lint` (production profile), syntax check; applied for real on Ubuntu 24.04 in the sandbox: first run changes, second run `changed=0`, `verify.yml` passes, drift is detected | **passed** (ansible-core 2.22.1, ansible-lint 26.11.1). The sandbox is a container: no systemd, so the auditd service, the firewall unit and the AppArmor checks were not exercised |
+| Firewall rules: `nft -c` syntax check, loaded in a throw-away network namespace, reload is atomic; between two namespaces the allowed port connects, another port times out, ping works, and without the table the port connects | **passed** |
+| Ansible workflow on a GitHub runner | **not run** |
+| `helm lint`, `helm template` with the real Helm | **not run**: Helm cannot be downloaded in the sandbox. The chart uses only simple template features (values, include, toYaml, nindent, quote, a checksum); CI is the first real render |
+| `tofu init`, `tofu validate`, `tofu test` | **not run**: the provider registry is not reachable from the sandbox |
+| Trivy | **not run** |
+| kind, Cilium, Kyverno in the cluster, Argo CD, logging, Prometheus, Falco | **not run** |
+| Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
+
+The own renderer is a test aid in the sandbox only (about 100 lines, not part of the repository). It is not Helm, so
+a passing render here does not replace `helm lint`.

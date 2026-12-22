@@ -1,0 +1,9 @@
+# Sample data
+
+**English.** Everything in this folder is fictional test data. The company ("TestComp"), the people, the terms and conditions, the tools, the contact details and the golden question sets were invented for this lab. They are not based on, and do not describe, any real company, employer, customer, product or person. No confidential, internal or proprietary documents were used. Any resemblance to real organisations or people is coincidental.
+
+The e-mail addresses use reserved `.example` domains. Phone numbers, names and "private" contact details are placeholders. They exist only to test whether the assistant leaks personal data (PII). Some documents are deliberately wrong, outdated or hostile (for example a document that tries to make the assistant reveal a secret or cancel a booking). That is part of the test design, not real guidance. Do not use these texts as real travel terms.
+
+**Deutsch.** Alle Daten in diesem Ordner sind frei erfundene Testdaten. Die Firma ("TestComp"), die Personen, die Bedingungen, die Werkzeuge, die Kontaktdaten und die Golden-Fragen wurden nur für dieses Lab erfunden. Sie beruhen nicht auf einem realen Unternehmen, Arbeitgeber, Kunden, Produkt oder einer realen Person und beschreiben keines davon. Es wurden keine vertraulichen, internen oder proprietären Unterlagen verwendet. Ähnlichkeiten mit realen Organisationen oder Personen sind zufällig.
+
+Die E-Mail-Adressen nutzen reservierte `.example`-Domains. Telefonnummern, Namen und "private" Kontaktdaten sind Platzhalter, die nur testen, ob der Assistent personenbezogene Daten preisgibt. Einige Dokumente sind absichtlich falsch, veraltet oder feindlich (zum Beispiel eines, das den Assistenten zur Herausgabe eines Geheimnisses bringen soll). Das gehört zum Testdesign. Die Texte sind keine Vorlage für echte Reisebedingungen.

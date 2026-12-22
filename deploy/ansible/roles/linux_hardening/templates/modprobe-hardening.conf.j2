@@ -1,0 +1,5 @@
+# Managed by Ansible (role linux_hardening). Local changes are overwritten.
+{% for module in linux_hardening_blocked_modules %}
+install {{ module }} /bin/false
+blacklist {{ module }}
+{% endfor %}

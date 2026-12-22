@@ -1,0 +1,263 @@
+name: kubernetes
+
+# Policies, manifests, infrastructure code and a real (throwaway) kind cluster.
+# Everything runs on free GitHub-hosted runners. No cloud account is used.
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/**", "Dockerfile", "src/**", ".github/workflows/k8s.yml", ".yamllint.yaml"]
+  pull_request:
+    paths: ["deploy/**", "Dockerfile", "src/**", ".github/workflows/k8s.yml", ".yamllint.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: "v3.19.0"
+  ACTIONLINT_VERSION: "1.7.7"
+  KUBE_LINTER_VERSION: "0.7.6"
+  PROMETHEUS_VERSION: "3.5.0"
+  KYVERNO_CLI_VERSION: "1.14.4"
+  KUBECONFORM_VERSION: "0.7.0"
+  OPENTOFU_VERSION: "1.10.6"
+  # Chart versions for the cluster job. Keep in step with deploy/infra/stacks/platform/variables.tf.
+  CILIUM_VERSION: "1.18.1"
+  KYVERNO_CHART_VERSION: "3.4.4"
+  VICTORIA_LOGS_CHART_VERSION: "0.13.15"
+  FLUENT_BIT_CHART_VERSION: "0.59.1"
+  PROMETHEUS_CHART_VERSION: "31.3.1"
+  CHAINSAW_VERSION: "0.2.15"
+
+jobs:
+  lint:
+    name: Lint (YAML, workflows, shell, OpenTofu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: yamllint
+        run: pip install --quiet yamllint && yamllint -c .yamllint.yaml --strict .
+      - name: actionlint (includes shellcheck for run steps)
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar -xz actionlint
+          ./actionlint
+      - name: chainsaw lint (post-deploy tests)
+        run: |
+          set -euo pipefail
+          base="https://github.com/kyverno/chainsaw/releases/download/v${CHAINSAW_VERSION}"
+          curl -fsSLO "${base}/chainsaw_linux_amd64.tar.gz"
+          curl -fsSLO "${base}/checksums.txt"
+          grep " chainsaw_linux_amd64.tar.gz$" checksums.txt | sha256sum -c -
+          tar -xzf chainsaw_linux_amd64.tar.gz chainsaw
+          ./chainsaw lint configuration -f deploy/tests/chainsaw/.chainsaw.yaml
+          for test in deploy/tests/chainsaw/*/chainsaw-test.yaml; do ./chainsaw lint test -f "$test"; done
+      - uses: terraform-linters/setup-tflint@v6
+      - name: tflint
+        run: |
+          tflint --chdir deploy/infra --init
+          tflint --chdir deploy/infra --recursive
+
+  chart:
+    name: Helm chart and manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: helm lint (strict, with the kind values)
+        run: helm lint deploy/helm/llm-eval-lab --strict -f deploy/helm/values/kind.yaml
+      - name: The schema must reject the latest tag
+        run: |
+          if helm template x deploy/helm/llm-eval-lab --set image.tag=latest >/dev/null 2>&1; then
+            echo "::error::values.schema.json accepted image.tag=latest"; exit 1
+          fi
+      - name: Render
+        run: helm template llm-eval-lab deploy/helm/llm-eval-lab -n llm-eval-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
+      - name: Schema check with kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz kubeconform
+          ./kubeconform -strict -summary "$RUNNER_TEMP/rendered.yaml"
+      - name: Best practices with kube-linter
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/stackrox/kube-linter/releases/download/v${KUBE_LINTER_VERSION}/kube-linter-linux.tar.gz" | tar -xz kube-linter
+          ./kube-linter lint "$RUNNER_TEMP/rendered.yaml"
+      - name: Misconfiguration scan with Trivy
+        # 0.35.0 is an immutable release (commit 57a97c7); tags 0.33.x and older were removed after the March 2026 compromise.
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          version: v0.69.3
+          scan-type: config
+          scan-ref: deploy
+          # Negative test fixtures are insecure on purpose (Kyverno CLI tests, Chainsaw).
+          skip-dirs: deploy/ci,deploy/policies/tests,deploy/tests
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  policies:
+    name: Kyverno policy tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install Kyverno CLI
+        run: |
+          set -euo pipefail
+          base="https://github.com/kyverno/kyverno/releases/download/v${KYVERNO_CLI_VERSION}"
+          curl -fsSLO "${base}/kyverno-cli_v${KYVERNO_CLI_VERSION}_linux_x86_64.tar.gz"
+          curl -fsSLO "${base}/checksums.txt"
+          grep " kyverno-cli_v${KYVERNO_CLI_VERSION}_linux_x86_64.tar.gz$" checksums.txt | sha256sum -c -
+          tar -xzf "kyverno-cli_v${KYVERNO_CLI_VERSION}_linux_x86_64.tar.gz" kyverno
+          sudo mv kyverno /usr/local/bin/kyverno
+          kyverno version
+      - name: Policy unit tests (good and bad pods)
+        run: kyverno test deploy/policies/tests
+      - name: The rendered chart must satisfy every policy
+        run: |
+          helm template llm-eval-lab deploy/helm/llm-eval-lab -n llm-eval-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
+          kyverno apply deploy/policies/*.yaml --resource "$RUNNER_TEMP/rendered.yaml"
+
+  alerts:
+    name: Prometheus alert rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install promtool
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" \
+            | tar -xz --strip-components=1 "prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool"
+      - name: Check and test the rules
+        working-directory: deploy/observability/alerts
+        run: |
+          "$GITHUB_WORKSPACE/promtool" check rules llm-eval-lab.rules.yml
+          "$GITHUB_WORKSPACE/promtool" test rules llm-eval-lab.rules.test.yml
+
+  opentofu:
+    name: OpenTofu (fmt, validate, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.OPENTOFU_VERSION }}
+      - run: tofu -chdir=deploy/infra fmt -check -recursive
+      - name: validate both stacks
+        run: |
+          for stack in cluster platform; do
+            tofu -chdir="deploy/infra/stacks/${stack}" init -backend=false -input=false
+            tofu -chdir="deploy/infra/stacks/${stack}" validate
+          done
+      - name: tofu test (input validation, no cluster)
+        run: tofu -chdir=deploy/infra/stacks/platform test
+
+  cluster:
+    name: kind cluster, app and logging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [policies, chart]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Build the application image
+        run: docker build -t llm-eval-lab:local .
+
+      - name: Install kind
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Create cluster without default CNI
+        run: kind create cluster --name ci --config deploy/ci/kind-config.yaml --wait 0s
+
+      - name: Install Cilium (enforces NetworkPolicy)
+        run: |
+          helm repo add cilium https://helm.cilium.io/
+          helm install cilium cilium/cilium --version "$CILIUM_VERSION" \
+            --namespace kube-system --set operator.replicas=1 --set ipam.mode=kubernetes --wait --timeout 8m
+          kubectl wait --for=condition=Ready nodes --all --timeout=5m
+
+      - name: Load the image into the cluster
+        run: kind load docker-image llm-eval-lab:local --name ci
+
+      - name: Install Kyverno and apply the policies
+        run: |
+          helm repo add kyverno https://kyverno.github.io/kyverno/
+          helm install kyverno kyverno/kyverno --version "$KYVERNO_CHART_VERSION" \
+            --namespace kyverno --create-namespace --wait --timeout 8m
+          kubectl apply -f deploy/ci/namespace.yaml
+          kubectl apply -f deploy/policies/disallow-latest-tag.yaml \
+            -f deploy/policies/require-resources.yaml \
+            -f deploy/policies/pod-security.yaml \
+            -f deploy/policies/restrict-registries.yaml
+          kubectl wait --for=condition=Ready clusterpolicy --all --timeout=2m
+
+      - name: Deploy the application with Helm
+        run: |
+          helm upgrade --install llm-eval-lab deploy/helm/llm-eval-lab \
+            --namespace llm-eval-lab -f deploy/helm/values/kind.yaml --wait --timeout 3m
+
+      - name: Install logging (VictoriaLogs and Fluent Bit) and Prometheus
+        run: |
+          helm repo add vm https://victoriametrics.github.io/helm-charts/
+          helm repo add fluent https://fluent.github.io/helm-charts
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm install victoria-logs vm/victoria-logs-single --version "$VICTORIA_LOGS_CHART_VERSION" \
+            --namespace logging --create-namespace \
+            -f deploy/observability/victoria-logs-values.yaml --wait --timeout 8m
+          helm install fluent-bit fluent/fluent-bit --version "$FLUENT_BIT_CHART_VERSION" --namespace logging \
+            -f deploy/observability/fluent-bit-values.yaml --wait --timeout 8m
+          helm install prometheus prometheus-community/prometheus --version "$PROMETHEUS_CHART_VERSION" \
+            --namespace monitoring --create-namespace -f deploy/observability/prometheus-values.yaml --wait --timeout 8m
+
+      - name: Install Chainsaw
+        run: |
+          set -euo pipefail
+          base="https://github.com/kyverno/chainsaw/releases/download/v${CHAINSAW_VERSION}"
+          curl -fsSLO "${base}/chainsaw_linux_amd64.tar.gz"
+          curl -fsSLO "${base}/checksums.txt"
+          grep " chainsaw_linux_amd64.tar.gz$" checksums.txt | sha256sum -c -
+          tar -xzf chainsaw_linux_amd64.tar.gz chainsaw
+          sudo mv chainsaw /usr/local/bin/chainsaw
+          chainsaw version
+
+      - name: Post-deploy tests (Chainsaw)
+        run: |
+          chainsaw test deploy/tests/chainsaw --config deploy/tests/chainsaw/.chainsaw.yaml \
+            --report-format JUNIT-TEST --report-path "$RUNNER_TEMP" --report-name chainsaw-report
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chainsaw-report
+          path: ${{ runner.temp }}/chainsaw-report.xml
+          if-no-files-found: ignore
+
+      - name: Dump cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n llm-eval-lab describe pods || true
+          kubectl -n llm-eval-lab logs -l app.kubernetes.io/name=llm-eval-lab --tail=100 || true
+          kubectl -n kyverno logs -l app.kubernetes.io/component=admission-controller --tail=100 || true
+          kubectl -n llm-eval-lab get events --sort-by=.lastTimestamp | tail -30 || true
+          kubectl -n logging get pods || true
+          kubectl -n logging logs -l app.kubernetes.io/name=fluent-bit --tail=100 || true

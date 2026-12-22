@@ -1,0 +1,6 @@
+# Signed image from GitHub Container Registry (see .github/workflows/image.yml).
+# In a fork, replace baaamm with your GitHub owner (lower case) and set the tag to your release.
+image:
+  repository: ghcr.io/baaamm/ai-agent-eval-lab
+  tag: v0.1.0
+  pullPolicy: IfNotPresent

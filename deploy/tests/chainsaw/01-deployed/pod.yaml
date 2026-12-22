@@ -1,0 +1,13 @@
+# At least one live pod is running, ready and carries the scrape annotations.
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: llm-eval-lab
+  labels:
+    app.kubernetes.io/name: llm-eval-lab
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: /metrics
+status:
+  phase: Running
+  (conditions[?type == 'Ready'] | [0].status): "True"

@@ -1,0 +1,10 @@
+---
+- name: Permissions of account files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ linux_hardening_file_permissions }}"
+  loop_control:
+    label: "{{ item.path }}"

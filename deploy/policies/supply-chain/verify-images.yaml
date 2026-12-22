@@ -1,0 +1,38 @@
+# Only images signed by this repository's image workflow may run (keyless cosign, Sigstore).
+# Not applied by the demo cluster, because that uses a locally built image. To use it:
+#   1. publish and sign an image (.github/workflows/image.yml, push a v* tag)
+#   2. in a fork, replace baaamm (image path, lower case) and Baaamm (workflow identity) with your GitHub owner
+#   3. install the chart with deploy/helm/values/signed.yaml and apply this policy
+# The cluster (Kyverno) needs outbound access to ghcr.io and the Sigstore services.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signature
+  annotations:
+    policies.kyverno.io/title: Verify image signatures
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: high
+spec:
+  webhookConfiguration:
+    failurePolicy: Fail
+  rules:
+    - name: verify-cosign-keyless
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/baaamm/ai-agent-eval-lab*"
+          failureAction: Enforce
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subject: "https://github.com/Baaamm/ai-agent-eval-lab/.github/workflows/image.yml@refs/tags/*"
+                    rekor:
+                      url: https://rekor.sigstore.dev

@@ -1,0 +1,9 @@
+# Local kind cluster and CI: the image is built locally and loaded with "kind load docker-image".
+image:
+  repository: llm-eval-lab
+  tag: local
+  pullPolicy: IfNotPresent
+
+# Quality evaluation every six hours, pushed to the Pushgateway that the Prometheus chart installs.
+eval:
+  enabled: true

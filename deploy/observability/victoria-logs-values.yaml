@@ -1,0 +1,10 @@
+# Values for the victoria-logs-single Helm chart (Apache-2.0).
+# Release name "victoria-logs" in namespace "logging" gives the service
+# victoria-logs-victoria-logs-single-server:9428 (used by fluent-bit-values.yaml).
+# Query UI: kubectl -n logging port-forward svc/victoria-logs-victoria-logs-single-server 9428
+# then open http://localhost:9428/select/vmui
+server:
+  persistentVolume:
+    # Demo cluster: logs are gone when the cluster is deleted.
+    enabled: false
+  retentionPeriod: 3d

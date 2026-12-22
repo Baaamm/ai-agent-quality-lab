@@ -1,0 +1,11 @@
+---
+# Read-only audit of the hardened state. Fails when a server has drifted.
+- name: Verify the hardened state
+  hosts: "{{ target | default('hardening') }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Run the role's checks
+      ansible.builtin.import_role:
+        name: linux_hardening
+        tasks_from: verify.yml

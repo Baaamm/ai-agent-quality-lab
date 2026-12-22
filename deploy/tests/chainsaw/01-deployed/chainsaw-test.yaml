@@ -1,0 +1,40 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: deployed
+spec:
+  description: The chart is rolled out, hardened, spread over nodes, and its guards exist.
+  namespace: llm-eval-lab
+  steps:
+    - name: workload is ready and hardened
+      try:
+        - assert:
+            file: deployment-spec.yaml
+        - assert:
+            file: deployment-status.yaml
+        - assert:
+            file: pod.yaml
+        - assert:
+            file: pdb.yaml
+        - assert:
+            file: service.yaml
+        - assert:
+            file: cronjob.yaml
+      catch:
+        - describe:
+            apiVersion: v1
+            kind: Pod
+            selector: app.kubernetes.io/name=llm-eval-lab
+        - events: {}
+    - name: replicas run on different nodes
+      try:
+        - script:
+            content: |
+              nodes=$(kubectl -n llm-eval-lab get pods -l app.kubernetes.io/name=llm-eval-lab \
+                -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)
+              echo "distinct nodes: $nodes"
+              test "$nodes" -ge 2
+    - name: network policies exist
+      try:
+        - assert:
+            file: networkpolicies.yaml

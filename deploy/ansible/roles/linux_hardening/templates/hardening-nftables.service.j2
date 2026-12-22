@@ -1,0 +1,15 @@
+# Managed by Ansible (role linux_hardening). Local changes are overwritten.
+[Unit]
+Description=Host firewall (own nftables table "hardening")
+Wants=network-pre.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables-hardening.conf
+ExecReload=/usr/sbin/nft -f /etc/nftables-hardening.conf
+ExecStop=/usr/sbin/nft delete table inet hardening
+
+[Install]
+WantedBy=multi-user.target

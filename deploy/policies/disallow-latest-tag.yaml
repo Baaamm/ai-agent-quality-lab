@@ -1,0 +1,40 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow the latest tag
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/description: >-
+      An image without a tag or with the tag latest can change under a running
+      system. Every image must carry a fixed tag so that a rollout is reproducible.
+spec:
+  background: true
+  rules:
+    - name: require-image-tag
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "An image tag is required."
+        pattern:
+          spec:
+            containers:
+              - image: "*:*"
+    - name: validate-image-tag
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "Using the latest tag is not allowed."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"

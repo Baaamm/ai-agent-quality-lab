@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-eval-lab
+  namespace: llm-eval-lab
+spec:
+  type: ClusterIP

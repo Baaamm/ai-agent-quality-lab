@@ -1,0 +1,21 @@
+# A pod that Kyverno must reject. It is written to pass the built-in Pod Security
+# Admission (restricted), so that a rejection can only come from the Kyverno policies:
+# it uses the latest tag, has no resource requests or limits and a writable root file system.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-pod
+  namespace: llm-eval-lab
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: llm-eval-lab:latest
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

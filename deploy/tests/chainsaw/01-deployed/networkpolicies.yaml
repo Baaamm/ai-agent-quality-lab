@@ -1,0 +1,21 @@
+# The default deny must exist: everything else is opened on top of it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llm-eval-lab-default-deny
+  namespace: llm-eval-lab
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llm-eval-lab-allow-clients
+  namespace: llm-eval-lab
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llm-eval-lab-allow-client-egress
+  namespace: llm-eval-lab

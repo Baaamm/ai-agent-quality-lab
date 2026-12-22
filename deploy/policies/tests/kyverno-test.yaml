@@ -1,0 +1,403 @@
+# Run with: kyverno test deploy/policies/tests
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: llm-eval-lab-policies
+policies:
+- ../disallow-latest-tag.yaml
+- ../require-resources.yaml
+- ../pod-security.yaml
+- ../restrict-registries.yaml
+resources:
+- resources.yaml
+results:
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - good-pod
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: fail
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-latest-tag
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-no-tag
+  kind: Pod
+  result: fail
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: fail
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-no-resources
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-root
+  kind: Pod
+  result: fail
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-root
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: fail
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-privilege-escalation
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: fail
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-writable-rootfs
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: fail
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-capabilities
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - bad-registry
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries
+  resources:
+  - bad-registry
+  kind: Pod
+  result: fail

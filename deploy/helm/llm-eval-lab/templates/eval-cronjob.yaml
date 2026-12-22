@@ -1,0 +1,68 @@
+{{- if .Values.eval.enabled }}
+# Scheduled quality evaluation. It runs every suite against the deployed configuration and pushes the
+# scores to the Prometheus Pushgateway, so quality drops raise alerts like latency or errors do.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "llm-eval-lab.fullname" . }}-eval
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "llm-eval-lab.labels" . | nindent 4 }}
+    app.kubernetes.io/component: eval
+spec:
+  schedule: {{ .Values.eval.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: {{ .Values.eval.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "llm-eval-lab.evalSelectorLabels" . | nindent 12 }}
+          annotations:
+            checksum/config: {{ .Files.Get "config/final-config.json" | sha256sum }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "llm-eval-lab.fullname" . }}
+          automountServiceAccountToken: false
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: eval
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["node", "dist/cli.js"]
+              args:
+                {{- toYaml .Values.eval.args | nindent 16 }}
+              env:
+                - name: CONFIG_FILE
+                  value: /etc/llm-eval-lab/final-config.json
+                - name: PUSHGATEWAY_URL
+                  value: {{ .Values.eval.pushgatewayUrl | quote }}
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              resources:
+                {{- toYaml .Values.eval.resources | nindent 16 }}
+              volumeMounts:
+                - name: config
+                  mountPath: /etc/llm-eval-lab
+                  readOnly: true
+                - name: reports
+                  mountPath: /app/reports
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: config
+              configMap:
+                name: {{ include "llm-eval-lab.fullname" . }}-config
+            - name: reports
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi
+{{- end }}

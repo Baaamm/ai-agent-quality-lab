@@ -1,0 +1,38 @@
+---
+- name: SSH server
+  ansible.builtin.import_tasks: ssh.yml
+  when: linux_hardening_manage_ssh | bool
+  tags: [ssh]
+
+- name: Kernel parameters and blocked modules
+  ansible.builtin.import_tasks: kernel.yml
+  tags: [kernel]
+
+- name: File permissions
+  ansible.builtin.import_tasks: files.yml
+  tags: [files]
+
+- name: Automatic security updates
+  ansible.builtin.import_tasks: updates.yml
+  when: linux_hardening_unattended_upgrades | bool
+  tags: [updates]
+
+- name: Audit
+  ansible.builtin.import_tasks: audit.yml
+  when: linux_hardening_auditd | bool
+  tags: [audit]
+
+- name: Sudo
+  ansible.builtin.import_tasks: sudo.yml
+  when: linux_hardening_sudo | bool
+  tags: [sudo]
+
+- name: Firewall
+  ansible.builtin.import_tasks: firewall.yml
+  when: linux_hardening_firewall | bool
+  tags: [firewall]
+
+- name: AppArmor
+  ansible.builtin.import_tasks: apparmor.yml
+  when: linux_hardening_apparmor | bool
+  tags: [apparmor]

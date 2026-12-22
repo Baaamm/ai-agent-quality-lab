@@ -1,0 +1,32 @@
+# Desired state: what the chart must produce. Also checked offline against the rendered chart.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-eval-lab
+  namespace: llm-eval-lab
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /health
+          livenessProbe:
+            httpGet:
+              path: /health

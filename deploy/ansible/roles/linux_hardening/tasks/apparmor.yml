@@ -1,0 +1,16 @@
+---
+- name: Install AppArmor and its tools
+  ansible.builtin.apt:
+    name:
+      - apparmor
+      - apparmor-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: The AppArmor service runs and starts at boot
+  ansible.builtin.systemd_service:
+    name: apparmor.service
+    state: started
+    enabled: true
+  when: linux_hardening_apparmor_service_managed | bool

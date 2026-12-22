@@ -1,0 +1,9 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: llm-eval-lab
+  namespace: llm-eval-lab
+spec:
+  maxUnavailable: 1
+status:
+  expectedPods: 2

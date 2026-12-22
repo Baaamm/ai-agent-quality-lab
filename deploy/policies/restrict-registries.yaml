@@ -1,0 +1,28 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-registries
+  annotations:
+    policies.kyverno.io/title: Allowed image sources
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Images come only from the locally built name or from this project's GitHub
+      container registry. Signature checks (Kyverno verifyImages with cosign) are the
+      next step, see deploy/README.md.
+spec:
+  background: true
+  rules:
+    - name: allowed-registries
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [llm-eval-lab]
+      validate:
+        failureAction: Enforce
+        message: "Images must come from llm-eval-lab (local build) or ghcr.io."
+        pattern:
+          spec:
+            containers:
+              - image: "llm-eval-lab:* | ghcr.io/*"

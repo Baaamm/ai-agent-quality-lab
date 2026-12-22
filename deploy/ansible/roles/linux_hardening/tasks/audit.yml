@@ -1,0 +1,23 @@
+---
+- name: Install auditd
+  ansible.builtin.apt:
+    name: auditd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Audit rules for identity, sudo, SSH and login records
+  ansible.builtin.template:
+    src: audit-hardening.rules.j2
+    dest: /etc/audit/rules.d/90-hardening.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Load audit rules
+
+- name: The auditd service runs and starts at boot
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true
+  when: linux_hardening_auditd_service_managed | bool

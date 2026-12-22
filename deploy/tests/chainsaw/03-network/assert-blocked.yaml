@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client-unlabelled
+  namespace: llm-eval-lab
+status:
+  phase: Failed

@@ -1,0 +1,10 @@
+* text=auto eol=lf
+examples/report-offline.html linguist-generated=true
+examples/report-offline.md linguist-generated=true
+pnpm-lock.yaml linguist-generated=true -diff
+examples/report-offline.json linguist-generated=true
+examples/report-offline-llm.md linguist-generated=true
+examples/rounds/*.md linguist-generated=true
+examples/benchmark-offline.html linguist-generated=true
+examples/benchmark-offline.md linguist-generated=true
+examples/benchmark-offline.json linguist-generated=true

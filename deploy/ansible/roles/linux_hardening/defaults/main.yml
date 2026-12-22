@@ -1,0 +1,109 @@
+---
+# Every value below can be overridden per group or host. Defaults aim at a
+# server that is reached over SSH with keys and has no desktop use.
+
+# --- SSH ---------------------------------------------------------------
+# Set to false on hosts without an SSH server (for example build containers).
+linux_hardening_manage_ssh: true
+linux_hardening_ssh_service: ssh
+# Careful: with "no" a host without an authorized key becomes unreachable.
+linux_hardening_ssh_password_authentication: "no"
+linux_hardening_ssh_permit_root_login: "no"
+linux_hardening_ssh_max_auth_tries: 3
+linux_hardening_ssh_login_grace_time: 30
+linux_hardening_ssh_client_alive_interval: 300
+linux_hardening_ssh_client_alive_count_max: 2
+linux_hardening_ssh_allow_tcp_forwarding: "no"
+linux_hardening_ssh_x11_forwarding: "no"
+# Empty means all groups may log in. Example: ["ssh-users"].
+linux_hardening_ssh_allow_groups: []
+linux_hardening_banner: |
+  Authorized use only. Activity on this system is logged and monitored.
+
+# --- Kernel parameters --------------------------------------------------
+# net.ipv4.ip_forward is deliberately not set: Kubernetes nodes and routers
+# need it. IPv6 keys are left out because the module may not be loaded.
+linux_hardening_sysctl:
+  net.ipv4.conf.all.rp_filter: 1
+  net.ipv4.conf.default.rp_filter: 1
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.default.accept_redirects: 0
+  net.ipv4.conf.all.secure_redirects: 0
+  net.ipv4.conf.default.secure_redirects: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.default.send_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.default.accept_source_route: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.conf.default.log_martians: 1
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.icmp_ignore_bogus_error_responses: 1
+  net.ipv4.tcp_syncookies: 1
+  kernel.randomize_va_space: 2
+  kernel.kptr_restrict: 2
+  kernel.dmesg_restrict: 1
+  fs.protected_hardlinks: 1
+  fs.protected_symlinks: 1
+  fs.suid_dumpable: 0
+
+# --- Unused file systems ------------------------------------------------
+# Rarely needed on servers and a known source of kernel attack surface.
+# udf is not listed because some cloud images need it.
+linux_hardening_blocked_modules:
+  - cramfs
+  - freevxfs
+  - jffs2
+  - hfs
+  - hfsplus
+
+# --- File permissions ---------------------------------------------------
+linux_hardening_file_permissions:
+  - { path: /etc/passwd, owner: root, group: root, mode: "0644" }
+  - { path: /etc/group, owner: root, group: root, mode: "0644" }
+  - { path: /etc/shadow, owner: root, group: shadow, mode: "0640" }
+  - { path: /etc/gshadow, owner: root, group: shadow, mode: "0640" }
+
+# --- Automatic security updates ------------------------------------------
+linux_hardening_unattended_upgrades: true
+
+# --- Audit ----------------------------------------------------------------
+linux_hardening_auditd: true
+# Starting auditd needs a real kernel with audit support. Set to false in
+# containers; the package and the rules are still installed and checked.
+linux_hardening_auditd_service_managed: true
+linux_hardening_audit_watches:
+  - { path: /etc/passwd, key: identity }
+  - { path: /etc/group, key: identity }
+  - { path: /etc/shadow, key: identity }
+  - { path: /etc/gshadow, key: identity }
+  - { path: /etc/sudoers, key: sudo }
+  - { path: /etc/sudoers.d, key: sudo }
+  - { path: /etc/ssh/sshd_config, key: sshd }
+  - { path: /etc/ssh/sshd_config.d, key: sshd }
+  - { path: /var/log/lastlog, key: logins }
+
+# --- sudo -----------------------------------------------------------------
+linux_hardening_sudo: true
+
+# --- Firewall (nftables) --------------------------------------------------
+# One own table "inet hardening" with a default-deny input chain. Other tables
+# (Docker, Kubernetes, your own rules) are not touched, and neither are the
+# forward and output chains, so container hosts and routers keep working.
+linux_hardening_firewall: true
+# Starting the unit needs systemd. Set to false in containers; the rules are
+# still written and syntax-checked.
+linux_hardening_firewall_service_managed: true
+# Open inbound ports. Keep your SSH port here or you lock yourself out.
+linux_hardening_firewall_tcp_ports: [22]
+linux_hardening_firewall_udp_ports: []
+linux_hardening_firewall_log_dropped: true
+# Interfaces whose traffic to this host is accepted without further rules. On a KVM
+# host with libvirt, add "virbr0" so guests still get DHCP and DNS from the host.
+linux_hardening_firewall_trusted_interfaces: []
+
+# --- AppArmor -------------------------------------------------------------
+# Makes sure AppArmor and its tools are installed and running. It does not write
+# profiles; the profiles that ship with the distribution stay in enforce mode.
+linux_hardening_apparmor: true
+# Starting the service needs systemd. Set to false in containers.
+linux_hardening_apparmor_service_managed: true
