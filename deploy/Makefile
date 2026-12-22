@@ -54,3 +54,16 @@ forward-logs: ## Log UI at http://localhost:9428/select/vmui
 down:
 	tofu -chdir=infra/stacks/platform destroy -auto-approve
 	tofu -chdir=infra/stacks/cluster destroy -auto-approve
+
+.PHONY: reisebot-secrets reisebot-deploy
+reisebot-secrets: ## Random database password, kept only in the cluster
+	kubectl create namespace llm-eval-lab --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create namespace reisebot-data --dry-run=client -o yaml | kubectl apply -f -
+	@if kubectl -n reisebot-data get secret reisebot-db >/dev/null 2>&1; then echo "secret exists"; else \
+	  pw=$$(openssl rand -hex 24); \
+	  kubectl -n reisebot-data create secret generic reisebot-db --from-literal=password=$$pw && \
+	  kubectl -n llm-eval-lab create secret generic reisebot-db \
+	    --from-literal=url=postgres://reisebot:$$pw@postgres.reisebot-data.svc:5432/reisebot; fi
+
+reisebot-deploy: policies reisebot-secrets ## Travel bot and its Postgres (after make cluster image)
+	helm template reisebot helm/reisebot -n llm-eval-lab | kubectl apply -f -

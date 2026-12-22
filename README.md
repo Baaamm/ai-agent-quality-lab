@@ -258,6 +258,34 @@ Do not read this as a ranking of methods. The model is a mock, the noise is synt
  simulate --> suites --> DeepEval sidecar (Python) --> judge model over HTTP
 ```
 
+## Travel bot demo
+
+A small booking chatbot (German) in `src/reisebot/`, built to have something with real actions to test.
+All trips, terms and bookings are **invented**. There is **no login** and no payment, so do not expose it.
+
+```bash
+pnpm reisebot chat          # in memory, no database, no model
+docker compose -f docker-compose.reisebot.yml up -d --build   # http://localhost:8090, Grafana :3001
+pnpm reisebot eval          # trajectory cases
+pnpm reisebot optimize      # writes reports/reisebot-proposal.json
+```
+
+- **LangGraph.js** graph: classify, then search, answer from the terms, ask back, or propose a booking.
+- **Booking** only after a typed "ja"; code decides, not a model. An idempotency key prevents double booking.
+- **Two providers:** `regeln` (keywords, default) or `ollama` (the model picks the intent only, over plain HTTP).
+- **Postgres** holds mock data, bookings and the conversation state, so a confirmation survives a restart.
+- **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
+  gate requires a better hold-out score and no lost safety case. The `reisebot-improve` workflow opens a
+  pull request; a person merges. It never edits code, tests or the confirmation step.
+- **Release:** merge the proposal (`fix:` or `feat:` commit). After a green CI run, semantic-release sets the
+  version tag and starts `image.yml`, which builds, scans and signs the image and opens a second pull request
+  with its digest. Argo CD rolls out after that merge.
+- **Kubernetes:** `make -C deploy reisebot-deploy` or `deploy/argocd/reisebot.yaml`. The image is the same
+  as for the lab, so the existing scan, SBOM and signing steps cover it.
+
+Limits: without a model the loop only tunes word lists, so its scores say nothing about AI quality. The case
+set is small and written together with the bot. The rule parser knows a few German phrasings. One replica.
+
 ## Licenses
 
 Everything the project ships or deploys is open source. Direct dependencies and services are MIT or Apache-2.0, with these exceptions that you should know about:

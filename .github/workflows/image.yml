@@ -18,6 +18,8 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write # push to ghcr.io
@@ -74,3 +76,40 @@ jobs:
         run: |
           cosign sign --yes "$REF"
           cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
+
+  # Writes the signed image into the travel bot chart as a pull request. Argo CD rolls it out only
+  # after a person has merged it. Tags only, because the signature policy accepts only tag builds.
+  promote:
+    needs: publish
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the release branch
+      pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Open a pull request with the new image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          branch="reisebot/release-${GITHUB_REF_NAME}"
+          {
+            echo "# Written by image.yml. Argo CD deploys exactly this signed image."
+            echo "image:"
+            echo "  repository: ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "  tag: \"${GITHUB_REF_NAME}\""
+            echo "  digest: \"${DIGEST}\""
+          } > deploy/helm/reisebot/release.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add deploy/helm/reisebot/release.yaml
+          git commit -m "chore(reisebot): deploy ${GITHUB_REF_NAME}"
+          git push origin "$branch"
+          gh pr create --base "$BASE" --head "$branch" --title "chore(reisebot): deploy ${GITHUB_REF_NAME}" \
+            --body "Signed image ${DIGEST}. Merging lets Argo CD roll it out."

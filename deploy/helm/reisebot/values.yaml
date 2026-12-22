@@ -1,0 +1,20 @@
+image:
+  repository: llm-eval-lab
+  tag: local
+  pullPolicy: IfNotPresent
+  # Set by release.yaml (written by image.yml). Empty for the locally built image.
+  digest: ""
+  # Name of a registry Secret, needed if the ghcr.io package is private.
+  pullSecret: ""
+
+database:
+  # Own namespace: the registry policy of llm-eval-lab stays unchanged.
+  namespace: reisebot-data
+  image: postgres:17-alpine
+  # Secret "reisebot-db" with key "password" (database namespace) and key "url" (app namespace).
+  secretName: reisebot-db
+  storage: 1Gi
+
+# Pods with these labels, in the same namespace, may call the bot. There is no ingress: no login.
+clientLabels:
+  app.kubernetes.io/role: client

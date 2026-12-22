@@ -1,0 +1,28 @@
+{
+  "model": {
+    "provider": "regeln",
+    "name": "",
+    "baseUrl": "http://localhost:11434"
+  },
+  "intents": {
+    "suchen": [
+      "suche",
+      "reise",
+      "nach",
+      "meer"
+    ],
+    "regeln": [
+      "storno",
+      "stornieren",
+      "gepäck",
+      "koffer"
+    ],
+    "buchen": [
+      "buche",
+      "buchen"
+    ]
+  },
+  "retrieval": {
+    "topK": 1
+  }
+}
