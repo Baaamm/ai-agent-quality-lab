@@ -10,6 +10,11 @@ spec:
     repoURL: https://github.com/REPO_URL.git
     targetRevision: main
     path: deploy/helm/reisebot
+    helm:
+      releaseName: reisebot
+      # Appears with the first merged release pull request.
+      ignoreMissingValueFiles: true
+      valueFiles: [release.yaml]
   destination:
     server: https://kubernetes.default.svc
     namespace: llm-eval-lab

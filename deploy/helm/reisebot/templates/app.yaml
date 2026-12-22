@@ -18,6 +18,9 @@ spec:
         prometheus.io/path: /metrics
     spec:
       automountServiceAccountToken: false
+      {{- with .Values.image.pullSecret }}
+      imagePullSecrets: [{ name: {{ . }} }]
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -25,7 +28,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: reisebot
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["node", "dist/reisebot/cli.js", "serve"]
           ports: [{ name: http, containerPort: 8080 }]

@@ -27,6 +27,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm reisebot optimize --apply
+      # A pull request opened with the workflow token does not start CI, so check the change here.
+      - run: pnpm lint && pnpm typecheck && pnpm test
       - name: Open a pull request
         env:
           GH_TOKEN: ${{ github.token }}

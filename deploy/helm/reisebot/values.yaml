@@ -2,6 +2,10 @@ image:
   repository: llm-eval-lab
   tag: local
   pullPolicy: IfNotPresent
+  # Set by release.yaml (written by image.yml). Empty for the locally built image.
+  digest: ""
+  # Name of a registry Secret, needed if the ghcr.io package is private.
+  pullSecret: ""
 
 database:
   # Own namespace: the registry policy of llm-eval-lab stays unchanged.
