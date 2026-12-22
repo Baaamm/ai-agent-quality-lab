@@ -36,6 +36,13 @@ spec:
             - { name: REISEBOT_HOST, value: "0.0.0.0" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName }}, key: url } }
+            {{- if .Values.langfuse.baseUrl }}
+            - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.langfuse.secretName }}, key: publicKey } }
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.langfuse.secretName }}, key: secretKey } }
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

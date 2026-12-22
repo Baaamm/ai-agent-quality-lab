@@ -6,8 +6,10 @@ import { createLangfuseTracer } from "../obs/langfuse.js";
 import { Bot } from "./bot.js";
 import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
 import { CasesSchema, evaluate, passedCount } from "./evaluate.js";
+import { langfuseApi, readTurns } from "./langfuse.js";
 import { optimize } from "./optimize.js";
 import { buildServer } from "./server.js";
+import { analyse, sendTraffic, TrafficSchema, waitForTurns } from "./simulate.js";
 import { PostgresStore } from "./store.js";
 
 const CASES_PATH = "data/reisebot/cases.json";
@@ -35,7 +37,7 @@ async function createBot(): Promise<{ bot: Bot; close: () => Promise<void> }> {
 async function serve(): Promise<void> {
   const { bot, close } = await createBot();
   const langfuse = createLangfuseTracer(loadEnv());
-  const app = buildServer(bot, langfuse?.tracer);
+  const app = buildServer(bot, langfuse?.tracer, langfuseApi());
   const stop = async () => {
     await app.close();
     await langfuse?.shutdown();
@@ -90,12 +92,52 @@ async function runOptimize(apply: boolean): Promise<void> {
   }
 }
 
+/** Traffic against a running bot, turns read back from Langfuse, optimizer if the alarm rule fires. */
+async function runSimulate(): Promise<void> {
+  const api = langfuseApi();
+  if (!api)
+    throw new Error("LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required");
+  const botUrl = process.env.REISEBOT_URL ?? "http://127.0.0.1:8080";
+  const rounds = Number(process.env.SIM_ROUNDS ?? 5);
+  const threshold = Number(process.env.SIM_THRESHOLD ?? 0.2);
+  const traffic = TrafficSchema.parse(
+    JSON.parse(readFileSync("data/reisebot/traffic.json", "utf8")),
+  );
+  const config = loadConfig(DEFAULT_CONFIG_PATH, {});
+  const cases = readCases();
+
+  const from = new Date(Date.now() - 5_000);
+  const sent = await sendTraffic(botUrl, traffic, rounds);
+  const turns = await waitForTurns(() => readTurns(api, from), sent);
+  const result = await analyse(config, cases, traffic, turns, threshold);
+  const p = result.proposal;
+  const report = [
+    "## Reisebot simulation",
+    `- questions sent: ${sent}, read back from Langfuse: ${turns.length}`,
+    `- not understood: ${(result.rate * 100).toFixed(1)} % (alarm above ${threshold * 100} %)`,
+    `- alarm: ${result.alarm ? "yes" : "no"}, new cases: ${result.newCases.length}`,
+    p ? `- optimizer: ${p.changes.join(", ") || "no change"}` : "",
+    p ? `- hold-out: ${p.holdout.before} to ${p.holdout.after} of ${p.holdout.total}` : "",
+    p ? `- gate: ${p.accepted ? "accepted" : "rejected"}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  console.log(report);
+  mkdirSync("reports", { recursive: true });
+  writeFileSync("reports/reisebot-simulation.md", `${report}\n`);
+  if (p?.accepted) {
+    writeFileSync(DEFAULT_CONFIG_PATH, `${JSON.stringify(p.config, null, 2)}\n`);
+    writeFileSync(CASES_PATH, `${JSON.stringify([...cases, ...result.newCases], null, 2)}\n`);
+  }
+}
+
 const [command = "serve", ...args] = process.argv.slice(2);
 if (command === "serve") await serve();
 else if (command === "chat") await chat();
 else if (command === "eval") await runEval();
+else if (command === "simulate") await runSimulate();
 else if (command === "optimize") await runOptimize(args.includes("--apply"));
 else {
-  console.error("usage: reisebot serve | chat | eval | optimize [--apply]");
+  console.error("usage: reisebot serve | chat | eval | optimize [--apply] | simulate");
   process.exitCode = 2;
 }

@@ -18,3 +18,11 @@ database:
 # Pods with these labels, in the same namespace, may call the bot. There is no ingress: no login.
 clientLabels:
   app.kubernetes.io/role: client
+
+# Tracing. Off while baseUrl is empty. The Secret holds the keys "publicKey" and "secretKey".
+langfuse:
+  baseUrl: ""
+  secretName: reisebot-langfuse
+  # Where the NetworkPolicy lets the bot send traces.
+  cidr: ""
+  port: 3000

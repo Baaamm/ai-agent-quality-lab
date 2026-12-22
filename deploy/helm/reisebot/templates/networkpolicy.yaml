@@ -20,6 +20,11 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.database.namespace }} } }
           podSelector: { matchLabels: { app.kubernetes.io/name: reisebot-postgres } }
       ports: [{ protocol: TCP, port: 5432 }]
+    {{- if .Values.langfuse.cidr }}
+    - to:
+        - ipBlock: { cidr: {{ .Values.langfuse.cidr }} }
+      ports: [{ protocol: TCP, port: {{ .Values.langfuse.port }} }]
+    {{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { getActiveTraceId } from "@langfuse/tracing";
 import Fastify from "fastify";
 import { z } from "zod";
 import type { Tracer } from "../obs/tracer.js";
 import type { Bot } from "./bot.js";
+import { type LangfuseApi, SPAN, sendScore } from "./langfuse.js";
 import { BotMetrics } from "./metrics.js";
 import { PAGE } from "./page.js";
 
@@ -12,7 +14,7 @@ const ChatBody = z.strictObject({
 });
 
 /** No login on purpose: bind to localhost or keep it behind the cluster network. */
-export function buildServer(bot: Bot, tracer?: Tracer) {
+export function buildServer(bot: Bot, tracer?: Tracer, scores?: LangfuseApi) {
   const app = Fastify({ bodyLimit: 4096 });
   const metrics = new BotMetrics();
 
@@ -34,11 +36,18 @@ export function buildServer(bot: Bot, tracer?: Tracer) {
       const turn = tracer
         ? await tracer.withSession(sessionId, () =>
             tracer.run(
-              "reisebot.turn",
+              SPAN,
               "chain",
               async (span) => {
                 const result = await run();
                 span.set({ output: result.reply, metadata: { path: result.path } });
+                const traceId = getActiveTraceId();
+                // Not awaited: a slow or missing Langfuse must not delay the customer.
+                if (scores && traceId) {
+                  sendScore(scores, traceId, result.path.includes("sonstiges") ? 1 : 0).catch(
+                    (err: unknown) => console.warn(String(err)),
+                  );
+                }
                 return result;
               },
               body.data.message,

@@ -1,0 +1,121 @@
+name: reisebot-simulate
+
+# The whole loop on one free runner, open source parts only: kind with bot and Postgres, self-hosted
+# Langfuse beside it, simulated questions, alarm rule, optimizer, pull request. Everything is thrown
+# away at the end. Pull requests run it without proposing anything.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/reisebot-simulate.yml", "data/reisebot/traffic.json"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reisebot-simulate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Throwaway keys of the Langfuse that lives only inside this job.
+      LANGFUSE_PUBLIC_KEY: pk-lf-lab
+      LANGFUSE_SECRET_KEY: sk-lf-lab
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true
+      - name: Cluster
+        run: |
+          kind create cluster --name sim --wait 3m
+          gateway="$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}}{{"\n"}}{{end}}' | grep -m1 -E '^[0-9]+\.')"
+          echo "KIND_GATEWAY=$gateway" >> "$GITHUB_ENV"
+      - name: Langfuse
+        run: |
+          docker compose -f docker-compose.yml -f deploy/reisebot/langfuse-kind.yml up -d --wait --wait-timeout 400 \
+            langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
+      - name: Bot and Postgres
+        run: |
+          docker build -t llm-eval-lab:local .
+          kind load docker-image llm-eval-lab:local --name sim
+          make -C deploy reisebot-secrets
+          kubectl -n llm-eval-lab create secret generic reisebot-langfuse \
+            --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
+          helm template reisebot deploy/helm/reisebot -n llm-eval-lab \
+            --set langfuse.baseUrl="http://${KIND_GATEWAY}:3000" --set langfuse.cidr="${KIND_GATEWAY}/32" \
+            | kubectl apply -f -
+          kubectl -n reisebot-data rollout status statefulset/postgres --timeout 4m
+          kubectl -n llm-eval-lab rollout status deployment/reisebot --timeout 4m
+      - name: Simulate, analyse, optimize
+        env:
+          LANGFUSE_BASE_URL: http://127.0.0.1:3000
+          REISEBOT_URL: http://127.0.0.1:8090
+        run: |
+          kubectl -n llm-eval-lab port-forward svc/reisebot 8090:8080 > /tmp/forward.log 2>&1 &
+          sleep 5
+          pnpm reisebot simulate
+          {
+            cat reports/reisebot-simulation.md
+            echo
+            echo '```'
+            curl -s "$REISEBOT_URL/metrics" | grep -E '^reisebot_(node|errors)_total'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: State on failure
+        if: failure()
+        run: |
+          kubectl get pods -A || true
+          kubectl -n llm-eval-lab logs deployment/reisebot --tail=60 || true
+          docker compose ps -a && docker compose logs --tail 40 langfuse-web langfuse-worker || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proposal
+          path: |
+            data/reisebot/config.json
+            data/reisebot/cases.json
+            reports/reisebot-simulation.md
+
+  propose:
+    needs: simulate
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # start CI on the proposal branch
+      contents: write # push the proposal branch
+      pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: /tmp/proposal
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp /tmp/proposal/data/reisebot/{config,cases}.json data/reisebot/
+          git diff --quiet -- data/reisebot && { echo "no accepted change"; exit 0; }
+          branch="reisebot/simulation-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "fix(reisebot): config proposal from the simulation" data/reisebot
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "fix(reisebot): config proposal from the simulation" \
+            --body-file /tmp/proposal/reports/reisebot-simulation.md
+          # A pull request opened with the workflow token starts no CI by itself.
+          gh workflow run ci.yml --ref "$branch" || echo "start CI by hand"
