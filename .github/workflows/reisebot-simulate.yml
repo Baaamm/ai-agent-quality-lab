@@ -1,12 +1,16 @@
 name: reisebot-simulate
 
-# The whole loop on one free runner, open source parts only: kind with bot and Postgres, self-hosted
+# The whole loop on one free runner, open source parts only: OpenTofu builds kind, Argo CD deploys bot and Postgres, self-hosted
 # Langfuse beside it, simulated questions, alarm rule, optimizer, pull request. Everything is thrown
 # away at the end. Pull requests run it without proposing anything.
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/reisebot-simulate.yml", "data/reisebot/traffic.json"]
+    paths:
+      - ".github/workflows/reisebot-simulate.yml"
+      - "data/reisebot/traffic.json"
+      - "deploy/argocd/reisebot-sim.yaml"
+      - "deploy/infra/**"
 
 permissions:
   contents: read
@@ -20,8 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CILIUM_VERSION: "1.18.1"
-      KYVERNO_CHART_VERSION: "3.4.4"
+      KUBECONFIG: /tmp/kubeconfig
+      TF_VAR_cluster_name: sim
+      TF_VAR_kubeconfig_path: /tmp/kubeconfig
       # Throwaway keys of the Langfuse that lives only inside this job.
       LANGFUSE_PUBLIC_KEY: pk-lf-lab
       LANGFUSE_SECRET_KEY: sk-lf-lab
@@ -40,19 +45,18 @@ jobs:
       - uses: helm/kind-action@v1
         with:
           install_only: true
-      - name: Cluster
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: "1.10.6"
+      - name: Cluster and platform (OpenTofu)
         run: |
-          # One node to save memory, without kindnet: Cilium enforces the NetworkPolicy.
-          printf '%s\n' 'kind: Cluster' 'apiVersion: kind.x-k8s.io/v1alpha4' 'networking:' \
-            '  disableDefaultCNI: true' > /tmp/kind.yaml
-          kind create cluster --name sim --config /tmp/kind.yaml --wait 0s
-          helm repo add cilium https://helm.cilium.io/
-          helm install cilium cilium/cilium --version "$CILIUM_VERSION" \
-            --namespace kube-system --set operator.replicas=1 --set ipam.mode=kubernetes --wait --timeout 8m
+          # One node to save memory. Cilium, Kyverno and Argo CD come from the platform stack.
+          tofu -chdir=deploy/infra/stacks/cluster init -input=false
+          tofu -chdir=deploy/infra/stacks/cluster apply -input=false -auto-approve -var worker_count=0
+          tofu -chdir=deploy/infra/stacks/platform init -input=false
+          tofu -chdir=deploy/infra/stacks/platform apply -input=false -auto-approve \
+            -var enable_logging=false -var enable_monitoring=false
           kubectl wait --for=condition=Ready nodes --all --timeout=5m
-          helm repo add kyverno https://kyverno.github.io/kyverno/
-          helm install kyverno kyverno/kyverno --version "$KYVERNO_CHART_VERSION" \
-            --namespace kyverno --create-namespace --wait --timeout 8m
           kubectl apply -f deploy/ci/namespace.yaml
           kubectl apply -f deploy/policies/disallow-latest-tag.yaml -f deploy/policies/require-resources.yaml \
             -f deploy/policies/pod-security.yaml -f deploy/policies/restrict-registries.yaml
@@ -63,18 +67,34 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f deploy/reisebot/langfuse-kind.yml up -d --wait --wait-timeout 400 \
             langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
-      - name: Bot and Postgres
+      - name: Image and secrets
         run: |
           docker build -t llm-eval-lab:local .
           kind load docker-image llm-eval-lab:local --name sim
           make -C deploy reisebot-secrets
           kubectl -n llm-eval-lab create secret generic reisebot-langfuse \
             --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
-          helm template reisebot deploy/helm/reisebot -n llm-eval-lab \
-            --set langfuse.baseUrl="http://${KIND_GATEWAY}:3000" --set langfuse.cidr="${KIND_GATEWAY}/32" \
-            | kubectl apply -f -
+      - name: Deploy the bot (Argo CD)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # The repository is private. The job token can only read it and expires with the job.
+          kubectl -n argocd create secret generic repo-self --from-literal=type=git \
+            --from-literal=url="https://github.com/${GITHUB_REPOSITORY}.git" \
+            --from-literal=username=x-access-token --from-literal=password="$GH_TOKEN"
+          kubectl -n argocd label secret repo-self argocd.argoproj.io/secret-type=repository
+          envsubst < deploy/argocd/reisebot-sim.yaml | kubectl apply -f -
+          kubectl -n argocd wait application/reisebot --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
+          kubectl -n argocd wait application/reisebot --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
           kubectl -n reisebot-data rollout status statefulset/postgres --timeout 4m
           kubectl -n llm-eval-lab rollout status deployment/reisebot --timeout 4m
+          {
+            echo '## Argo CD'
+            echo '```'
+            kubectl -n argocd get application reisebot
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Simulate, analyse, optimize
         env:
           LANGFUSE_BASE_URL: http://127.0.0.1:3000
@@ -97,6 +117,7 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A || true
+          kubectl -n argocd get application reisebot -o jsonpath='{.status}' || true
           kubectl -n llm-eval-lab logs deployment/reisebot --tail=60 || true
           docker compose ps -a && docker compose logs --tail 40 langfuse-web langfuse-worker || true
       - uses: actions/upload-artifact@v4

@@ -46,6 +46,12 @@ variable "enable_falco" {
   default     = false
 }
 
+variable "enable_logging" {
+  description = "Install VictoriaLogs and Fluent Bit. The simulation turns this off to save memory."
+  type        = bool
+  default     = true
+}
+
 variable "enable_monitoring" {
   description = "Install Prometheus for container and application metrics."
   type        = bool

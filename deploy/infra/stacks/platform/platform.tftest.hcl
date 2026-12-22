@@ -31,3 +31,16 @@ run "falco_is_off_by_default" {
     error_message = "Falco must be opt-in."
   }
 }
+
+run "logging_can_be_turned_off" {
+  command = plan
+
+  variables {
+    enable_logging = false
+  }
+
+  assert {
+    condition     = length(module.victoria_logs) == 0 && length(module.fluent_bit) == 0
+    error_message = "No log stack without enable_logging."
+  }
+}

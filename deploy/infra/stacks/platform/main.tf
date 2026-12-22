@@ -58,6 +58,7 @@ module "argocd" {
 # Logging: Fluent Bit ships to VictoriaLogs. Grafana and Loki are AGPL-3.0; this project
 # allows MIT and Apache-2.0 only, so logs go to VictoriaLogs with its built-in query UI.
 module "victoria_logs" {
+  count  = var.enable_logging ? 1 : 0
   source = "../../modules/helm-release"
 
   name             = "victoria-logs"
@@ -72,6 +73,7 @@ module "victoria_logs" {
 }
 
 module "fluent_bit" {
+  count  = var.enable_logging ? 1 : 0
   source = "../../modules/helm-release"
 
   name          = "fluent-bit"
