@@ -5,7 +5,7 @@ import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
 import { Bot } from "./bot.js";
 import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
-import { CasesSchema, evaluate, passedCount } from "./evaluate.js";
+import { CasesSchema, compare, evaluate, passedCount } from "./evaluate.js";
 import { langfuseApi, readTurns } from "./langfuse.js";
 import { optimize } from "./optimize.js";
 import { buildServer } from "./server.js";
@@ -131,13 +131,29 @@ async function runSimulate(): Promise<void> {
   }
 }
 
+/** Fails if a case got worse than with the config of another branch, or a case was dropped. */
+async function runCompare(baseConfig?: string, baseCases?: string): Promise<void> {
+  if (!baseConfig || !baseCases) throw new Error("usage: reisebot compare <config> <cases>");
+  const result = await compare(
+    loadConfig(baseConfig, {}),
+    loadConfig(DEFAULT_CONFIG_PATH, {}),
+    readCases(),
+    CasesSchema.parse(JSON.parse(readFileSync(baseCases, "utf8"))),
+  );
+  console.log(JSON.stringify(result, null, 2));
+  if (result.regressions.length > 0 || result.removed.length > 0) process.exitCode = 1;
+}
+
 const [command = "serve", ...args] = process.argv.slice(2);
 if (command === "serve") await serve();
 else if (command === "chat") await chat();
 else if (command === "eval") await runEval();
 else if (command === "simulate") await runSimulate();
+else if (command === "compare") await runCompare(args[0], args[1]);
 else if (command === "optimize") await runOptimize(args.includes("--apply"));
 else {
-  console.error("usage: reisebot serve | chat | eval | optimize [--apply] | simulate");
+  console.error(
+    "usage: reisebot serve | chat | eval | optimize [--apply] | simulate | compare <config> <cases>",
+  );
   process.exitCode = 2;
 }

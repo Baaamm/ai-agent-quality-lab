@@ -280,6 +280,7 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
 - **Simulation:** the `reisebot-simulate` workflow runs the whole loop on one runner: kind, self-hosted
   Langfuse, simulated questions, an alarm on the share of not understood turns, optimizer, pull request.
   The expected answers come from the simulation; real traffic would need a person to label them.
+- **CI gate:** a pull request fails if a case passes with the config on `main` but not with the new one.
 - **Release:** merge the proposal (`fix:` or `feat:` commit). After a green CI run, semantic-release sets the
   version tag and starts `image.yml`, which builds, scans and signs the image and opens a second pull request
   with its digest. Argo CD rolls out after that merge.

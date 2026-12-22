@@ -37,6 +37,15 @@ jobs:
         env:
           REISEBOT_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
       - run: pnpm reisebot eval
+      - name: No case worse than on main
+        run: |
+          git fetch --depth 1 origin main
+          if ! git cat-file -e origin/main:data/reisebot/config.json 2>/dev/null; then
+            echo "main has no reisebot yet"; exit 0
+          fi
+          git show origin/main:data/reisebot/config.json > /tmp/base-config.json
+          git show origin/main:data/reisebot/cases.json > /tmp/base-cases.json
+          pnpm reisebot compare /tmp/base-config.json /tmp/base-cases.json
 
   test:
     runs-on: ubuntu-latest

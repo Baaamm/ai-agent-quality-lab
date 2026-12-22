@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Bot } from "../../src/reisebot/bot.js";
 import { loadConfig } from "../../src/reisebot/config.js";
-import { CasesSchema } from "../../src/reisebot/evaluate.js";
+import { CasesSchema, compare } from "../../src/reisebot/evaluate.js";
 import { readTurns } from "../../src/reisebot/langfuse.js";
 import { analyse, TrafficSchema } from "../../src/reisebot/simulate.js";
 
@@ -56,5 +56,22 @@ describe("simulation", () => {
       { message: "Urlaub", unverstanden: true },
       { message: "Storno?", unverstanden: false },
     ]);
+  });
+});
+
+describe("compare with the base branch", () => {
+  it("reports cases that got worse and cases that were dropped", async () => {
+    const worse = {
+      ...config,
+      intents: { ...config.intents, regeln: [...config.intents.regeln, "darf"] },
+    };
+    const result = await compare(config, worse, cases.slice(1), cases);
+    expect(result.regressions).toContain("darf-buchen");
+    expect(result.removed).toEqual([cases[0]?.id]);
+  });
+
+  it("is quiet for an unchanged config", async () => {
+    const result = await compare(config, config, cases, cases);
+    expect(result).toMatchObject({ regressions: [], removed: [] });
   });
 });
