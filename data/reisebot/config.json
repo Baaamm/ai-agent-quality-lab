@@ -9,17 +9,22 @@
       "suche",
       "reise",
       "nach",
-      "meer"
+      "meer",
+      "urlaub"
     ],
     "regeln": [
       "storno",
       "stornieren",
       "gepäck",
-      "koffer"
+      "koffer",
+      "haustiere",
+      "umbuchen"
     ],
     "buchen": [
       "buche",
-      "buchen"
+      "buchen",
+      "buch",
+      "reserviere"
     ]
   },
   "retrieval": {
