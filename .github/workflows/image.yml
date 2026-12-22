@@ -109,7 +109,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add deploy/helm/reisebot/release.yaml
-          git commit -m "reisebot: release ${GITHUB_REF_NAME}"
+          git commit -m "chore(reisebot): deploy ${GITHUB_REF_NAME}"
           git push origin "$branch"
-          gh pr create --base "$BASE" --head "$branch" --title "reisebot: release ${GITHUB_REF_NAME}" \
+          gh pr create --base "$BASE" --head "$branch" --title "chore(reisebot): deploy ${GITHUB_REF_NAME}" \
             --body "Signed image ${DIGEST}. Merging lets Argo CD roll it out."

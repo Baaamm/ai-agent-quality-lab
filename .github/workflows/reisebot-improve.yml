@@ -38,7 +38,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git commit -m "reisebot: config proposal from the optimizer" data/reisebot/config.json
+          git commit -m "fix(reisebot): config proposal from the optimizer" data/reisebot/config.json
           git push origin "$branch"
           {
             echo "Proposed by the optimizer. Review the words before merging."
@@ -46,4 +46,4 @@ jobs:
             jq 'del(.config)' reports/reisebot-proposal.json
             echo '```'
           } > /tmp/body.md
-          gh pr create --title "reisebot: config proposal" --body-file /tmp/body.md --head "$branch"
+          gh pr create --title "fix(reisebot): config proposal" --body-file /tmp/body.md --head "$branch"

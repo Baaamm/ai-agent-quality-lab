@@ -1,0 +1,54 @@
+name: release
+
+# After a green CI run on main, semantic-release reads the commit messages, sets the version tag and
+# writes the GitHub release. feat = minor, fix = patch, BREAKING CHANGE = major, chore/docs = none.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Only pushes to this repository, never a pull request run from a fork.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # tag and release
+      actions: write # start the image workflow on the new tag
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - run: git checkout -B main
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm exec semantic-release
+      # A tag pushed with the workflow token triggers nothing, so the build is started here. It runs on
+      # the tag, which keeps the signing identity that the cluster policy expects.
+      - name: Build and sign the image for the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(git tag --points-at HEAD --list 'v*' | head -n 1)"
+          if [ -z "$tag" ]; then echo "no release"; exit 0; fi
+          gh workflow run image.yml --ref "$tag"

@@ -277,8 +277,9 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
 - **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
   gate requires a better hold-out score and no lost safety case. The `reisebot-improve` workflow opens a
   pull request; a person merges. It never edits code, tests or the confirmation step.
-- **Release:** merge the proposal, push a `v*` tag, and `image.yml` builds, scans and signs the image and
-  opens a second pull request with its digest. Argo CD rolls out after that merge.
+- **Release:** merge the proposal (`fix:` or `feat:` commit). After a green CI run, semantic-release sets the
+  version tag and starts `image.yml`, which builds, scans and signs the image and opens a second pull request
+  with its digest. Argo CD rolls out after that merge.
 - **Kubernetes:** `make -C deploy reisebot-deploy` or `deploy/argocd/reisebot.yaml`. The image is the same
   as for the lab, so the existing scan, SBOM and signing steps cover it.
 

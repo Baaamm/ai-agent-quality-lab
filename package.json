@@ -44,6 +44,7 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "license-checker-rseidelsohn": "^5.0.1",
+    "semantic-release": "^25.0.9",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
