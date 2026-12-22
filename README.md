@@ -22,9 +22,9 @@ The sample app answers questions about a fictional travel operator's customer ha
 
 The baseline starts with 110-character fixed chunks, `topK=2`, a naive prompt, no guardrails, no kill switch and temperature 0.7.
 
-> **Test data disclaimer.** All sample data in this repository is fictional. The company, the people, the policies, the tools, the e-mail addresses (reserved `.example` domains), the phone numbers and every other detail in `data/`, `examples/` and the tests were invented for this lab. They do not describe, and are not derived from, any real company, employer, customer, product or person, and no confidential or internal material was used. Any resemblance to real organisations or people is coincidental. The "personal" data in the documents (phone number, private e-mail) are placeholders that exist only to test PII leakage. See [`data/README.md`](data/README.md).
+## Disclaimer & Scope
 
-> **Private project.** This is where I tinker and open-source things. It is not related to my employer and contains no code, data or confidential information of any current or former employer or customer. It implements publicly documented, standard practices with open source tools and was developed with the help of AI coding agents; design, review and responsibility are mine.
+All sample data, documents, contacts, and test fixtures in `data/` and `examples/` are synthetic placeholders created solely for evaluation and red-teaming tests. This repository is an independent open-source project (Apache-2.0) built on publicly documented practices and standard tooling; it contains no proprietary code, datasets, or confidential information from any employer or client. Developed with assistance from AI coding agents; architecture, review, and maintenance are mine.
 
 ## Quick start
 
