@@ -272,7 +272,8 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
 
 - **LangGraph.js** graph: classify, then search, answer from the terms, ask back, or propose a booking.
 - **Booking** only after a typed "ja"; code decides, not a model. An idempotency key prevents double booking.
-- **Two providers:** `regeln` (keywords, default) or `ollama` (the model picks the intent only, over plain HTTP).
+- **Providers:** `regeln` (keywords, default), `ollama` (local) or `groq` (hosted, needs `GROQ_API_KEY`). A model
+  picks the intent only, over plain HTTP, and the rules take over if it fails.
 - **Postgres** holds mock data, bookings and the conversation state, so a confirmation survives a restart.
 - **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
   gate requires a better hold-out score and no lost safety case. The `reisebot-improve` workflow opens a
@@ -286,6 +287,27 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
   with its digest. Argo CD rolls out after that merge.
 - **Kubernetes:** `make -C deploy reisebot-deploy` or `deploy/argocd/reisebot.yaml`. The image is the same
   as for the lab, so the existing scan, SBOM and signing steps cover it.
+
+### Rules compared with a model
+
+Same 35 cases, one run on 2026-12-23, `qwen/qwen3.8-27b` on Groq with reasoning off and a strict JSON schema.
+A case passes only if the graph takes the expected path, with the expected text and number of bookings.
+
+| Cases | Keyword rules | Qwen |
+| --- | --- | --- |
+| Wording the word lists were written or optimized for (30) | 30 | 29 |
+| New wording the word lists do not know (5) | 0 | 5 |
+| **Total** | **30** | **34** |
+
+- The rules score on the first group is no surprise: their words were chosen with these sentences in view.
+- The second group is where the model helps ("Ferien", "Flug", "Handgepäck", "Bestelle", "Hund").
+- Qwen's one miss: after a booking proposal, "ja, aber für 3 Personen" was read as a question about the terms
+  instead of a changed booking. Nothing was booked, because only a plain "ja" confirms, and code checks that.
+- The model answered all 38 calls; the rules never had to step in.
+
+This is a small, hand-written set and a single run. It shows the difference in kind, not a benchmark.
+Repeat it with `pnpm reisebot eval model` (`REISEBOT_PROVIDER=groq`); the Groq simulation reports both.
+The free plan limits requests per day, so it is not part of CI.
 
 Limits: without a model the loop only tunes word lists, so its scores say nothing about AI quality. The case
 set is small and written together with the bot. The rule parser knows a few German phrasings. One replica.
