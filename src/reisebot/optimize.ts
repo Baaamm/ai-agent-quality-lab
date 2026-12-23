@@ -4,7 +4,7 @@ import { TRIPS } from "./mock-data.js";
 import { tokenize } from "./retrieval.js";
 
 const STOP = new Set(
-  "aber alle alles also auch auf bei bitte das dass den der die dir ein eine einen für gern gibt habe ich ist kann mal man mich mir mit möchte nicht noch oder sind und vom von was wenn wie will wir zum zur unter euro person personen".split(
+  "aber alle alles also auch auf bei bekomme bitte erlaubt das dass den der die dir ein eine einen für gern gibt habe ich ist kann mal man mich mir mit möchte nicht noch oder sind und vom von was wenn wie will wir zum zur unter euro person personen".split(
     " ",
   ),
 );
