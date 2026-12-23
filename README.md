@@ -271,6 +271,9 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
 ```
 
 - **LangGraph.js** graph: classify, then search, answer from the terms, ask back, or propose a booking.
+- **One free step (`beraten`, Groq only):** for comparisons and multi-part questions the model picks the tools
+  (trip search, terms) and decides when it has enough, within four calls. The tools only read: it cannot
+  book. `pnpm reisebot eval beraten` grades the answer, not the path, in repeated trials.
 - **Booking** only after a typed "ja"; code decides, not a model. An idempotency key prevents double booking.
 - **Providers:** `regeln` (keywords, default), `ollama` (local) or `groq` (hosted, needs `GROQ_API_KEY`). A model
   picks the intent only, over plain HTTP, and the rules take over if it fails.

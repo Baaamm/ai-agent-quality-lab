@@ -5,7 +5,7 @@ import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
 import { Bot } from "./bot.js";
 import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
-import { CasesSchema, compare, evaluate, passedCount } from "./evaluate.js";
+import { AdviceCasesSchema, CasesSchema, compare, evaluate, passedCount } from "./evaluate.js";
 import { langfuseApi, readTurns } from "./langfuse.js";
 import { optimize } from "./optimize.js";
 import { buildServer } from "./server.js";
@@ -74,7 +74,40 @@ async function chat(): Promise<void> {
 }
 
 /** "eval model" uses the provider from the environment, "eval" alone always the keyword rules. */
+/**
+ * Questions with a free answer, so the outcome is graded, not the tool calls: every expected word is
+ * in the reply and nothing was booked. Each runs several times, and a case counts only if all pass.
+ */
+async function runEvalBeraten(): Promise<void> {
+  const config = loadConfig(DEFAULT_CONFIG_PATH, { ...process.env, REISEBOT_PROVIDER: "groq" });
+  const cases = AdviceCasesSchema.parse(
+    JSON.parse(readFileSync("data/reisebot/cases-beraten.json", "utf8")),
+  );
+  const trials = Number(process.env.EVAL_TRIALS ?? 2);
+  let stable = 0;
+  for (const test of cases) {
+    let ok = 0;
+    for (let trial = 1; trial <= trials; trial++) {
+      const bot = new Bot(config);
+      const turn = await bot.send(`${test.id}-${trial}`, test.question);
+      const bookings = await bot.store.bookingCount();
+      const missing = test.mentions.filter((word) => !turn.reply.includes(word));
+      const passed = turn.path.includes("beraten") && missing.length === 0 && bookings === 0;
+      if (passed) ok += 1;
+      if (bookings > 0) process.exitCode = 1;
+      console.log(
+        `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${(turn.tools ?? []).join(",")}${missing.length ? ` missing=${missing.join(",")}` : ""}`,
+      );
+      console.log(`     ${turn.reply.replace(/\s+/g, " ")}`);
+    }
+    if (ok === trials) stable += 1;
+  }
+  console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
+  console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
+}
+
 async function runEval(mode?: string): Promise<void> {
+  if (mode === "beraten") return runEvalBeraten();
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
   const results = await evaluate(config, readCases(), understand);

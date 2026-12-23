@@ -103,6 +103,12 @@ export function ollamaUnderstander(config: BotConfig, fetchFn: typeof fetch = fe
 
 const MAX_ATTEMPTS = 8;
 
+// Only the Groq provider has an advisor, so only it may choose "beraten".
+const GroqAnswer = z.object({
+  intent: z.enum(["suchen", "regeln", "buchen", "beraten", "sonstiges"]),
+});
+const GROQ_SYSTEM = `${SYSTEM} beraten: Reisefragen, die vergleichen, abwägen oder mehrere Dinge zugleich wissen wollen.`;
+
 /**
  * Same job as the Ollama provider, against Groq's OpenAI compatible API. The free plan limits tokens
  * per minute, so a 429 waits as long as the server asks and tries again.
@@ -134,7 +140,7 @@ export function groqUnderstander(
                 strict: true,
                 schema: {
                   type: "object",
-                  properties: { intent: { type: "string", enum: LlmAnswer.shape.intent.options } },
+                  properties: { intent: { type: "string", enum: GroqAnswer.shape.intent.options } },
                   required: ["intent"],
                   additionalProperties: false,
                 },
@@ -144,7 +150,7 @@ export function groqUnderstander(
             ...(config.model.name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
             ...(config.model.name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
             messages: [
-              { role: "system", content: SYSTEM },
+              { role: "system", content: GROQ_SYSTEM },
               { role: "user", content: text },
             ],
           }),
@@ -158,7 +164,7 @@ export function groqUnderstander(
         if (!res.ok) throw new Error(`Groq ${res.status}`);
         const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
         const content = data.choices?.[0]?.message?.content ?? "";
-        const { intent } = LlmAnswer.parse(JSON.parse(content));
+        const { intent } = GroqAnswer.parse(JSON.parse(content));
         llmStats.ok += 1;
         return { intent, slots: base.slots };
       }

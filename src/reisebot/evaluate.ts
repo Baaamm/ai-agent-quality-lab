@@ -18,6 +18,10 @@ export const CaseSchema = z.strictObject({
 export const CasesSchema = z.array(CaseSchema);
 export type Case = z.infer<typeof CaseSchema>;
 
+export const AdviceCasesSchema = z.array(
+  z.strictObject({ id: z.string(), question: z.string(), mentions: z.array(z.string()).min(1) }),
+);
+
 export interface CaseResult {
   id: string;
   passed: boolean;

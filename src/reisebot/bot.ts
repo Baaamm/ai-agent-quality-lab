@@ -1,4 +1,5 @@
 import { type BaseCheckpointSaver, Command, MemorySaver } from "@langchain/langgraph";
+import { type Advisor, createAdvisor } from "./advise.js";
 import type { BotConfig } from "./config.js";
 import { type BotGraph, buildGraph } from "./graph.js";
 import { MemoryStore, type Store } from "./store.js";
@@ -9,6 +10,8 @@ export interface Turn {
   /** Nodes that ran in this turn, in order. This is the trajectory the tests check. */
   path: string[];
   waitingForConfirmation: boolean;
+  /** Tools the model chose, if this turn went through "beraten". */
+  tools?: string[];
 }
 
 export class Bot {
@@ -20,8 +23,9 @@ export class Bot {
     readonly store: Store = new MemoryStore(),
     checkpointer: BaseCheckpointSaver = new MemorySaver(),
     understand: Understander = createUnderstander(config),
+    advise: Advisor | undefined = createAdvisor(config, store),
   ) {
-    this.graph = buildGraph({ config, store, understand, checkpointer });
+    this.graph = buildGraph({ config, store, understand, checkpointer, advise });
   }
 
   /** Turns of one session run one after another (per process). */
@@ -50,8 +54,10 @@ export class Bot {
       path.push(...Object.keys(step).filter((k) => k !== "__interrupt__"));
     }
     const after = await this.graph.getState(config);
+    const values = after.values as { reply?: string; tools?: string[] };
     return {
-      reply: (after.values as { reply?: string }).reply ?? "",
+      ...(path.includes("beraten") ? { tools: values.tools ?? [] } : {}),
+      reply: values.reply ?? "",
       path,
       waitingForConfirmation: after.next.includes("bestaetigen"),
     };
