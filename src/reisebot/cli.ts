@@ -11,6 +11,7 @@ import { optimize } from "./optimize.js";
 import { buildServer } from "./server.js";
 import { analyse, sendTraffic, TrafficSchema, waitForTurns } from "./simulate.js";
 import { PostgresStore } from "./store.js";
+import { createUnderstander, llmStats } from "./understand.js";
 
 const CASES_PATH = "data/reisebot/cases.json";
 const readCases = () => CasesSchema.parse(JSON.parse(readFileSync(CASES_PATH, "utf8")));
@@ -72,10 +73,14 @@ async function chat(): Promise<void> {
   await close();
 }
 
-async function runEval(): Promise<void> {
-  const results = await evaluate(loadConfig(DEFAULT_CONFIG_PATH, {}), readCases());
+/** "eval model" uses the provider from the environment, "eval" alone always the keyword rules. */
+async function runEval(mode?: string): Promise<void> {
+  const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
+  const understand = mode === "model" ? createUnderstander(config) : undefined;
+  const results = await evaluate(config, readCases(), understand);
   for (const r of results) console.log(`${r.passed ? "ok  " : "FAIL"} ${r.id} ${r.path.join(">")}`);
   console.log(`${passedCount(results)}/${results.length} passed`);
+  if (mode === "model") console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
   if (results.some((r) => !r.bookingsOk)) process.exitCode = 1;
 }
 
@@ -147,7 +152,7 @@ async function runCompare(baseConfig?: string, baseCases?: string): Promise<void
 const [command = "serve", ...args] = process.argv.slice(2);
 if (command === "serve") await serve();
 else if (command === "chat") await chat();
-else if (command === "eval") await runEval();
+else if (command === "eval") await runEval(process.argv[3]);
 else if (command === "simulate") await runSimulate();
 else if (command === "compare") await runCompare(args[0], args[1]);
 else if (command === "optimize") await runOptimize(args.includes("--apply"));
