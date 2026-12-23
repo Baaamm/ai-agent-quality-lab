@@ -150,6 +150,7 @@ jobs:
           kubectl get pods -A || true
           kubectl -n argocd get application reisebot -o jsonpath='{.status}' || true
           kubectl -n llm-eval-lab logs deployment/reisebot --tail=60 || true
+          kubectl -n llm-eval-lab logs deployment/reisebot | grep -E 'failed, using rules|"message"' | sort | uniq -c || true
           docker compose ps -a && docker compose logs --tail 40 langfuse-web langfuse-worker || true
       - uses: actions/upload-artifact@v4
         with:

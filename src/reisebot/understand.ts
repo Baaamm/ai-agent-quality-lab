@@ -101,7 +101,7 @@ export function ollamaUnderstander(config: BotConfig, fetchFn: typeof fetch = fe
   };
 }
 
-const MAX_ATTEMPTS = 4;
+const MAX_ATTEMPTS = 8;
 
 /**
  * Same job as the Ollama provider, against Groq's OpenAI compatible API. The free plan limits tokens
@@ -126,10 +126,23 @@ export function groqUnderstander(
           body: JSON.stringify({
             model: config.model.name,
             temperature: 0,
-            response_format: { type: "json_object" },
+            // Strict mode: the model cannot invent a category.
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "einordnung",
+                strict: true,
+                schema: {
+                  type: "object",
+                  properties: { intent: { type: "string", enum: LlmAnswer.shape.intent.options } },
+                  required: ["intent"],
+                  additionalProperties: false,
+                },
+              },
+            },
             ...(config.model.name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
             messages: [
-              { role: "system", content: `${SYSTEM} Format: {"intent":"..."}` },
+              { role: "system", content: SYSTEM },
               { role: "user", content: text },
             ],
           }),
@@ -137,7 +150,7 @@ export function groqUnderstander(
         });
         if (res.status === 429 && attempt < MAX_ATTEMPTS) {
           const seconds = Number(res.headers.get("retry-after")) || 5 * attempt;
-          await wait(Math.min(seconds, 30) * 1000);
+          await wait(Math.min(seconds, 20) * 1000);
           continue;
         }
         if (!res.ok) throw new Error(`Groq ${res.status}`);
