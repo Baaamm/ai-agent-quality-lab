@@ -1,3 +1,5 @@
+import { llmStats } from "./understand.js";
+
 const BUCKETS = [0.01, 0.05, 0.1, 0.5, 1, 2.5, 5, 10, 30];
 
 export class BotMetrics {
@@ -26,6 +28,9 @@ export class BotMetrics {
       ...[...this.nodes].sort().map(([n, v]) => `reisebot_node_total{node="${n}"} ${v}`),
       "# TYPE reisebot_errors_total counter",
       `reisebot_errors_total ${this.errors}`,
+      "# TYPE reisebot_llm_total counter",
+      `reisebot_llm_total{result="ok"} ${llmStats.ok}`,
+      `reisebot_llm_total{result="fallback"} ${llmStats.fallback}`,
       "# TYPE reisebot_turn_duration_seconds histogram",
       ...BUCKETS.map(
         (b, i) => `reisebot_turn_duration_seconds_bucket{le="${b}"} ${this.buckets[i]}`,

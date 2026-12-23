@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { BotConfig } from "./config.js";
 import { TRIPS } from "./mock-data.js";
@@ -40,6 +41,9 @@ export function rulesUnderstander(config: BotConfig): Understander {
     return { intent, slots: extractSlots(text) };
   };
 }
+
+/** How often the model answered and how often the rules had to step in. Shown under /metrics. */
+export const llmStats = { ok: 0, fallback: 0 };
 
 const LlmAnswer = z.object({
   intent: z.enum(["suchen", "regeln", "buchen", "sonstiges"]),
@@ -87,16 +91,79 @@ export function ollamaUnderstander(config: BotConfig, fetchFn: typeof fetch = fe
       if (!res.ok) throw new Error(`Ollama ${res.status}`);
       const data = (await res.json()) as { message?: { content?: string } };
       const { intent } = LlmAnswer.parse(JSON.parse(data.message?.content ?? ""));
+      llmStats.ok += 1;
       return { intent, slots: base.slots };
     } catch (err) {
+      llmStats.fallback += 1;
       console.warn(`ollama failed, using rules: ${err instanceof Error ? err.message : err}`);
       return base;
     }
   };
 }
 
-export function createUnderstander(config: BotConfig): Understander {
+const MAX_ATTEMPTS = 4;
+
+/**
+ * Same job as the Ollama provider, against Groq's OpenAI compatible API. The free plan limits tokens
+ * per minute, so a 429 waits as long as the server asks and tries again.
+ */
+export function groqUnderstander(
+  config: BotConfig,
+  apiKey: string,
+  fetchFn: typeof fetch = fetch,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Understander {
+  const fallback = rulesUnderstander(config);
+  const url = new URL("chat/completions", `${config.model.baseUrl.replace(/\/+$/, "")}/`);
+  return async (text) => {
+    const base = await fallback(text);
+    if (INJECTION.test(text)) return base;
+    try {
+      for (let attempt = 1; ; attempt++) {
+        const res = await fetchFn(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: config.model.name,
+            temperature: 0,
+            response_format: { type: "json_object" },
+            ...(config.model.name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+            messages: [
+              { role: "system", content: `${SYSTEM} Format: {"intent":"..."}` },
+              { role: "user", content: text },
+            ],
+          }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (res.status === 429 && attempt < MAX_ATTEMPTS) {
+          const seconds = Number(res.headers.get("retry-after")) || 5 * attempt;
+          await wait(Math.min(seconds, 30) * 1000);
+          continue;
+        }
+        if (!res.ok) throw new Error(`Groq ${res.status}`);
+        const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+        const content = data.choices?.[0]?.message?.content ?? "";
+        const { intent } = LlmAnswer.parse(JSON.parse(content));
+        llmStats.ok += 1;
+        return { intent, slots: base.slots };
+      }
+    } catch (err) {
+      llmStats.fallback += 1;
+      console.warn(`groq failed, using rules: ${err instanceof Error ? err.message : err}`);
+      return base;
+    }
+  };
+}
+
+export function createUnderstander(
+  config: BotConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): Understander {
   if (config.model.provider === "regeln") return rulesUnderstander(config);
+  if (config.model.provider === "groq") {
+    if (!env.GROQ_API_KEY) throw new Error("provider groq needs GROQ_API_KEY");
+    return groqUnderstander(config, env.GROQ_API_KEY);
+  }
   if (!config.model.name) throw new Error("provider ollama needs a model name (OLLAMA_MODEL)");
   return ollamaUnderstander(config);
 }

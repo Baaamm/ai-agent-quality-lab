@@ -27,7 +27,7 @@ export async function sendTraffic(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message: item.message }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(180_000),
       });
       if (!res.ok) throw new Error(`bot returned HTTP ${res.status}`);
       sent++;
