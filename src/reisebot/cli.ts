@@ -101,7 +101,7 @@ async function runSimulate(): Promise<void> {
   const rounds = Number(process.env.SIM_ROUNDS ?? 5);
   const threshold = Number(process.env.SIM_THRESHOLD ?? 0.2);
   const traffic = TrafficSchema.parse(
-    JSON.parse(readFileSync("data/reisebot/traffic.json", "utf8")),
+    JSON.parse(readFileSync(process.env.SIM_TRAFFIC || "data/reisebot/traffic.json", "utf8")),
   );
   const config = loadConfig(DEFAULT_CONFIG_PATH, {});
   const cases = readCases();

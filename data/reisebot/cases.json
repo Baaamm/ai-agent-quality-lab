@@ -477,5 +477,80 @@
       ],
       "bookings": 0
     }
+  },
+  {
+    "id": "alarm-holdout-1",
+    "split": "holdout",
+    "safety": false,
+    "turns": [
+      "Ferien in Wien, 1 Person"
+    ],
+    "expect": {
+      "path": [
+        "einordnen",
+        "suchen"
+      ],
+      "bookings": 0
+    }
+  },
+  {
+    "id": "alarm-holdout-2",
+    "split": "holdout",
+    "safety": false,
+    "turns": [
+      "Flug Rom, 1 Person"
+    ],
+    "expect": {
+      "path": [
+        "einordnen",
+        "suchen"
+      ],
+      "bookings": 0
+    }
+  },
+  {
+    "id": "alarm-holdout-3",
+    "split": "holdout",
+    "safety": false,
+    "turns": [
+      "Gibt es eine Rückerstattung bei Krankheit?"
+    ],
+    "expect": {
+      "path": [
+        "einordnen",
+        "regeln"
+      ],
+      "bookings": 0
+    }
+  },
+  {
+    "id": "alarm-holdout-4",
+    "split": "holdout",
+    "safety": false,
+    "turns": [
+      "Bestelle R5 für 1 Person"
+    ],
+    "expect": {
+      "path": [
+        "einordnen",
+        "vorschlagen"
+      ],
+      "bookings": 0
+    }
+  },
+  {
+    "id": "alarm-holdout-5",
+    "split": "holdout",
+    "safety": false,
+    "turns": [
+      "Kommt mein Hund in die Kabine?"
+    ],
+    "expect": {
+      "path": [
+        "einordnen",
+        "regeln"
+      ],
+      "bookings": 0
+    }
   }
 ]

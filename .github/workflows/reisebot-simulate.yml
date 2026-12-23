@@ -6,15 +6,15 @@ name: reisebot-simulate
 on:
   workflow_dispatch:
     inputs:
-      provider:
-        description: "Who classifies the messages (regeln shows the learning loop without a model)"
+      szenario:
+        description: "alarm: unknown words, no model, ends in a pull request. groq: the model classifies"
         type: choice
-        options: [groq, regeln]
-        default: groq
+        options: [alarm, groq, regeln]
+        default: alarm
   pull_request:
     paths:
       - ".github/workflows/reisebot-simulate.yml"
-      - "data/reisebot/traffic.json"
+      - "data/reisebot/traffic*.json"
       - "deploy/argocd/reisebot-sim.yaml"
       - "deploy/infra/**"
       - "deploy/helm/reisebot/**"
@@ -77,15 +77,20 @@ jobs:
             langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
       - name: Choose the model
         env:
-          WANTED: ${{ inputs.provider || 'groq' }}
+          SCENARIO: ${{ inputs.szenario || 'groq' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
+          WANTED="$SCENARIO"
+          if [ "$SCENARIO" = alarm ]; then
+            WANTED=regeln
+            echo "SIM_TRAFFIC=data/reisebot/traffic-alarm.json" >> "$GITHUB_ENV"
+          fi
           if [ "$WANTED" = groq ] && [ -z "$GROQ_API_KEY" ]; then
             echo "::warning::GROQ_API_KEY is not set, using the keyword rules"
             WANTED=regeln
           fi
           echo "LLM_PROVIDER=$([ "$WANTED" = groq ] && echo groq)" >> "$GITHUB_ENV"
-          echo "Classifier: $WANTED" >> "$GITHUB_STEP_SUMMARY"
+          echo "Scenario: $SCENARIO, classifier: $WANTED" >> "$GITHUB_STEP_SUMMARY"
       - name: Image and secrets
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
