@@ -70,7 +70,8 @@ jobs:
       - name: Image and secrets
         run: |
           docker build -t llm-eval-lab:local .
-          kind load docker-image llm-eval-lab:local --name sim
+          # Not "kind load": the node from OpenTofu is newer than the kind CLI on the runner.
+          docker save llm-eval-lab:local | docker exec -i sim-control-plane ctr --namespace=k8s.io images import -
           make -C deploy reisebot-secrets
           kubectl -n llm-eval-lab create secret generic reisebot-langfuse \
             --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
