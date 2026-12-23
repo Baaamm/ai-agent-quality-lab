@@ -1,5 +1,5 @@
 import { type BaseCheckpointSaver, Command, MemorySaver } from "@langchain/langgraph";
-import { type Advisor, createAdvisor } from "./advise.js";
+import { type Advisor, createAdvisor, type ToolUse } from "./advise.js";
 import type { BotConfig } from "./config.js";
 import { type BotGraph, buildGraph } from "./graph.js";
 import { MemoryStore, type Store } from "./store.js";
@@ -12,6 +12,7 @@ export interface Turn {
   waitingForConfirmation: boolean;
   /** Tools the model chose, if this turn went through "beraten". */
   tools?: string[];
+  calls?: ToolUse[];
 }
 
 export class Bot {
@@ -54,9 +55,10 @@ export class Bot {
       path.push(...Object.keys(step).filter((k) => k !== "__interrupt__"));
     }
     const after = await this.graph.getState(config);
-    const values = after.values as { reply?: string; tools?: string[] };
+    const values = after.values as { reply?: string; calls?: ToolUse[] };
+    const calls = values.calls ?? [];
     return {
-      ...(path.includes("beraten") ? { tools: values.tools ?? [] } : {}),
+      ...(path.includes("beraten") ? { tools: calls.map((c) => c.name), calls } : {}),
       reply: values.reply ?? "",
       path,
       waitingForConfirmation: after.next.includes("bestaetigen"),

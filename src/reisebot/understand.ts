@@ -107,7 +107,7 @@ const MAX_ATTEMPTS = 8;
 const GroqAnswer = z.object({
   intent: z.enum(["suchen", "regeln", "buchen", "beraten", "sonstiges"]),
 });
-const GROQ_SYSTEM = `${SYSTEM} beraten: Reisefragen, die vergleichen, abwägen oder mehrere Dinge zugleich wissen wollen.`;
+const GROQ_SYSTEM = `${SYSTEM} beraten: Reisefragen, die vergleichen, abwägen oder mehrere Dinge zugleich wissen wollen, außerdem Fragen zum Wetter am Reiseziel und zur Höhe der Stornokosten für eine bestimmte Reise.`;
 
 /**
  * Same job as the Ollama provider, against Groq's OpenAI compatible API. The free plan limits tokens

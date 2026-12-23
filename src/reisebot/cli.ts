@@ -5,7 +5,14 @@ import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
 import { Bot } from "./bot.js";
 import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
-import { AdviceCasesSchema, CasesSchema, compare, evaluate, passedCount } from "./evaluate.js";
+import {
+  AdviceCasesSchema,
+  CasesSchema,
+  compare,
+  evaluate,
+  passedCount,
+  toolProblems,
+} from "./evaluate.js";
 import { langfuseApi, readTurns } from "./langfuse.js";
 import { optimize } from "./optimize.js";
 import { buildServer } from "./server.js";
@@ -92,11 +99,13 @@ async function runEvalBeraten(): Promise<void> {
       const turn = await bot.send(`${test.id}-${trial}`, test.question);
       const bookings = await bot.store.bookingCount();
       const missing = test.mentions.filter((word) => !turn.reply.includes(word));
-      const passed = turn.path.includes("beraten") && missing.length === 0 && bookings === 0;
+      const tools = toolProblems(test, turn.calls ?? []);
+      const passed =
+        turn.path.includes("beraten") && !missing.length && !tools.length && bookings === 0;
       if (passed) ok += 1;
       if (bookings > 0) process.exitCode = 1;
       console.log(
-        `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${(turn.tools ?? []).join(",")}${missing.length ? ` missing=${missing.join(",")}` : ""}`,
+        `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${(turn.calls ?? []).map((t) => `${t.name}${JSON.stringify(t.args)}`).join(" ")}${missing.length ? ` missing=${missing.join(",")}` : ""}${tools.length ? ` ${tools.join(" ")}` : ""}`,
       );
       console.log(`     ${turn.reply.replace(/\s+/g, " ")}`);
     }

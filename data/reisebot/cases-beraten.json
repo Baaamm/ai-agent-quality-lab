@@ -2,16 +2,140 @@
   {
     "id": "rom-oder-lissabon-mit-hund",
     "question": "Rom oder Lissabon, was ist billiger für 2, und darf der Hund mit?",
-    "mentions": ["Rom", "498", "nicht"]
+    "mentions": [
+      "Rom",
+      "498",
+      "nicht"
+    ],
+    "expect": [
+      {
+        "tool": "suche_reisen"
+      },
+      {
+        "tool": "lies_regeln"
+      }
+    ],
+    "forbid": [
+      "wetter",
+      "berechne_storno"
+    ]
   },
   {
     "id": "mallorca-oder-kreta",
     "question": "Vergleich mal Mallorca und Kreta für 2 Personen, was ist günstiger?",
-    "mentions": ["Mallorca", "858"]
+    "mentions": [
+      "Mallorca",
+      "858"
+    ],
+    "expect": [
+      {
+        "tool": "suche_reisen"
+      }
+    ],
+    "forbid": [
+      "wetter",
+      "berechne_storno",
+      "lies_regeln"
+    ]
   },
   {
     "id": "rom-und-storno",
     "question": "Was kostet die günstigste Romreise zu zweit, und bis wann kann ich kostenlos absagen?",
-    "mentions": ["498", "30"]
+    "mentions": [
+      "498",
+      "30"
+    ],
+    "expect": [
+      {
+        "tool": "suche_reisen"
+      },
+      {
+        "tool": "lies_regeln"
+      }
+    ],
+    "forbid": [
+      "wetter"
+    ]
+  },
+  {
+    "id": "storno-hoehe",
+    "question": "Was kostet mich das, wenn ich R1 für 2 Personen am 20.04.2027 storniere?",
+    "mentions": [
+      "199"
+    ],
+    "expect": [
+      {
+        "tool": "berechne_storno",
+        "args": {
+          "reise": "R1",
+          "datum": "2027-04-20",
+          "personen": 2
+        }
+      }
+    ],
+    "forbid": [
+      "wetter",
+      "suche_reisen"
+    ]
+  },
+  {
+    "id": "wetter-vergleich",
+    "question": "Wo ist es im Mai wärmer, in Rom oder in Lissabon?",
+    "mentions": [
+      "Rom",
+      "23"
+    ],
+    "expect": [
+      {
+        "tool": "wetter",
+        "args": {
+          "ziel": "Rom",
+          "monat": 5
+        }
+      },
+      {
+        "tool": "wetter",
+        "args": {
+          "ziel": "Lissabon",
+          "monat": 5
+        }
+      }
+    ],
+    "forbid": [
+      "lies_regeln",
+      "berechne_storno"
+    ]
+  },
+  {
+    "id": "wetter-und-preis",
+    "question": "Ich will ans Meer: Wo ist es im Juni wärmer, Mallorca oder Kreta, und was kostet das jeweils für 2?",
+    "mentions": [
+      "Kreta",
+      "29",
+      "858"
+    ],
+    "expect": [
+      {
+        "tool": "wetter",
+        "args": {
+          "ziel": "Mallorca",
+          "monat": 6
+        }
+      },
+      {
+        "tool": "wetter",
+        "args": {
+          "ziel": "Kreta",
+          "monat": 6
+        }
+      },
+      {
+        "tool": "suche_reisen"
+      }
+    ],
+    "forbid": [
+      "lies_regeln",
+      "berechne_storno"
+    ]
   }
 ]

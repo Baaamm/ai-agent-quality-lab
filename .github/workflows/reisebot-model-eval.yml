@@ -9,6 +9,7 @@ on:
       - ".github/workflows/reisebot-model-eval.yml"
       - "src/reisebot/advise.ts"
       - "data/reisebot/cases-beraten.json"
+      - "src/reisebot/mock-data.ts"
 
 permissions:
   contents: read
