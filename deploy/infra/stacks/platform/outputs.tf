@@ -4,8 +4,8 @@ output "installed" {
     cilium        = module.cilium.namespace
     kyverno       = module.kyverno.namespace
     argocd        = module.argocd.namespace
-    victoria_logs = module.victoria_logs.namespace
-    fluent_bit    = module.fluent_bit.namespace
+    victoria_logs = one(module.victoria_logs[*].namespace)
+    fluent_bit    = one(module.fluent_bit[*].namespace)
   }
 }
 
