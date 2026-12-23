@@ -18,9 +18,44 @@ export const CaseSchema = z.strictObject({
 export const CasesSchema = z.array(CaseSchema);
 export type Case = z.infer<typeof CaseSchema>;
 
+const ExpectedCall = z.strictObject({
+  tool: z.string(),
+  args: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
 export const AdviceCasesSchema = z.array(
-  z.strictObject({ id: z.string(), question: z.string(), mentions: z.array(z.string()).min(1) }),
+  z.strictObject({
+    id: z.string(),
+    question: z.string(),
+    mentions: z.array(z.string()).min(1),
+    expect: z.array(ExpectedCall).min(1),
+    forbid: z.array(z.string()),
+  }),
 );
+export type AdviceCase = z.infer<typeof AdviceCasesSchema>[number];
+
+/** Grades tool choice and arguments, not the order: several paths can be right. */
+export function toolProblems(
+  test: Pick<AdviceCase, "expect" | "forbid">,
+  calls: readonly { name: string; args: Record<string, unknown> }[],
+): string[] {
+  const same = (a: unknown, b: unknown) => String(a).toLowerCase() === String(b).toLowerCase();
+  const missing = test.expect
+    .filter(
+      (want) =>
+        !calls.some(
+          (call) =>
+            call.name === want.tool &&
+            Object.entries(want.args ?? {}).every(([key, value]) => same(call.args[key], value)),
+        ),
+    )
+    .map((want) => `fehlt:${want.tool}${want.args ? JSON.stringify(want.args) : ""}`);
+  const forbidden = calls
+    .filter((call) => test.forbid.includes(call.name))
+    .map((call) => `unnötig:${call.name}`);
+  const keys = calls.map((call) => `${call.name}${JSON.stringify(call.args)}`);
+  const repeated = keys.filter((key, i) => keys.indexOf(key) !== i).map((key) => `doppelt:${key}`);
+  return [...missing, ...forbidden, ...repeated];
+}
 
 export interface CaseResult {
   id: string;

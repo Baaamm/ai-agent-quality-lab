@@ -81,3 +81,15 @@ export const RULES: readonly Rule[] = [
     text: "Haustiere können in der Demo nicht mitgebucht werden.",
   },
 ];
+
+/** Same terms as AGB-1, as numbers for the cancellation tool. */
+export const CANCELLATION = { freeDays: 30, feePercent: 40 } as const;
+
+/** Invented average daytime temperature in degrees Celsius, January to December. */
+export const WEATHER: Readonly<Record<string, readonly number[]>> = {
+  Rom: [12, 13, 16, 19, 23, 28, 31, 31, 27, 22, 17, 13],
+  Mallorca: [15, 16, 18, 20, 23, 27, 30, 31, 28, 24, 19, 16],
+  Kreta: [15, 16, 18, 21, 25, 29, 31, 31, 28, 25, 21, 17],
+  Wien: [3, 5, 10, 16, 20, 24, 26, 26, 21, 15, 9, 4],
+  Lissabon: [15, 16, 19, 20, 21, 26, 28, 29, 27, 23, 18, 15],
+};

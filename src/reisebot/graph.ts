@@ -7,7 +7,7 @@ import {
   START,
   StateGraph,
 } from "@langchain/langgraph";
-import type { Advisor } from "./advise.js";
+import type { Advisor, ToolUse } from "./advise.js";
 import type { BotConfig } from "./config.js";
 import { searchRules } from "./retrieval.js";
 import type { Store } from "./store.js";
@@ -30,7 +30,7 @@ const State = Annotation.Root({
   decision: Annotation<"ja" | "nein" | "aenderung">(),
   reply: Annotation<string>(),
   /** Tools the model chose in "beraten". */
-  tools: Annotation<string[]>(),
+  calls: Annotation<ToolUse[]>(),
 });
 
 export type BotState = typeof State.State;
@@ -129,9 +129,9 @@ export function buildGraph({ config, store, understand, checkpointer, advise }: 
 
   // The one free step. It can only read, so booking stays on the fixed path.
   const beraten = async (state: BotState) => {
-    if (!advise) return { ...sonstiges(), tools: [] };
-    const { reply, tools } = await advise(state.text);
-    return { awaiting: null, reply, tools };
+    if (!advise) return { ...sonstiges(), calls: [] };
+    const { reply, calls } = await advise(state.text);
+    return { awaiting: null, reply, calls };
   };
 
   // Runs before the interrupt, so the question and the idempotency key are fixed in the state.
