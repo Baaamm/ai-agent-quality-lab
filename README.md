@@ -8,6 +8,16 @@ It contains a small but complete sample application (LLM + vector RAG + graph RA
 
 Everything is TypeScript. The only exception is DeepEval (Python-only), which runs as a small HTTP sidecar.
 
+> **Heads-up, the short version:** this is my private side project. It has nothing to do with my employer:
+> not their product, not their code, not their data, not their opinion. Everything in here is made up (trips,
+> terms, documents, contacts, prices), so you can't really book anything and nobody pays for anything. I built
+> it with help from AI coding agents; the decisions and the mistakes are mine. Play with it, but please don't
+> put it on the open internet as it is: there is no login.
+
+There are two things to play with: the **lab** (test an LLM system and let the results improve it) and a
+small **[travel bot](#travel-bot-demo)** that goes all the way from a chat message to a signed release.
+[The big picture](#architecture) shows how they fit together.
+
 ## The scenario
 
 The sample app answers questions about a fictional travel operator's customer handbook (`data/docs`, German). The documents contain traps on purpose:
@@ -21,10 +31,6 @@ The sample app answers questions about a fictional travel operator's customer ha
 | Questions the documents cannot answer | golden set | hallucination and abstention |
 
 The baseline starts with 110-character fixed chunks, `topK=2`, a naive prompt, no guardrails, no kill switch and temperature 0.7.
-
-## Disclaimer & Scope
-
-All sample data, documents, contacts, and test fixtures in `data/` and `examples/` are synthetic placeholders created solely for evaluation and red-teaming tests. This repository is an independent open-source project (Apache-2.0) built on publicly documented practices and standard tooling; it contains no proprietary code, datasets, or confidential information from any employer or client. Developed with assistance from AI coding agents; architecture, review, and maintenance are mine.
 
 ## Quick start
 
@@ -247,6 +253,78 @@ Do not read this as a ranking of methods. The model is a mock, the noise is synt
 
 ## Architecture
 
+### The big picture
+
+```mermaid
+flowchart TB
+    dev([Me]) -->|pull request| gh
+    subgraph gh [GitHub: repository and Actions]
+        ci[CI: lint, types, tests]
+        sim[Simulations and evals]
+        rel[semantic-release]
+        img[Image: build, scan, sign]
+    end
+    img --> ghcr[(ghcr.io)]
+    subgraph k8s [kind cluster, built with OpenTofu]
+        argo[Argo CD]
+        guard[Cilium and Kyverno]
+        labapp[Lab app]
+        bot[Travel bot]
+        db[(Postgres)]
+        bot --> db
+        argo -->|syncs| labapp
+        argo -->|syncs| bot
+        guard -.->|network and admission rules| bot
+    end
+    gh -->|Git is the source of truth| argo
+    ghcr -->|signed image| argo
+    bot -->|traces| lf[Langfuse, self-hosted]
+    bot -->|metrics| mon[Prometheus and Grafana]
+    bot -->|HTTPS, optional| llm[Model: Ollama or Groq]
+    labapp -.->|full stack only| rag[(Qdrant and Apache AGE)]
+    lf -->|turns for analysis| sim
+```
+
+This is the whole set of parts, not one running installation: each workflow or Compose file starts what it
+needs. In GitHub Actions the cluster exists only for the length of the job.
+
+### Workflow: one chat message
+
+```mermaid
+flowchart LR
+    q([Question]) --> c{einordnen<br/>rules or model}
+    c -->|trips| s[suchen]
+    c -->|terms| r[regeln]
+    c -->|something missing| a[rueckfragen]
+    c -->|booking| p[bestaetigen]
+    p -->|typed ja| b[buchen]
+    p -->|anything else| n[no booking]
+    c -->|compare, several things| f[beraten: model picks read-only tools]
+    c -->|none of these| o[sonstiges]
+```
+
+Only `beraten` is free. The route to a booking is fixed, and code checks the "ja".
+
+### Workflow: from a bad answer to a release
+
+```mermaid
+flowchart TB
+    t[Simulated questions] --> l[Traces in Langfuse]
+    l --> al{More than 20 percent<br/>not understood?}
+    al -->|no| done([Report only])
+    al -->|yes| opt[Optimizer changes the config]
+    opt --> gate{Better on hold-out<br/>and no safety case lost?}
+    gate -->|no| done
+    gate -->|yes| pr[Pull request]
+    pr --> me([A person reviews and merges])
+    me --> rel[CI, then semantic-release]
+    rel --> img[Image built, scanned, signed]
+    img --> pr2[Second pull request with the digest]
+    pr2 -->|merged| argo[Argo CD rolls out]
+```
+
+### Inside the lab
+
 ```
             +-------------------------- Langfuse (web, worker, Postgres, ClickHouse, Valkey, SeaweedFS)
             |                                   ^ traces and scores (OpenTelemetry, REST)
@@ -276,7 +354,7 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
   book. `pnpm reisebot eval beraten` grades the answer, not the path, in repeated trials.
 - **Booking** only after a typed "ja"; code decides, not a model. An idempotency key prevents double booking.
 - **Providers:** `regeln` (keywords, default), `ollama` (local) or `groq` (hosted, needs `GROQ_API_KEY`). A model
-  picks the intent only, over plain HTTP, and the rules take over if it fails.
+  classifies the intent over plain HTTP (and answers in `beraten`); the rules take over if classifying fails.
 - **Postgres** holds mock data, bookings and the conversation state, so a confirmation survives a restart.
 - **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
   gate requires a better hold-out score and no lost safety case. The `reisebot-improve` workflow opens a
