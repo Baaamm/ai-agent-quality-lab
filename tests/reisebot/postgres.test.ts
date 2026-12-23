@@ -7,7 +7,7 @@ import { PostgresStore } from "../../src/reisebot/store.js";
 
 // Runs only with a throwaway database, for example REISEBOT_TEST_DATABASE_URL=postgres://...
 const url = process.env.REISEBOT_TEST_DATABASE_URL;
-const config = loadConfig("data/reisebot/config.json", {});
+const config = loadConfig("tests/reisebot/fixtures/config.json", {});
 
 describe.skipIf(!url)("postgres", () => {
   it("resumes a confirmation after a restart and books once", async () => {

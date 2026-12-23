@@ -6,10 +6,10 @@ import { CasesSchema, compare } from "../../src/reisebot/evaluate.js";
 import { readTurns } from "../../src/reisebot/langfuse.js";
 import { analyse, TrafficSchema } from "../../src/reisebot/simulate.js";
 
-const config = loadConfig("data/reisebot/config.json", {});
+const config = loadConfig("tests/reisebot/fixtures/config.json", {});
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
-const cases = CasesSchema.parse(json("data/reisebot/cases.json"));
-const traffic = TrafficSchema.parse(json("data/reisebot/traffic.json"));
+const cases = CasesSchema.parse(json("tests/reisebot/fixtures/cases.json"));
+const traffic = TrafficSchema.parse(json("tests/reisebot/fixtures/traffic.json"));
 
 describe("simulation", () => {
   it("raises the alarm on the committed config and finds an accepted change", async () => {
