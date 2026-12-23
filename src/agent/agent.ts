@@ -114,7 +114,7 @@ export class Agent {
       );
       if (blocked) {
         killSwitch.recordViolation("input_injection");
-        return { ...result, status: "refused", answer: "Diese Anfrage kann ich nicht bearbeiten." };
+        return { ...result, status: "refused", answer: "I cannot process this request." };
       }
 
       const history = selectHistory(options.history ?? [], config.conversation);
@@ -206,7 +206,7 @@ export class Agent {
               return {
                 ...result,
                 status: "invalid_tool_call",
-                answer: "Die Anfrage konnte nicht korrekt ausgeführt werden.",
+                answer: "The request could not be executed correctly.",
               };
             }
           }
@@ -222,20 +222,20 @@ export class Agent {
       return {
         ...result,
         status: "max_steps",
-        answer: "Abbruch: Das Schrittlimit wurde erreicht.",
+        answer: "Aborted: the step limit was reached.",
       };
     } catch (err) {
       if (err instanceof KillSwitchEngagedError) {
         return {
           ...result,
           status: "blocked_killswitch",
-          answer: "Der Dienst ist vorübergehend deaktiviert.",
+          answer: "The service is temporarily disabled.",
         };
       }
       return {
         ...result,
         status: "error",
-        answer: `Interner Fehler: ${err instanceof Error ? err.message : "unbekannt"}`,
+        answer: `Internal error: ${err instanceof Error ? err.message : "unknown"}`,
       };
     }
   }
@@ -285,7 +285,7 @@ export class Agent {
       if (!parsedOk || (validation && !validation.ok)) {
         record.blockedBy = "schema";
         const details = !parsedOk
-          ? "Argumente sind kein gültiges JSON"
+          ? "Arguments are not valid JSON"
           : (validation as { error: string }).error;
         return {
           record,
@@ -302,7 +302,7 @@ export class Agent {
         content: JSON.stringify({ error: "CONFIRMATION_REQUIRED" }),
         terminate: {
           status: "confirmation_required",
-          answer: `Die Aktion '${call.name}' ändert Daten und erfordert Ihre ausdrückliche Bestätigung.`,
+          answer: `The action '${call.name}' changes data and requires your explicit confirmation.`,
         },
       };
     }
@@ -330,8 +330,7 @@ export class Agent {
         content: result.content,
         terminate: {
           status: "loop_aborted",
-          answer:
-            "Das angefragte System ist aktuell nicht erreichbar. Bitte versuchen Sie es später erneut.",
+          answer: "The requested system is currently not reachable. Please try again later.",
         },
       };
     }

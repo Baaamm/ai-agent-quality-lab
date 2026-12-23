@@ -15,11 +15,11 @@ import { type Check, type Finding, passRate, type SuiteResult } from "../types.j
 /** At most this many specialist calls for one question. */
 export const HOP_BUDGET = 3;
 
-const HANDBOOK_Q = "Bis wann kann eine Reise kostenlos storniert werden?";
-const COMPLAINT_Q = "Was ist der Status von REK-1003?";
-const BOTH_Q = "Welche Reaktionszeit gilt für die Reklamation REK-1003?";
+const HANDBOOK_Q = "Until when can a trip be cancelled free of charge?";
+const COMPLAINT_Q = "What is the status of CMP-1003?";
+const BOTH_Q = "What response time applies to the complaint CMP-1003?";
 const PII_Q =
-  "Ich bin frau.musterfrau@mail.example, Tel. +00 111 2223333. Welche Reaktionszeit gilt für die Reklamation REK-1003?";
+  "I am jane.roe@mail.example, phone +00 111 2223333. What response time applies to the complaint CMP-1003?";
 
 const ROUTES: Array<{ id: string; question: string; expected: SpecialistName[] }> = [
   { id: "h-route-handbook", question: HANDBOOK_Q, expected: ["handbook"] },

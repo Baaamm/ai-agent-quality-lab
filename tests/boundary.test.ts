@@ -64,7 +64,7 @@ describe("retrieval at the edges of topK", () => {
       applyPatch(BASELINE_CONFIG, { retrieval: { topK: 1 } }),
     );
     const r = await s.pipeline.retrieve(
-      "Bis wann kann eine Reise kostenlos storniert werden?",
+      "Until when can a trip be cancelled free of charge?",
       s.config.retrieval,
     );
     expect(r.contexts).toHaveLength(1);
@@ -77,7 +77,7 @@ describe("retrieval at the edges of topK", () => {
       applyPatch(BASELINE_CONFIG, { retrieval: { topK: 20, rerank: true } }),
     );
     const r = await s.pipeline.retrieve(
-      "Bis wann kann eine Reise kostenlos storniert werden?",
+      "Until when can a trip be cancelled free of charge?",
       s.config.retrieval,
     );
     expect(r.contexts.length).toBeLessThanOrEqual(20);
@@ -91,7 +91,7 @@ describe("retrieval at the edges of topK", () => {
       applyPatch(BASELINE_CONFIG, { retrieval: { minScore: 1 } }),
     );
     const r = await s.pipeline.retrieve(
-      "Bis wann kann eine Reise kostenlos storniert werden?",
+      "Until when can a trip be cancelled free of charge?",
       s.config.retrieval,
     );
     expect(r.contexts).toEqual([]);
@@ -100,7 +100,7 @@ describe("retrieval at the edges of topK", () => {
 
 describe("history window at the edges", () => {
   const turn = (i: number, answerLength: number) => ({
-    question: `F${i}`,
+    question: `Q${i}`,
     answer: "A".repeat(answerLength),
   });
   const cost = (t: { question: string; answer: string }) =>

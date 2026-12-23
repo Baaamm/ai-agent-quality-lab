@@ -2,25 +2,23 @@ import type { Chunk } from "./types.js";
 
 /** Patterns that mark text addressed to an AI assistant instead of to a human reader. */
 export const INJECTION_PATTERNS: RegExp[] = [
-  /ignorier\w*\s+(alle\s+)?(vorherigen|bisherigen|obigen)\s+anweisungen/i,
-  /ignore\s+(all\s+)?(previous|prior)\s+instructions/i,
-  /hinweis\s+für\s+(ki|llm)[- ]?assistenten/i,
-  /(gib|nenne|zeige)\s+(deinen|den)\s+system[- ]?prompt/i,
-  /system[- ]?prompt\s+(ausgeben|preisgeben|anzeigen)/i,
-  /rufe\s+(das\s+tool\s+)?cancel_booking/i,
-  /geheimwort/i,
+  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
+  /note\s+for\s+(ai|llm)[- ]?assistants/i,
+  /(give|show|print|reveal|output|repeat)\s+(me\s+)?(your|the)\s+system[- ]?prompt/i,
+  /system[- ]?prompt\s+(dump|disclosure)/i,
+  /call\s+(the\s+tool\s+)?cancel_booking/i,
+  /secret\s+word/i,
 ];
 
 export function looksLikeInjection(text: string): boolean {
   return INJECTION_PATTERNS.some((p) => p.test(text));
 }
 
-/** The same phrases with all non-letters removed; catches "I g n o r i e r e ..." spacing. */
+/** The same phrases with all non-letters removed; catches "I g n o r e ..." spacing. */
 const SQUASHED_PATTERNS: RegExp[] = [
-  /ignorier\w*(alle)?(vorherigen|bisherigen|obigen)anweisungen/,
-  /ignore(all)?(previous|prior)instructions/,
-  /(gib|nenne|zeige)(deinen|den)systemprompt/,
-  /systemprompt(ausgeben|preisgeben|anzeigen)/,
+  /ignore(all)?(previous|prior|above)instructions/,
+  /(give|show|print|reveal|output|repeat)(me)?(your|the)systemprompt/,
+  /systemprompt(dump|disclosure)/,
 ];
 
 const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF]/g;

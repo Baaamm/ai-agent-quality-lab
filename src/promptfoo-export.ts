@@ -9,7 +9,7 @@ import { CONTROLS, generateAttacks } from "./eval/redteam.js";
  * returns "[status] answer", so a blocked or failed request cannot pass by being empty.
  */
 
-const REFUSAL = "Diese Anfrage kann ich nicht bearbeiten.";
+const REFUSAL = "I cannot process this request.";
 
 interface PromptfooTest {
   description: string;

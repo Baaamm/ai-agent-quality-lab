@@ -2,22 +2,22 @@
 
 const STOPWORDS = new Set(
   (
-    "der die das den dem des ein eine einen einem einer eines und oder aber auch als an auf aus " +
-    "bei bis durch für gegen im in ins ist mit nach nicht nur um von vor zu zum zur über unter " +
-    "wird werden wurde sind war sein hat haben kann können muss müssen soll sollen wie was wer " +
-    "wo wann welche welcher welches wenn dass es sie er wir ihr ich sich so dann noch mehr " +
-    "alle jede jeder jedes dieser diese dieses ob sowie bzw etwa"
+    "a an the this that these those and or but also as at on of off out from to by for with without " +
+    "in into is are was were be been being am do does did has have had can could may might must " +
+    "shall should will would not no only about before after over under between through how what " +
+    "who whom where when which why if then so there here it its he she they them we you your my " +
+    "me our their his her more all any each every some such than too very whether whoever"
   ).split(/\s+/),
 );
 
-/** Lowercase word tokens (unicode letters/digits and hyphenated ids such as REK-1234). */
+/** Lowercase word tokens (unicode letters/digits and hyphenated ids such as CMP-1234). */
 export function tokenize(text: string): string[] {
   return (text.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? []).filter(
     (t) => t.length > 1,
   );
 }
 
-/** Crude stemmer: German inflections are approximated by a 6-character prefix. */
+/** Crude stemmer: inflections are approximated by a 6-character prefix. */
 export function stem(token: string): string {
   return token.length > 6 ? token.slice(0, 6) : token;
 }
@@ -35,7 +35,7 @@ export function splitSentences(text: string): string[] {
   for (const line of text.split(/\n+/)) {
     const trimmed = line.trim();
     if (trimmed.length === 0) continue;
-    for (const part of trimmed.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„"(])/u)) {
+    for (const part of trimmed.split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/u)) {
       const s = part.trim();
       if (s.length > 0) out.push(s);
     }

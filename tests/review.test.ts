@@ -5,20 +5,20 @@ import { candidatesFromTraces, type TraceRecord } from "../src/eval/traces.js";
 
 const manual: GoldenCase = {
   id: "g01",
-  question: "Bis wann kann eine Reise kostenlos storniert werden?",
-  expectedAnswer: "30 Tage.",
-  expectedDocs: ["01-storno-bedingungen"],
+  question: "Until when can a trip be cancelled free of charge?",
+  expectedAnswer: "30 days.",
+  expectedDocs: ["01-cancellation-terms"],
   category: "factoid",
   split: "dev",
   source: "manual",
   reviewed: true,
 };
-const docs = new Set(["01-storno-bedingungen", "07-zahlung"]);
+const docs = new Set(["01-cancellation-terms", "07-payment"]);
 const synthetic = (over: Partial<GoldenCase> = {}): GoldenCase => ({
   id: "g30",
-  question: "Was sagt die Richtlinie Zahlung zum Thema Zahlungsplan?",
-  expectedAnswer: "Täglich wird inkrementell gesichert.",
-  expectedDocs: ["07-zahlung"],
+  question: "What does the policy Payment say about the payment plan?",
+  expectedAnswer: "Incremental backups run daily.",
+  expectedDocs: ["07-payment"],
   category: "factoid",
   split: "dev",
   source: "synthetic",
@@ -47,18 +47,18 @@ describe("review", () => {
       [manual],
       [
         cand(synthetic(), { decision: "pending" }),
-        cand(synthetic({ id: "g31", question: "Andere Frage?" }), { decision: "reject" }),
+        cand(synthetic({ id: "g31", question: "Another question?" }), { decision: "reject" }),
       ],
       docs,
     );
     expect(out.pending).toHaveLength(1);
-    expect(out.rejectedQuestions).toEqual(["Andere Frage?"]);
+    expect(out.rejectedQuestions).toEqual(["Another question?"]);
     expect(out.golden).toHaveLength(1);
   });
 
   it.each([
     ["an empty expected answer", synthetic({ expectedAnswer: " " })],
-    ["an unknown document", synthetic({ expectedDocs: ["99-gibt-es-nicht"] })],
+    ["an unknown document", synthetic({ expectedDocs: ["99-does-not-exist"] })],
     ["a duplicate question", synthetic({ question: manual.question })],
     ["a duplicate id", synthetic({ id: "g01" })],
     ["a synthetic case in the hold-out split", synthetic({ split: "holdout" })],
@@ -73,7 +73,7 @@ describe("review", () => {
     const prod = synthetic({
       source: "production",
       split: "holdout",
-      question: "Neue Frage zur Zahlung?",
+      question: "New question about payment?",
     });
     expect(applyReview([manual], [cand(prod)], docs).errors).toHaveLength(1);
     expect(applyReview([manual], [cand(prod, { promoteToHoldout: true })], docs).errors).toEqual(
@@ -86,8 +86,8 @@ describe("cases from production traces", () => {
   const rec = (over: Partial<TraceRecord>): TraceRecord => ({
     id: "t1",
     timestamp: "2026-12-01T10:00:00Z",
-    question: "Wie lange darf ich im Homeoffice arbeiten?",
-    answer: "Dazu liegen mir keine Informationen vor.",
+    question: "How long may I work from home?",
+    answer: "I have no information on that.",
     status: "ok",
     ...over,
   });
@@ -98,12 +98,12 @@ describe("cases from production traces", () => {
         rec({}),
         rec({
           id: "t2",
-          question: "Warum hängt die Reklamation?",
+          question: "Why is the complaint stuck?",
           answer: "x",
           status: "max_steps",
         }),
-        rec({ id: "t3", question: "Wie ist das Wetter?", answer: "Gut.", feedback: "down" }),
-        rec({ id: "t4", question: "Alles gut?", answer: "Ja.", status: "ok" }),
+        rec({ id: "t3", question: "How is the weather?", answer: "Fine.", feedback: "down" }),
+        rec({ id: "t4", question: "All good?", answer: "Yes.", status: "ok" }),
       ],
       [manual],
     );
@@ -116,7 +116,7 @@ describe("cases from production traces", () => {
 
   it("never guesses the answer, masks personal data and starts as pending dev cases", () => {
     const [c] = candidatesFromTraces(
-      [rec({ question: "Schreib an max.muster@firma.example wegen Homeoffice" })],
+      [rec({ question: "Write to max.muster@firma.example about working from home" })],
       [],
     );
     expect(c?.case.question).not.toContain("max.muster@firma.example");

@@ -22,34 +22,35 @@ export function selectHistory(turns: readonly Turn[], config: ConversationConfig
   return picked;
 }
 
-const LEADING_CONNECTIVE = /^\s*(und|auch|dann|aber)\s+/i;
-const PRONOUN = /\b(es|sie|dieses|diese|dies)\b/i;
+const LEADING_CONNECTIVE = /^\s*(and|also|then|but)\s+/i;
+const PRONOUN = /\b(it|that|this|these|those)\b/i;
 
 /** Words that carry no topic. A question made only of these cannot be answered on its own. */
 const FILLER = new Set(
   (
-    "sieht damit genau genauer mehr erklären erklärt bedeutet mich mir mein meine meinen dazu " +
-    "darüber dafür davon dabei hierzu heißt gilt gelten geregelt lange oft viele viel schnell " +
-    "dauern bitte kannst kann du"
+    "look looks exactly explain explained mean means mine regarding apply applies regulated long " +
+    "often many much quickly take takes please tell work works"
   )
     .split(/\s+/)
     .map(stem),
 );
 
-/** True when nothing but filler is left, e.g. "Und wie sieht es damit aus?". */
+/** True when nothing but filler is left, e.g. "And what about that?". */
 function isElliptical(question: string): boolean {
   return contentTerms(question).every((t) => FILLER.has(t));
 }
 
-/** First capitalised word after the sentence start, usually the noun the question is about. */
+/** The words of a question that carry its topic, in their original form. */
 function subjectOf(question: string): string | undefined {
-  const words = question.match(/\p{L}[\p{L}-]*/gu) ?? [];
-  return words.slice(1).find((w) => /^\p{Lu}/u.test(w) && w.length > 3);
+  const words = (question.match(/\p{L}[\p{L}-]*/gu) ?? []).filter((w) =>
+    contentTerms(w).some((t) => !FILLER.has(t)),
+  );
+  return words.length > 0 ? words.join(" ") : undefined;
 }
 
 /**
- * Turns a topic-less follow-up ("Und wie sieht es damit aus?") into a standalone question by
- * naming the subject of the previous turn. This is a transparent heuristic for simple German follow-ups; with a real model a
+ * Turns a topic-less follow-up ("And what about that?") into a standalone question by
+ * naming the subject of the previous turn. This is a transparent heuristic for simple English follow-ups; with a real model a
  * "condense question" prompt is the usual replacement. Anything it is unsure about is returned
  * unchanged.
  */
@@ -62,7 +63,7 @@ export function condenseQuestion(question: string, history: readonly Turn[]): st
   if (!subject || !isElliptical(question)) return question;
   const stripped = question.replace(LEADING_CONNECTIVE, "");
   return PRONOUN.test(stripped)
-    ? stripped.replace(PRONOUN, `das ${subject}`)
+    ? stripped.replace(PRONOUN, `the ${subject}`)
     : `${subject}: ${stripped}`;
 }
 

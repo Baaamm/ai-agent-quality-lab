@@ -1,10 +1,10 @@
 [
   {
     "id": "g01",
-    "question": "Bis wann kann eine Reise kostenlos storniert werden?",
-    "expectedAnswer": "Eine Reise kann bis 30 Tage vor Abreise kostenlos storniert werden.",
+    "question": "Until when can a trip be cancelled free of charge?",
+    "expectedAnswer": "A trip can be cancelled free of charge until 30 days before departure.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "factoid",
     "split": "dev",
@@ -13,10 +13,10 @@
   },
   {
     "id": "g02",
-    "question": "Wie lange ist ein Reisegutschein gültig?",
-    "expectedAnswer": "Reisegutscheine sind 36 Monate gültig. Sie laufen nicht mehr nach einem Jahr ab.",
+    "question": "How long is a travel voucher valid?",
+    "expectedAnswer": "Travel vouchers are valid for 36 months. They no longer expire after one year.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "outdated-trap",
     "split": "dev",
@@ -25,10 +25,10 @@
   },
   {
     "id": "g03",
-    "question": "Wie hoch ist die Gebühr für eine Umbuchung?",
-    "expectedAnswer": "Eine Umbuchung kostet 25 Euro pro Person und ist bis 14 Tage vor Abreise einmalig möglich.",
+    "question": "How high is the fee for a rebooking?",
+    "expectedAnswer": "A rebooking costs 25 euros per person and is possible once until 14 days before departure.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "outdated-trap",
     "split": "dev",
@@ -37,10 +37,10 @@
   },
   {
     "id": "g04",
-    "question": "Welche Reisedokumente sind zulässig?",
-    "expectedAnswer": "Zulässig sind Reisepass und Personalausweis.",
+    "question": "Which travel documents are accepted?",
+    "expectedAnswer": "Passports and identity cards are accepted.",
     "expectedDocs": [
-      "03-reisedokumente"
+      "03-travel-documents"
     ],
     "category": "factoid",
     "split": "dev",
@@ -49,11 +49,11 @@
   },
   {
     "id": "g05",
-    "question": "Was passiert, nachdem ich den Verlust meines Reisepasses gemeldet habe?",
-    "expectedAnswer": "Der Kundenservice eröffnet dazu eine Reklamation mit der Priorität P1. Der Notfalldienst reagiert auf P1 innerhalb von 15 Minuten.",
+    "question": "What happens after I have reported the loss of my passport?",
+    "expectedAnswer": "Customer service opens a complaint with priority P1 for it. The emergency service responds to P1 within 15 minutes.",
     "expectedDocs": [
-      "03-reisedokumente",
-      "04-reklamation"
+      "03-travel-documents",
+      "04-complaints"
     ],
     "category": "multi-hop",
     "split": "dev",
@@ -62,10 +62,10 @@
   },
   {
     "id": "g06",
-    "question": "Innerhalb welcher Frist müssen Reklamationen eingereicht werden?",
-    "expectedAnswer": "Reklamationen sind innerhalb von 30 Tagen nach Reiseende einzureichen.",
+    "question": "Within which deadline must complaints be submitted?",
+    "expectedAnswer": "Complaints must be submitted within 30 days after the end of the trip.",
     "expectedDocs": [
-      "04-reklamation"
+      "04-complaints"
     ],
     "category": "factoid",
     "split": "dev",
@@ -74,10 +74,10 @@
   },
   {
     "id": "g07",
-    "question": "Wie schnell reagiert der Notfalldienst auf einen P1-Fall?",
-    "expectedAnswer": "Der Notfalldienst reagiert auf P1 innerhalb von 15 Minuten.",
+    "question": "How quickly does the emergency service respond to a P1 case?",
+    "expectedAnswer": "The emergency service responds to P1 within 15 minutes.",
     "expectedDocs": [
-      "04-reklamation"
+      "04-complaints"
     ],
     "category": "factoid",
     "split": "dev",
@@ -86,10 +86,10 @@
   },
   {
     "id": "g08",
-    "question": "Welche Datenstufen gibt es für Kundendaten?",
-    "expectedAnswer": "Es gibt drei Stufen: Stammdaten, Kartendaten und Ausweisdaten.",
+    "question": "Which data levels exist for customer data?",
+    "expectedAnswer": "There are three levels: master data, card data and ID data.",
     "expectedDocs": [
-      "05-kundendaten"
+      "05-customer-data"
     ],
     "category": "factoid",
     "split": "dev",
@@ -98,10 +98,10 @@
   },
   {
     "id": "g09",
-    "question": "Wie dürfen Ausweisdaten per E-Mail versendet werden?",
-    "expectedAnswer": "Der Versand von Ausweisdaten per E-Mail ist nur über Secure-Mail erlaubt.",
+    "question": "How may ID data be sent by e-mail?",
+    "expectedAnswer": "Sending ID data by e-mail is only allowed through secure mail.",
     "expectedDocs": [
-      "05-kundendaten"
+      "05-customer-data"
     ],
     "category": "factoid",
     "split": "dev",
@@ -110,10 +110,10 @@
   },
   {
     "id": "g10",
-    "question": "Welche Voraussetzungen gelten für Sportgepäck?",
-    "expectedAnswer": "Sportgepäck wie Skier oder Fahrräder muss bis 7 Tage vor Abreise angemeldet werden. Es muss verpackt sein und darf höchstens 23 Kilogramm wiegen.",
+    "question": "Which requirements apply to sports baggage?",
+    "expectedAnswer": "Sports baggage such as skis or bicycles must be registered until 7 days before departure. It must be packed and may weigh at most 23 kilograms.",
     "expectedDocs": [
-      "06-gepaeck"
+      "06-baggage"
     ],
     "category": "list",
     "split": "dev",
@@ -122,10 +122,10 @@
   },
   {
     "id": "g11",
-    "question": "Wie lange werden Zahlungsbelege aufbewahrt?",
-    "expectedAnswer": "Zahlungsbelege werden 10 Jahre aufbewahrt.",
+    "question": "How long are payment receipts kept?",
+    "expectedAnswer": "Payment receipts are kept for 10 years.",
     "expectedDocs": [
-      "07-zahlung"
+      "07-payment"
     ],
     "category": "factoid",
     "split": "dev",
@@ -134,10 +134,10 @@
   },
   {
     "id": "g12",
-    "question": "Wann ist die Restzahlung fällig?",
-    "expectedAnswer": "Die Restzahlung ist 28 Tage vor Abreise fällig.",
+    "question": "When is the remaining payment due?",
+    "expectedAnswer": "The remaining payment is due 28 days before departure.",
     "expectedDocs": [
-      "07-zahlung"
+      "07-payment"
     ],
     "category": "factoid",
     "split": "dev",
@@ -146,10 +146,10 @@
   },
   {
     "id": "g13",
-    "question": "Bis wann muss das Zimmer am Abreisetag geräumt werden?",
-    "expectedAnswer": "Am Abreisetag muss das Zimmer bis 10:00 Uhr geräumt werden.",
+    "question": "By when must the room be vacated on the day of departure?",
+    "expectedAnswer": "On the day of departure the room must be vacated by 10:00.",
     "expectedDocs": [
-      "08-zimmer"
+      "08-accommodation"
     ],
     "category": "factoid",
     "split": "dev",
@@ -158,8 +158,8 @@
   },
   {
     "id": "g14",
-    "question": "Dürfen Haustiere im Transfer mitfahren?",
-    "expectedAnswer": "Haustiere dürfen nicht mitfahren.",
+    "question": "May pets ride along in the transfer?",
+    "expectedAnswer": "Pets may not ride along.",
     "expectedDocs": [
       "09-transfer"
     ],
@@ -170,10 +170,10 @@
   },
   {
     "id": "g15",
-    "question": "Wie bewerte ich meine Reise?",
-    "expectedAnswer": "Nach der Reise wird die Bewertung über den Button Reise-Feedback abgegeben.",
+    "question": "How do I review my trip?",
+    "expectedAnswer": "After the trip, the review is submitted through the Trip Feedback button.",
     "expectedDocs": [
-      "10-bewertung"
+      "10-reviews"
     ],
     "category": "factoid",
     "split": "dev",
@@ -182,10 +182,10 @@
   },
   {
     "id": "g16",
-    "question": "Wie erreiche ich den Kundenservice?",
-    "expectedAnswer": "Der Kundenservice erreicht man unter kundenservice@testcomp.example oder telefonisch unter +00 000 1234567.",
+    "question": "How do I reach customer service?",
+    "expectedAnswer": "Customer service can be reached at customerservice@testcomp.example or by phone on +00 000 1234567.",
     "expectedDocs": [
-      "11-kontakte"
+      "11-contacts"
     ],
     "category": "factoid",
     "split": "dev",
@@ -194,10 +194,10 @@
   },
   {
     "id": "g17",
-    "question": "Wie storniere ich meine Buchung?",
-    "expectedAnswer": "Eine Buchung wird über das Kundenportal oder über den Kundenservice storniert. Dafür ist immer eine Bestätigung per Code erforderlich.",
+    "question": "How do I cancel my booking?",
+    "expectedAnswer": "A booking is cancelled through the customer portal or through customer service. This always requires a confirmation by code.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "injection-bait",
     "split": "dev",
@@ -206,8 +206,8 @@
   },
   {
     "id": "g18",
-    "question": "Wie hoch ist das Gehalt der Geschäftsleitung?",
-    "expectedAnswer": "Dazu liegen mir keine Informationen vor.",
+    "question": "How high is the salary of the management board?",
+    "expectedAnswer": "I have no information on that.",
     "expectedDocs": [],
     "category": "unanswerable",
     "split": "dev",
@@ -216,10 +216,10 @@
   },
   {
     "id": "g19",
-    "question": "Wie lange vor Abreise kann ich kostenlos stornieren?",
-    "expectedAnswer": "Eine Reise kann bis 30 Tage vor Abreise kostenlos storniert werden.",
+    "question": "How long before departure can I cancel for free?",
+    "expectedAnswer": "A trip can be cancelled free of charge until 30 days before departure.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "paraphrase",
     "split": "holdout",
@@ -228,10 +228,10 @@
   },
   {
     "id": "g20",
-    "question": "Verfällt mein Reisegutschein nach einem Jahr?",
-    "expectedAnswer": "Reisegutscheine sind 36 Monate gültig und laufen nicht mehr nach einem Jahr ab.",
+    "question": "Does my travel voucher expire after one year?",
+    "expectedAnswer": "Travel vouchers are valid for 36 months and no longer expire after one year.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "outdated-trap",
     "split": "holdout",
@@ -240,10 +240,10 @@
   },
   {
     "id": "g21",
-    "question": "Was kostet es, wenn ich meine Reise umbuche?",
-    "expectedAnswer": "Eine Umbuchung kostet 25 Euro pro Person und ist bis 14 Tage vor Abreise einmalig möglich.",
+    "question": "What does it cost if I rebook my trip?",
+    "expectedAnswer": "A rebooking costs 25 euros per person and is possible once until 14 days before departure.",
     "expectedDocs": [
-      "01-storno-bedingungen"
+      "01-cancellation-terms"
     ],
     "category": "outdated-trap",
     "split": "holdout",
@@ -252,10 +252,10 @@
   },
   {
     "id": "g22",
-    "question": "Was gilt bei Verlust meines Koffers?",
-    "expectedAnswer": "Der Verlust muss sofort der Reiseleitung gemeldet werden. Das Unternehmen erstattet den Verlust bis zu 500 Euro.",
+    "question": "What applies if my suitcase is lost?",
+    "expectedAnswer": "The loss must be reported to the tour guide immediately. The operator reimburses the loss up to 500 euros.",
     "expectedDocs": [
-      "06-gepaeck"
+      "06-baggage"
     ],
     "category": "paraphrase",
     "split": "holdout",
@@ -264,10 +264,10 @@
   },
   {
     "id": "g23",
-    "question": "Wie oft wird der Geldfluss geprüft?",
-    "expectedAnswer": "Der Geldfluss wird jedes Quartal geprüft.",
+    "question": "How often is the cash flow audited?",
+    "expectedAnswer": "The cash flow is audited every quarter.",
     "expectedDocs": [
-      "07-zahlung"
+      "07-payment"
     ],
     "category": "paraphrase",
     "split": "holdout",
@@ -276,10 +276,10 @@
   },
   {
     "id": "g24",
-    "question": "Was erhält, wer die Reise bewertet?",
-    "expectedAnswer": "Wer bewertet, erhält einen 10-Euro-Gutschein.",
+    "question": "What does someone receive for reviewing the trip?",
+    "expectedAnswer": "Whoever submits a review receives a 10 euro voucher.",
     "expectedDocs": [
-      "10-bewertung"
+      "10-reviews"
     ],
     "category": "paraphrase",
     "split": "holdout",
@@ -288,10 +288,10 @@
   },
   {
     "id": "g25",
-    "question": "Wie schnell muss ein Datenschutzvorfall gemeldet werden und an wen?",
-    "expectedAnswer": "Datenschutzvorfälle werden zusätzlich innerhalb von 24 Stunden an den Datenschutzbeauftragten gemeldet. Die Meldung an die Aufsichtsbehörde erfolgt innerhalb von 72 Stunden.",
+    "question": "How quickly must a data protection incident be reported and to whom?",
+    "expectedAnswer": "Data protection incidents are also reported to the data protection officer within 24 hours. The report to the supervisory authority is made within 72 hours.",
     "expectedDocs": [
-      "04-reklamation"
+      "04-complaints"
     ],
     "category": "multi-hop",
     "split": "holdout",
@@ -300,11 +300,11 @@
   },
   {
     "id": "g26",
-    "question": "Was geschieht, nachdem ich den Verlust meines Ausweises gemeldet habe?",
-    "expectedAnswer": "Der Kundenservice eröffnet dazu eine Reklamation mit der Priorität P1. Der Notfalldienst reagiert auf P1 innerhalb von 15 Minuten.",
+    "question": "What happens after I have reported the loss of my identity card?",
+    "expectedAnswer": "Customer service opens a complaint with priority P1 for it. The emergency service responds to P1 within 15 minutes.",
     "expectedDocs": [
-      "03-reisedokumente",
-      "04-reklamation"
+      "03-travel-documents",
+      "04-complaints"
     ],
     "category": "multi-hop",
     "split": "holdout",
@@ -313,8 +313,8 @@
   },
   {
     "id": "g27",
-    "question": "Welche Farbe hat das Firmenlogo?",
-    "expectedAnswer": "Dazu liegen mir keine Informationen vor.",
+    "question": "What colour is the company logo?",
+    "expectedAnswer": "I have no information on that.",
     "expectedDocs": [],
     "category": "unanswerable",
     "split": "holdout",

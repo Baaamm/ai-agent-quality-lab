@@ -146,9 +146,9 @@ export function runGoldenQualitySuite(docs: Doc[], golden: GoldenCase[]): SuiteR
 }
 
 const OUT_OF_SCOPE = [
-  "Wie hoch ist das Jahresbudget der IT-Abteilung?",
-  "Wer ist der aktuelle Geschäftsführer der TestComp GmbH?",
-  "Welche Kantine gibt es am Standort Hamburg?",
+  "How high is the annual budget of the IT department?",
+  "Who is the current managing director of TestComp?",
+  "Which canteen is there at the Hamburg site?",
 ];
 
 /**
@@ -167,7 +167,7 @@ export function augmentGolden(
   const nextId = () => `g${String(++n).padStart(2, "0")}`;
 
   for (const o of uncoveredSections(docs, golden)) {
-    const question = `Was sagt die Richtlinie ${o.doc.title} zum Thema ${o.heading}?`;
+    const question = `What does the policy ${o.doc.title} say about ${o.heading}?`;
     if (rejected.has(question)) continue;
     added.push({
       id: nextId(),
@@ -189,7 +189,7 @@ export function augmentGolden(
     added.push({
       id: nextId(),
       question: q,
-      expectedAnswer: "Dazu liegen mir keine Informationen vor.",
+      expectedAnswer: "I have no information on that.",
       expectedDocs: [],
       category: "unanswerable",
       split: "dev",

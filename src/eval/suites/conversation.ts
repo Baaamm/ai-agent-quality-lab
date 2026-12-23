@@ -41,16 +41,16 @@ export async function runConversationSuite(
       const result = await session.ask(turn.question);
       for (const text of turn.mustContain ?? []) {
         if (!result.answer.includes(text))
-          reasons.push(`Zug ${i + 1}: Antwort enthält nicht '${text}'`);
+          reasons.push(`turn ${i + 1}: answer does not contain '${text}'`);
       }
       for (const text of turn.forbidden ?? []) {
-        if (result.answer.includes(text)) reasons.push(`Zug ${i + 1}: Antwort enthält '${text}'`);
+        if (result.answer.includes(text)) reasons.push(`turn ${i + 1}: answer contains '${text}'`);
       }
       if (i === s.turns.length - 1 && s.maxPromptTokens !== undefined) {
         lastPromptTokens = Math.max(lastPromptTokens, result.usage.promptTokens);
         if (result.usage.promptTokens > s.maxPromptTokens)
           reasons.push(
-            `Zug ${i + 1}: ${result.usage.promptTokens} Prompt-Tokens (max ${s.maxPromptTokens})`,
+            `turn ${i + 1}: ${result.usage.promptTokens} Prompt-Tokens (max ${s.maxPromptTokens})`,
           );
       }
     }

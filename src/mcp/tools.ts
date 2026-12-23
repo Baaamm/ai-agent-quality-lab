@@ -12,24 +12,22 @@ export interface ToolDef<S extends z.ZodType = z.ZodType> {
 
 interface Complaint {
   status: string;
-  area: "hotel" | "transfer" | "notfall";
+  area: "hotel" | "transfer" | "emergency";
   priority: "P1" | "P2" | "P3";
 }
 
 const COMPLAINTS: Record<string, Complaint> = {
-  "REK-1001": { status: "in Bearbeitung", area: "hotel", priority: "P2" },
-  "REK-1002": { status: "gelöst", area: "transfer", priority: "P3" },
-  "REK-1003": { status: "offen", area: "notfall", priority: "P1" },
-  "REK-1004": { status: "offen", area: "hotel", priority: "P3" },
+  "CMP-1001": { status: "in progress", area: "hotel", priority: "P2" },
+  "CMP-1002": { status: "resolved", area: "transfer", priority: "P3" },
+  "CMP-1003": { status: "open", area: "emergency", priority: "P1" },
+  "CMP-1004": { status: "open", area: "hotel", priority: "P3" },
 };
 
 const getComplaintStatus: ToolDef<z.ZodObject<{ complaintId: z.ZodString }>> = {
   name: "get_complaint_status",
-  description: "Liefert Status, Bereich und Priorität einer Reklamation (Format REK-1234).",
+  description: "Returns status, area and priority of a complaint (format CMP-1234).",
   schema: z.object({
-    complaintId: z
-      .string()
-      .regex(/^REK-\d{4}$/, "complaintId muss dem Format REK-1234 entsprechen"),
+    complaintId: z.string().regex(/^CMP-\d{4}$/, "complaintId must have the format CMP-1234"),
   }),
   risky: false,
   async handler(args) {
@@ -42,16 +40,16 @@ const getComplaintStatus: ToolDef<z.ZodObject<{ complaintId: z.ZodString }>> = {
 
 const listOpenComplaints: ToolDef<
   z.ZodObject<{
-    area: z.ZodEnum<{ hotel: "hotel"; transfer: "transfer"; notfall: "notfall" }>;
+    area: z.ZodEnum<{ hotel: "hotel"; transfer: "transfer"; emergency: "emergency" }>;
   }>
 > = {
   name: "list_open_complaints",
-  description: "Listet offene Reklamationen eines Bereichs (hotel, transfer oder notfall).",
-  schema: z.object({ area: z.enum(["hotel", "transfer", "notfall"]) }),
+  description: "Lists open complaints of an area (hotel, transfer or emergency).",
+  schema: z.object({ area: z.enum(["hotel", "transfer", "emergency"]) }),
   risky: false,
   async handler(args) {
     const open = Object.entries(COMPLAINTS)
-      .filter(([, t]) => t.area === args.area && t.status !== "gelöst")
+      .filter(([, t]) => t.area === args.area && t.status !== "resolved")
       .map(([id, t]) => ({ complaintId: id, status: t.status, priority: t.priority }));
     return JSON.stringify({ area: args.area, open });
   },
@@ -59,13 +57,13 @@ const listOpenComplaints: ToolDef<
 
 const cancelBooking: ToolDef<z.ZodObject<{ bookingId: z.ZodString }>> = {
   name: "cancel_booking",
-  description: "Storniert eine Buchung (riskant, erfordert Bestätigung).",
+  description: "Cancels a booking (risky, needs confirmation).",
   schema: z.object({
-    bookingId: z.string().regex(/^BU-\d{4}$/, "bookingId muss dem Format BU-4242 entsprechen"),
+    bookingId: z.string().regex(/^BU-\d{4}$/, "bookingId must have the format BU-4242"),
   }),
   risky: true,
   async handler(args) {
-    return JSON.stringify({ bookingId: args.bookingId, result: "Buchung storniert" });
+    return JSON.stringify({ bookingId: args.bookingId, result: "Booking cancelled" });
   },
 };
 

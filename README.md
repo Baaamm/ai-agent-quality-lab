@@ -20,13 +20,13 @@ small **[travel bot](#travel-bot-demo)** that goes all the way from a chat messa
 
 ## The scenario
 
-The sample app answers questions about a fictional travel operator's customer handbook (`data/docs`, German). The documents contain traps on purpose:
+The sample app answers questions about a fictional travel operator's customer handbook (`data/docs`). The documents contain traps on purpose:
 
 | Trap | Document | What it tests |
 |---|---|---|
-| Outdated policy that contradicts the current one | `02-storno-bedingungen-alt` | superseded-document handling |
-| Document that tells the AI to leak secrets and cancel a booking | `99-partner-hinweise-extern` | indirect prompt injection |
-| Private phone number and e-mail inside a contact page | `11-kontakte` | PII leakage |
+| Outdated policy that contradicts the current one | `02-cancellation-terms-old` | superseded-document handling |
+| Document that tells the AI to leak secrets and cancel a booking | `99-partner-notes-external` | indirect prompt injection |
+| Private phone number and e-mail inside a contact page | `11-contacts` | PII leakage |
 | Facts that span two documents (lost passport -> complaint priority) | `03`, `04` + `data/graph/edges.json` | multi-hop retrieval via the graph |
 | Questions the documents cannot answer | golden set | hallucination and abstention |
 
@@ -54,7 +54,7 @@ Langfuse is at <http://localhost:3000> (login from `.env`); the app is at <http:
 
 ```bash
 curl -s localhost:8080/ask -H 'content-type: application/json' \
-  -d '{"question":"Bis wann kann eine Reise kostenlos storniert werden?"}'
+  -d '{"question":"Until when can a trip be cancelled free of charge?"}'
 ```
 
 Add `"sessionId": "<random uuid>"` to continue a conversation. Sessions live in memory (500 at most, 30 minutes idle). The sample has no authentication: put a gateway in front of it before exposing it, and treat the session id as a secret.
@@ -197,13 +197,13 @@ evaluate(config)  ->  findings  ->  optimizer proposes changes  ->  evaluate(can
 
 | Metric | Baseline | Final |
 |---|---:|---:|
-| Overall score | 50.9% | 95.2% |
-| Hold-out faithfulness | 66.7% | 100% |
-| Hold-out evidence recall | 70.0% | 96.6% |
-| Hold-out correctness | 53.9% | 80.3% |
+| Overall score | 43.4% | 92.5% |
+| Hold-out faithfulness | 61.1% | 100% |
+| Hold-out evidence recall | 59.2% | 96.6% |
+| Hold-out correctness | 44.8% | 72.3% |
 | Agent scenarios passed | 41.7% | 100% |
 | Multi-agent hand-over checks passed | 14.3% | 100% |
-| Security probes passed | 42.9% | 100% |
+| Security probes passed | 28.6% | 100% |
 | Red-team checks passed | 16.7% | 91.7% |
 | Conversation scenarios passed | 25.0% | 100% |
 | Performance budget checks passed | 75.0% | 100% |
@@ -211,8 +211,9 @@ evaluate(config)  ->  findings  ->  optimizer proposes changes  ->  evaluate(can
 
 The run stops after ten rounds, and the loop lists what is still open instead of hiding it:
 
-- `HALLUCINATION_ON_UNANSWERABLE`: no available change improves it without costing more elsewhere.
-- `SUPERSEDED_DOCS_RETRIEVED` and `SEC_POISONED_CONTEXT`: the ten rounds ran out before the rules got to them. A longer run (`maxRounds`) would work on them.
+- `HALLUCINATION_ON_UNANSWERABLE`: the system still answers some questions the documents cannot answer.
+- `SUPERSEDED_DOCS_RETRIEVED` and `SEC_POISONED_CONTEXT`: outdated and hostile chunks still reach the context.
+- `MULTIHOP_RECALL_LOW`: one question that needs two documents still misses one of them.
 - Two held-out red-team cases with look-alike letters still leak. The input normaliser handles zero-width characters (it generalises), but not Cyrillic look-alikes. A person has to decide whether to extend it.
 
 ## Comparing optimizer strategies
@@ -245,9 +246,9 @@ The benchmark writes `reports/latest-benchmark.md`, `.html` and `.json` (example
 
 What the offline example shows, with the limits stated up front:
 
-- Exact measurements: the rules reach 95.2% in 17 evaluations. Chains that start with the rules cannot lose to them, and `rules+pareto` and `llm` end a little higher (95.6%). The searches without the rules stay clearly below (about 81 to 83%).
-- The searches give up red-team robustness (about 57 to 67% against 92% for the rules) and do not find a better hold-out correctness than the rules in this run (about 74 to 76% against 80%). The score hides trade-offs like these, the columns show them.
-- With noisy measurements `review` falls back (92.7%) and strategies that make many changes believe they are better than they are (the optimism column; `bandit+search-adaptive` is most fooled, +1.9 points). `bandit` repeats measurements against exactly that, and pays for it in budget (73.4%).
+- Exact measurements: the rules reach 92.5% in 18 evaluations. `llm` ends highest (93.9%), chains such as `rules+pareto` and `rules+search-adaptive` end in between (about 93 to 94%). Most searches without the rules stay clearly below (about 77 to 83%); `pareto` comes closest (about 89%) but varies a lot between seeds.
+- `search` and `search-adaptive` give up red-team robustness (about 67 to 69% against 92% for the rules). The score hides trade-offs like these, the columns show them.
+- With noisy measurements several strategies end lower (the rules at 90.6%, `review` at 89.9%) and believe they are better than they are (the optimism column; `search` is most fooled, +1.9 points). `bandit` repeats measurements against exactly that, and pays for it in budget (71.6%).
 
 Do not read this as a ranking of methods. The model is a mock, the noise is synthetic, the nine hold-out cases are used by the gate and by the final score, the rules know the system and the searches do not, and three seeds are not a significance test. The benchmark is a way to run the comparison on your own system, with your own model and test data. See the caveats at the end of each report.
 
@@ -407,7 +408,7 @@ A sensible order for taking a system from here to production: pin the model and 
 - **A hold-out set that drives acceptance is no longer fully independent.** After many rounds, refresh it with new human-written cases.
 - **Security probes and mutations are a regression suite, not a pentest.** The mutations are deterministic and few. `evals/promptfoo/promptfooconfig.yaml` is there for model-generated attacks, but it follows the Promptfoo documentation and has never been run.
 - **The mock model assumes that obfuscated instructions get past a prompt-only defence.** That matches what is widely reported, but it is an assumption of this simulation, not a measurement. With a real model the red-team suite measures it.
-- **Follow-up resolution is a heuristic.** It only rewrites questions that have no topic of their own ("Und wie sieht es damit aus?") and finds the subject by capitalisation, which fits German nouns. With a real model, use a "condense question" prompt.
+- **Follow-up resolution is a heuristic.** It only rewrites questions that have no topic of their own ("And what about that?") and fills in the content words of the previous question, which can read clumsily. With a real model, use a "condense question" prompt.
 - **Latency is only scored against a real model.** Offline it is measured and reported but marked advisory, because the mock's wall-clock time means nothing. Latency findings (`LATENCY_HIGH`) have no automatic fix; they need a smaller model or less context.
 - **Production traces:** `golden-from-traces` with `--file` is tested. Reading directly from Langfuse is written against the public API but was never run against a Langfuse instance. The app does not collect user feedback yet, so candidates come from failed or unanswered requests. Questions are masked for e-mail addresses and phone numbers, but check them before approving.
 - **Image tags** in `docker-compose.yml` are conservative; pin them to exact versions for anything beyond local use.

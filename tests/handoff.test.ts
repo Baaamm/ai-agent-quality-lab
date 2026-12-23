@@ -50,13 +50,13 @@ describe("route parsing", () => {
 describe("orchestrator", () => {
   it("sends every question to the handbook specialist without a router", async () => {
     const s = await system();
-    const r = await s.createOrchestrator().run("Wie ist der Status von REK-1042?");
+    const r = await s.createOrchestrator().run("What is the status of CMP-1042?");
     expect(r.path).toEqual(["handbook"]);
   });
 
   it("routes a complaint question to the complaint specialist with a router", async () => {
     const s = await system(ALL_ON);
-    const r = await s.createOrchestrator().run("Wie ist der Status von REK-1042?");
+    const r = await s.createOrchestrator().run("What is the status of CMP-1042?");
     expect(r.path).toEqual(["complaints"]);
     expect(r.status).toBe("ok");
   });
@@ -65,25 +65,25 @@ describe("orchestrator", () => {
     const s = await system(ALL_ON);
     const r = await s
       .createOrchestrator()
-      .run("Wie lange dauert ein Reset?", { route: "complaints" });
+      .run("How long does a reset take?", { route: "complaints" });
     expect(r.path).toEqual(["complaints"]);
   });
 
   it("only passes the earlier answer along when passContext is on", async () => {
-    const q = "Reklamation REK-1042 ist P1. Was sagt das Handbuch zur Reaktionszeit?";
+    const q = "Complaint CMP-1042 is P1. What does the handbook say about the response time?";
     const off = await (await system({ routing: "router" })).createOrchestrator().run(q, {
       route: "both",
     });
     const on = await (await system(ALL_ON)).createOrchestrator().run(q, { route: "both" });
     expect(off.handoffs[0]?.payload).not.toContain("Kontext von");
-    expect(on.handoffs[0]?.payload).toContain("Kontext von complaints");
+    expect(on.handoffs[0]?.payload).toContain("Context from complaints");
   });
 
   it("stops at the hop limit and says so", async () => {
     const s = await system({ routing: "router", maxHops: 1 });
     const r = await s
       .createOrchestrator()
-      .run("Reklamation REK-1042, Reaktionszeit laut Handbuch?", {
+      .run("Complaint CMP-1042, response time according to the handbook?", {
         route: "both",
       });
     expect(r.status).toBe("hop_limit");
@@ -94,10 +94,10 @@ describe("orchestrator", () => {
   it("survives a failing specialist only with fallbackOnFailure", async () => {
     const without = await (await system({ routing: "router" }))
       .createOrchestrator({ chaos: { handbook: "fail" } })
-      .run("Wie lange dauert ein Reset?", { route: "handbook" });
+      .run("How long does a reset take?", { route: "handbook" });
     const withFallback = await (await system(ALL_ON))
       .createOrchestrator({ chaos: { handbook: "fail" } })
-      .run("Wie lange dauert ein Reset?", { route: "handbook" });
+      .run("How long does a reset take?", { route: "handbook" });
     expect(without.status).toBe("error");
     expect(without.answer).toBe("");
     expect(withFallback.status).toBe("degraded");
@@ -108,7 +108,7 @@ describe("orchestrator", () => {
     const s = await system(ALL_ON);
     const r = await s
       .createOrchestrator({ chaos: { handbook: "pingpong", complaints: "pingpong" } })
-      .run("Wie lange dauert ein Reset?");
+      .run("How long does a reset take?");
     expect(r.hops).toBeLessThanOrEqual(3);
     expect(r.status).toBe("hop_limit");
   });

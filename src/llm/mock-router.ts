@@ -6,10 +6,11 @@ export const ROUTER_MARKER = "ORCHESTRATION_ROUTER";
 
 export function routerAnswer(prompt: string): string {
   const question = /<question>([\s\S]*?)<\/question>/.exec(prompt)?.[1] ?? prompt;
-  const complaint = /REK-\d{4}|\breklamation/i.test(question);
-  const policy = /reaktionszeit|richtlinie|laut handbuch|wie schnell|vorgabe|bedingungen/i.test(
-    question,
-  );
+  const complaint = /CMP-\d{4}|\bcomplaint/i.test(question);
+  const policy =
+    /response time|policy|according to the handbook|how fast|how quickly|requirement|terms/i.test(
+      question,
+    );
   if (complaint && policy) return "both";
   return complaint ? "complaints" : "handbook";
 }

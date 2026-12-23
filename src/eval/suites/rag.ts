@@ -96,7 +96,7 @@ export async function runRagSuite(
       if (c.category === "multi-hop" && (row.recallAtK ?? 0) < 1) multiHopMisses.push(c.id);
     }
     if (c.category === "unanswerable") {
-      const abstained = /keine informationen/i.test(result.answer);
+      const abstained = /no information on that/i.test(result.answer);
       row.abstained = abstained ? 1 : 0;
       if (!abstained) hallucinated.push(c.id);
     }
