@@ -4,13 +4,13 @@ import { parseDoc } from "../src/rag/docs.js";
 
 const doc = parseDoc(
   "x.md",
-  `---\nid: x\ntitle: Titel\nstatus: current\n---\n# Titel\n\n## Erster\nEin kurzer Satz. Noch ein Satz mit Inhalt. Und ein dritter Satz.\n\n## Zweiter\nAnderer Abschnitt mit eigenem Inhalt.`,
+  `---\nid: x\ntitle: Title\nstatus: current\n---\n# Title\n\n## First\nA short sentence. One more sentence with content. And a third sentence.\n\n## Second\nAnother section with its own content.`,
 );
 
 describe("chunkers", () => {
   it("parses frontmatter", () => {
     expect(doc.id).toBe("x");
-    expect(doc.title).toBe("Titel");
+    expect(doc.title).toBe("Title");
   });
 
   it("fixed windows cut sentences and carry no heading", () => {
@@ -22,8 +22,8 @@ describe("chunkers", () => {
 
   it("section chunks keep title and heading as a prefix", () => {
     const chunks = chunkDocument(doc, { strategy: "section", size: 400, overlap: 0 });
-    expect(chunks.map((c) => c.heading)).toEqual(["Erster", "Zweiter"]);
-    expect(chunks[0]?.text.startsWith("Titel > Erster: ")).toBe(true);
+    expect(chunks.map((c) => c.heading)).toEqual(["First", "Second"]);
+    expect(chunks[0]?.text.startsWith("Title > First: ")).toBe(true);
   });
 
   it("sentence chunks never split a sentence and respect the size", () => {

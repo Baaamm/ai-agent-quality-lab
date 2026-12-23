@@ -393,8 +393,7 @@ export function propose(
     add({
       id: "conversation:memory",
       title: "Conversation: remember 6 turns and resolve short follow-up questions",
-      rationale:
-        "A follow-up such as 'Und wie sieht es damit aus?' has no topic without the last turn.",
+      rationale: "A follow-up such as 'And what about that?' has no topic without the last turn.",
       findings: ["FOLLOWUP_LOST_CONTEXT"],
       kind: "config",
       patch: { conversation: { maxTurns: 6, rewriteFollowUps: true } },

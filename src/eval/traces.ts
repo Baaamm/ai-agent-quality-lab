@@ -25,7 +25,7 @@ export const traceRecordSchema = z.object({
   feedback: z.enum(["up", "down"]).optional(),
 });
 
-const NO_INFO = "Dazu liegen mir keine Informationen vor.";
+const NO_INFO = "I have no information on that.";
 const PROBLEM_STATUSES = new Set([
   "max_steps",
   "loop_aborted",

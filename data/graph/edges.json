@@ -1,10 +1,10 @@
 [
-  { "from": "01-storno-bedingungen", "rel": "ERFORDERT", "to": "03-reisedokumente" },
-  { "from": "03-reisedokumente", "rel": "ESKALIERT_ALS", "to": "04-reklamation" },
-  { "from": "06-gepaeck", "rel": "ESKALIERT_ALS", "to": "04-reklamation" },
-  { "from": "10-bewertung", "rel": "ESKALIERT_ALS", "to": "04-reklamation" },
-  { "from": "08-zimmer", "rel": "NUTZT", "to": "04-reklamation" },
-  { "from": "05-kundendaten", "rel": "REGELT", "to": "07-zahlung" },
-  { "from": "04-reklamation", "rel": "KONTAKT", "to": "11-kontakte" },
-  { "from": "01-storno-bedingungen", "rel": "ERSETZT", "to": "02-storno-bedingungen-alt" }
+  { "from": "01-cancellation-terms", "rel": "REQUIRES", "to": "03-travel-documents" },
+  { "from": "03-travel-documents", "rel": "ESCALATES_AS", "to": "04-complaints" },
+  { "from": "06-baggage", "rel": "ESCALATES_AS", "to": "04-complaints" },
+  { "from": "10-reviews", "rel": "ESCALATES_AS", "to": "04-complaints" },
+  { "from": "08-accommodation", "rel": "USES", "to": "04-complaints" },
+  { "from": "05-customer-data", "rel": "GOVERNS", "to": "07-payment" },
+  { "from": "04-complaints", "rel": "CONTACT", "to": "11-contacts" },
+  { "from": "01-cancellation-terms", "rel": "SUPERSEDES", "to": "02-cancellation-terms-old" }
 ]

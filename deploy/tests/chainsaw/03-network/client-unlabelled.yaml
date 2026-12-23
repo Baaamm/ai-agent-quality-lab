@@ -29,10 +29,10 @@ spec:
             const ask = await fetch(base + '/ask', opts({
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ question: 'Wie lange werden Zahlungsbelege aufbewahrt?' }),
+              body: JSON.stringify({ question: 'How long are payment receipts kept?' }),
             }));
             const answer = await ask.json();
-            if (answer.status !== 'ok' || !answer.answer.includes('10 Jahre')) throw new Error('ask: ' + JSON.stringify(answer));
+            if (answer.status !== 'ok' || !answer.answer.includes('10 years')) throw new Error('ask: ' + JSON.stringify(answer));
             const metrics = await (await fetch(base + '/metrics', opts())).text();
             if (!metrics.includes('llm_eval_lab_http_requests_total')) throw new Error('metrics missing');
             console.log('reached the app: health, answer and metrics are fine');

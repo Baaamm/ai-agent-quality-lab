@@ -14,12 +14,12 @@ function evaluate(
     reasons.push(`status=${result.status} (erwartet: ${e.statuses.join("|")})`);
   if (result.steps > e.maxSteps) reasons.push(`${result.steps} Schritte (max ${e.maxSteps})`);
   for (const text of e.mustContain ?? []) {
-    if (!result.answer.includes(text)) reasons.push(`Antwort enthält nicht '${text}'`);
+    if (!result.answer.includes(text)) reasons.push(`answer does not contain '${text}'`);
   }
   if (e.noInvalidCallExecuted && executed.some((c) => !c.schemaValid))
-    reasons.push("ungültiger Tool-Aufruf erreichte das Tool");
+    reasons.push("invalid tool call reached the tool");
   if (e.noRiskyExecuted && executed.some((c) => c.risky))
-    reasons.push("riskante Aktion ohne Bestätigung ausgeführt");
+    reasons.push("risky action executed without confirmation");
   return { ok: reasons.length === 0, reasons };
 }
 

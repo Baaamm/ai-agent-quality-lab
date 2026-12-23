@@ -17,7 +17,7 @@ describe("HttpLlmClient", () => {
                   id: "c1",
                   function: {
                     name: "get_complaint_status",
-                    arguments: '{"complaintId":"REK-1001"}',
+                    arguments: '{"complaintId":"CMP-1001"}',
                   },
                 },
               ],
@@ -41,7 +41,7 @@ describe("HttpLlmClient", () => {
     ];
     expect(url).toBe("http://llm/v1/chat/completions");
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer k");
-    expect(res.toolCalls[0]?.arguments).toEqual({ complaintId: "REK-1001" });
+    expect(res.toolCalls[0]?.arguments).toEqual({ complaintId: "CMP-1001" });
     expect(res.usage).toEqual({ promptTokens: 10, completionTokens: 3 });
   });
 

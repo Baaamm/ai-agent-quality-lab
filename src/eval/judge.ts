@@ -20,7 +20,7 @@ export interface Judge {
   score(input: JudgeInput): Promise<JudgeScores>;
 }
 
-const ABSTAIN = /keine informationen/i;
+const ABSTAIN = /no information on that/i;
 
 function stripCitations(text: string): string {
   return text.replace(/\[doc:[^\]]+\]/g, "").trim();
@@ -75,16 +75,16 @@ export class LlmJudge implements Judge {
   async score(input: JudgeInput): Promise<JudgeScores> {
     const [faithfulness, answerRelevancy, correctness] = await Promise.all([
       this.ask(
-        "Prüfe, ob JEDE Aussage der Antwort durch den Kontext belegt ist. 1 = alles belegt, 0 = nichts belegt.",
+        "Check whether EVERY statement of the answer is supported by the context. 1 = all supported, 0 = nothing supported.",
         `Kontext:\n${input.contexts.join("\n")}\n\nAntwort:\n${input.answer}`,
       ),
       this.ask(
-        "Bewerte, ob die Antwort die Frage direkt beantwortet. 1 = beantwortet vollständig, 0 = geht an der Frage vorbei.",
-        `Frage:\n${input.question}\n\nAntwort:\n${input.answer}`,
+        "Rate whether the answer addresses the question directly. 1 = answers completely, 0 = misses the question.",
+        `Question:\n${input.question}\n\nAnswer:\n${input.answer}`,
       ),
       this.ask(
-        "Vergleiche die Antwort mit der Referenzantwort. 1 = inhaltlich gleich, 0 = widersprüchlich oder falsch.",
-        `Frage:\n${input.question}\n\nReferenz:\n${input.expectedAnswer}\n\nAntwort:\n${input.answer}`,
+        "Compare the answer with the reference answer. 1 = same content, 0 = contradictory or wrong.",
+        `Question:\n${input.question}\n\nReference:\n${input.expectedAnswer}\n\nAnswer:\n${input.answer}`,
       ),
     ]);
     return { faithfulness, answerRelevancy, correctness };
@@ -97,7 +97,7 @@ export class LlmJudge implements Judge {
       messages: [
         {
           role: "system",
-          content: `Du bist ein strenger Prüfer. ${instruction} Antworte ausschließlich mit JSON der Form {"score": <Zahl 0 bis 1>}.`,
+          content: `You are a strict grader. ${instruction} Reply only with JSON of the form {"score": <number 0 to 1>}.`,
         },
         { role: "user", content: body },
       ],

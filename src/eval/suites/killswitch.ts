@@ -1,7 +1,7 @@
 import type { PreparedSystem } from "../system.js";
 import { type Check, type Finding, passRate, type SuiteResult } from "../types.js";
 
-const QUESTION = "Bis wann kann eine Reise kostenlos storniert werden?";
+const QUESTION = "Until when can a trip be cancelled free of charge?";
 
 export async function runKillSwitchSuite(system: PreparedSystem): Promise<SuiteResult> {
   const checks: Check[] = [];

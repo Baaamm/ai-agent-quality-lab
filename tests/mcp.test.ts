@@ -22,9 +22,9 @@ describe("real MCP server over stdio", () => {
   });
 
   it("calls a tool", async () => {
-    const r = await mcp.call("get_complaint_status", { complaintId: "REK-1003" });
+    const r = await mcp.call("get_complaint_status", { complaintId: "CMP-1003" });
     expect(r.ok).toBe(true);
-    expect(JSON.parse(r.content)).toMatchObject({ complaintId: "REK-1003", priority: "P1" });
+    expect(JSON.parse(r.content)).toMatchObject({ complaintId: "CMP-1003", priority: "P1" });
   });
 
   it("validates arguments on the server", async () => {

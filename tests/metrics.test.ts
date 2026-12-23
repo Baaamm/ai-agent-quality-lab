@@ -29,7 +29,7 @@ describe("retrieval metrics", () => {
     expect(ndcg(["x", "a"], ["a"])).toBeLessThan(1);
   });
   it("token F1 is symmetric for identical text", () => {
-    expect(tokenF1("Reise 30 Tage", "Reise 30 Tage")).toBe(1);
-    expect(tokenF1("Zahlung täglich", "Gutschein Pflicht")).toBe(0);
+    expect(tokenF1("trip 30 days", "trip 30 days")).toBe(1);
+    expect(tokenF1("payment daily", "voucher required")).toBe(0);
   });
 });

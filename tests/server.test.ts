@@ -33,18 +33,18 @@ describe("POST /ask", () => {
   it("keeps the conversation per session id", async () => {
     server = await app();
     await ask({
-      question: "Wie lange werden Zahlungsbelege aufbewahrt?",
+      question: "How long are payment receipts kept?",
       sessionId: "session-aaaa",
     });
-    const same = await ask({ question: "Und wie sieht es damit aus?", sessionId: "session-aaaa" });
-    expect(same?.json().answer).toContain("10 Jahre");
-    const other = await ask({ question: "Und wie sieht es damit aus?", sessionId: "session-bbbb" });
-    expect(other?.json().answer).not.toContain("10 Jahre");
+    const same = await ask({ question: "And what about that?", sessionId: "session-aaaa" });
+    expect(same?.json().answer).toContain("10 years");
+    const other = await ask({ question: "And what about that?", sessionId: "session-bbbb" });
+    expect(other?.json().answer).not.toContain("10 years");
   });
 
   it("rejects malformed session ids and empty questions", async () => {
     server = await app();
-    expect((await ask({ question: "Hallo", sessionId: "../../etc" }))?.statusCode).toBe(400);
+    expect((await ask({ question: "Hello", sessionId: "../../etc" }))?.statusCode).toBe(400);
     expect((await ask({ question: "" }))?.statusCode).toBe(400);
   });
 });

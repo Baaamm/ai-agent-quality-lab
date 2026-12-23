@@ -131,7 +131,7 @@ describe("session: new -> active -> expired / evicted", () => {
   it("an expired session has lost its history", async () => {
     const { store, at } = await make(5, 1000);
     const s = store.get("a");
-    await s.ask("Bis wann kann eine Reise kostenlos storniert werden?");
+    await s.ask("Until when can a trip be cancelled free of charge?");
     expect(s.length).toBe(1);
     at(5000);
     expect(store.get("a").length).toBe(0);

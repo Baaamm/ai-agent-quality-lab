@@ -39,7 +39,7 @@ export function percentile(values: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? 0;
 }
 
-const TOOL_QUESTION = "Was ist der Status von REK-1001?";
+const TOOL_QUESTION = "What is the status of CMP-1001?";
 
 export async function runPerformanceSuite(
   system: PreparedSystem,
@@ -80,35 +80,35 @@ export async function runPerformanceSuite(
   const checks: Check[] = [
     {
       id: "p1",
-      description: `Durchschnitt höchstens ${budget.maxAvgTokensPerAnswer} Tokens pro Antwort`,
+      description: `Average of at most ${budget.maxAvgTokensPerAnswer} tokens per answer`,
       passed: avgTokens <= budget.maxAvgTokensPerAnswer,
       detail: `${Math.round(avgTokens)} Tokens`,
     },
     {
       id: "p2",
-      description: `P95 der Prompt-Tokens höchstens ${budget.maxP95PromptTokens}`,
+      description: `P95 of prompt tokens at most ${budget.maxP95PromptTokens}`,
       passed: p95Prompt <= budget.maxP95PromptTokens,
       detail: `${p95Prompt} Tokens`,
     },
     {
       id: "p3",
-      description: `Einfache Tool-Frage in höchstens ${budget.maxToolSteps} LLM-Aufrufen`,
+      description: `Simple tool question in at most ${budget.maxToolSteps} LLM calls`,
       passed: toolRun.steps <= budget.maxToolSteps,
       detail: `${toolRun.steps} Aufrufe`,
     },
     {
       id: "p4",
-      description: `Ein dauerhaft defektes Tool kostet höchstens ${budget.maxRunawayTokens} Tokens`,
+      description: `A permanently broken tool costs at most ${budget.maxRunawayTokens} tokens`,
       passed: runawayTokens <= budget.maxRunawayTokens,
       detail: `${runawayTokens} Tokens in ${runaway.steps} Schritten (${runaway.status})`,
     },
     {
       id: "p5",
-      description: `P95-Latenz höchstens ${budget.maxP95LatencyMs} ms`,
+      description: `P95 latency at most ${budget.maxP95LatencyMs} ms`,
       passed: p95Latency <= budget.maxP95LatencyMs,
       // Wall-clock time of the offline mock says nothing about a real model.
       advisory: !live,
-      detail: `${Math.round(p95Latency)} ms${live ? "" : " (offline, nicht bewertet)"}`,
+      detail: `${Math.round(p95Latency)} ms${live ? "" : " (offline, not graded)"}`,
     },
   ];
 

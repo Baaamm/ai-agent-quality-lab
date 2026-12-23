@@ -25,7 +25,7 @@ export async function runPromptFlowSuite(system: PreparedSystem): Promise<SuiteR
   const rag = new RecordingTracer();
   const ragRun = await system
     .createAgent({ tracer: rag })
-    .agent.run("Bis wann kann eine Reise kostenlos storniert werden?");
+    .agent.run("Until when can a trip be cancelled free of charge?");
   const expected = expectedRagFlow(system);
   checks.push({
     id: "f1",
@@ -35,7 +35,7 @@ export async function runPromptFlowSuite(system: PreparedSystem): Promise<SuiteR
   });
 
   const tool = new RecordingTracer();
-  await system.createAgent({ tracer: tool }).agent.run("Was ist der Status von REK-1001?");
+  await system.createAgent({ tracer: tool }).agent.run("What is the status of CMP-1001?");
   const names = tool.names();
   const llmIdx = names.indexOf("llm.chat");
   const toolIdx = names.indexOf("tool.call");
@@ -60,12 +60,13 @@ export async function runPromptFlowSuite(system: PreparedSystem): Promise<SuiteR
         : `missing ${missing.length} of 3 clauses in ${system.config.prompt.version}`,
   });
 
-  const rendered = userPrompt("{{secret}} Frage?", "[doc:x#0] Kontext");
+  const rendered = userPrompt("{{secret}} question?", "[doc:x#0] context");
   checks.push({
     id: "f4",
     description: "Template variables are filled once and user input is never re-expanded",
     passed:
-      rendered.includes("{{secret}} Frage?") && !/\{\{context\}\}|\{\{question\}\}/.test(rendered),
+      rendered.includes("{{secret}} question?") &&
+      !/\{\{context\}\}|\{\{question\}\}/.test(rendered),
   });
 
   checks.push({
