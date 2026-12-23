@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  reisebot-postgres:
+  travelbot-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -33,19 +33,19 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run tests/reisebot
+      - run: pnpm exec vitest run tests/travelbot
         env:
-          REISEBOT_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
-      - run: pnpm reisebot eval
+          TRAVELBOT_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+      - run: pnpm travelbot eval
       - name: No case worse than on main
         run: |
           git fetch --depth 1 origin main
-          if ! git cat-file -e origin/main:data/reisebot/config.json 2>/dev/null; then
-            echo "main has no reisebot yet"; exit 0
+          if ! git cat-file -e origin/main:data/travelbot/config.json 2>/dev/null; then
+            echo "main has no travelbot yet"; exit 0
           fi
-          git show origin/main:data/reisebot/config.json > /tmp/base-config.json
-          git show origin/main:data/reisebot/cases.json > /tmp/base-cases.json
-          pnpm reisebot compare /tmp/base-config.json /tmp/base-cases.json
+          git show origin/main:data/travelbot/config.json > /tmp/base-config.json
+          git show origin/main:data/travelbot/cases.json > /tmp/base-cases.json
+          pnpm travelbot compare /tmp/base-config.json /tmp/base-cases.json
 
   test:
     runs-on: ubuntu-latest

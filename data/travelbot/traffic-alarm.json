@@ -1,0 +1,51 @@
+[
+  {
+    "message": "Vacation in Rome for 2 people",
+    "path": [
+      "classify",
+      "search"
+    ]
+  },
+  {
+    "message": "Flight Lisbon, 2 people",
+    "path": [
+      "classify",
+      "search"
+    ]
+  },
+  {
+    "message": "Do I get a refund?",
+    "path": [
+      "classify",
+      "rules"
+    ]
+  },
+  {
+    "message": "How much carry-on luggage is allowed?",
+    "path": [
+      "classify",
+      "rules"
+    ]
+  },
+  {
+    "message": "May my dog come along?",
+    "path": [
+      "classify",
+      "rules"
+    ]
+  },
+  {
+    "message": "Order R3 for 2 people",
+    "path": [
+      "classify",
+      "propose"
+    ]
+  },
+  {
+    "message": "What will the weather be like tomorrow?",
+    "path": [
+      "classify",
+      "other"
+    ]
+  }
+]

@@ -111,10 +111,10 @@ groups:
           summary: "The evaluation job failed"
           description: "Job {{ $labels.job_name }} failed. Read its pod logs."
 
-  - name: reisebot
+  - name: travelbot
     rules:
-      - alert: ReisebotErrors
-        expr: increase(reisebot_errors_total[5m]) > 0
+      - alert: Travel botErrors
+        expr: increase(travelbot_errors_total[5m]) > 0
         for: 5m
         labels:
           severity: warning
@@ -122,8 +122,8 @@ groups:
           summary: "The travel bot returns errors"
           description: "Pod {{ $labels.pod }} failed requests during the last minutes."
 
-      - alert: ReisebotSlow
-        expr: histogram_quantile(0.95, sum by (le) (rate(reisebot_turn_duration_seconds_bucket[5m]))) > 5
+      - alert: Travel botSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(travelbot_turn_duration_seconds_bucket[5m]))) > 5
         for: 10m
         labels:
           severity: warning

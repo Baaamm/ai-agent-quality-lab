@@ -1,0 +1,250 @@
+name: travelbot-simulate
+
+# The whole loop on one free runner, open source parts only: OpenTofu builds kind, Argo CD deploys bot and Postgres, self-hosted
+# Langfuse, Prometheus and Grafana inside it, simulated questions, alarm rule, optimizer, pull request. Everything is thrown
+# away at the end. Pull requests run it without proposing anything.
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "alarm: unknown words, no model, ends in a pull request. groq: the model classifies"
+        type: choice
+        options: [alarm, groq, rules]
+        default: alarm
+  pull_request:
+    paths:
+      - ".github/workflows/travelbot-simulate.yml"
+      - "data/travelbot/traffic*.json"
+      - "deploy/argocd/*-sim.yaml"
+      - "deploy/monitoring/**"
+      - "deploy/infra/**"
+      - "deploy/helm/travelbot/**"
+      - "src/travelbot/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: travelbot-simulate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KUBECONFIG: /tmp/kubeconfig
+      TF_VAR_cluster_name: sim
+      TF_VAR_kubeconfig_path: /tmp/kubeconfig
+      # Throwaway keys of the Langfuse that lives only inside this job's cluster.
+      LANGFUSE_PUBLIC_KEY: pk-lf-lab
+      LANGFUSE_SECRET_KEY: sk-lf-lab
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: "1.10.6"
+      - name: Cluster and platform (OpenTofu)
+        run: |
+          # One node to save memory. Cilium, Kyverno and Argo CD come from the platform stack.
+          tofu -chdir=deploy/infra/stacks/cluster init -input=false
+          tofu -chdir=deploy/infra/stacks/cluster apply -input=false -auto-approve -var worker_count=0
+          tofu -chdir=deploy/infra/stacks/platform init -input=false
+          tofu -chdir=deploy/infra/stacks/platform apply -input=false -auto-approve \
+            -var enable_logging=false -var enable_monitoring=true
+          kubectl wait --for=condition=Ready nodes --all --timeout=5m
+          kubectl apply -f deploy/ci/namespace.yaml
+          kubectl apply -f deploy/policies/disallow-latest-tag.yaml -f deploy/policies/require-resources.yaml \
+            -f deploy/policies/pod-security.yaml -f deploy/policies/restrict-registries.yaml
+          kubectl wait --for=condition=Ready clusterpolicy --all --timeout=2m
+      - name: Choose the model
+        env:
+          SCENARIO: ${{ inputs.scenario || 'rules' }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          WANTED="$SCENARIO"
+          if [ "$SCENARIO" = alarm ]; then
+            WANTED=rules
+            echo "SIM_TRAFFIC=data/travelbot/traffic-alarm.json" >> "$GITHUB_ENV"
+          fi
+          # The free Groq plan also limits requests per day, so ask each question twice instead of five times.
+          [ "$WANTED" = groq ] && echo "SIM_ROUNDS=2" >> "$GITHUB_ENV"
+          if [ "$WANTED" = groq ] && [ -z "$GROQ_API_KEY" ]; then
+            echo "::warning::GROQ_API_KEY is not set, using the keyword rules"
+            WANTED=rules
+          fi
+          echo "LLM_PROVIDER=$([ "$WANTED" = groq ] && echo groq)" >> "$GITHUB_ENV"
+          echo "Scenario: $SCENARIO, classifier: $WANTED" >> "$GITHUB_STEP_SUMMARY"
+      - name: Image and secrets
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          docker build -t llm-eval-lab:local .
+          # Not "kind load": the node from OpenTofu is newer than the kind CLI on the runner.
+          docker save llm-eval-lab:local | docker exec -i sim-control-plane ctr --namespace=k8s.io images import -
+          make -C deploy travelbot-secrets
+          deploy/monitoring/secrets.sh
+          kubectl -n llm-eval-lab create secret generic travelbot-langfuse \
+            --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
+          if [ "$LLM_PROVIDER" = groq ]; then
+            kubectl -n llm-eval-lab create secret generic travelbot-llm --from-literal=apiKey="$GROQ_API_KEY"
+          fi
+      - name: Deploy monitoring and bot (Argo CD)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # The repository is private. The job token can only read it and expires with the job.
+          kubectl -n argocd create secret generic repo-self --from-literal=type=git \
+            --from-literal=url="https://github.com/${GITHUB_REPOSITORY}.git" \
+            --from-literal=username=x-access-token --from-literal=password="$GH_TOKEN"
+          kubectl -n argocd label secret repo-self argocd.argoproj.io/secret-type=repository
+          envsubst < deploy/argocd/monitoring-sim.yaml | kubectl apply -f -
+          kubectl -n argocd wait application/monitoring --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
+          kubectl -n argocd wait application/monitoring --for=jsonpath='{.status.health.status}'=Healthy --timeout=12m
+          kubectl -n observability rollout status deployment/langfuse-web --timeout 5m
+          envsubst < deploy/argocd/travelbot-sim.yaml | kubectl apply -f -
+          kubectl -n argocd wait application/travelbot --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
+          kubectl -n argocd wait application/travelbot --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
+          kubectl -n travelbot-data rollout status statefulset/postgres --timeout 4m
+          kubectl -n llm-eval-lab rollout status deployment/travelbot --timeout 4m
+          {
+            echo '## Argo CD'
+            echo '```'
+            kubectl -n argocd get application
+            kubectl get pods -n observability
+            kubectl get pods -n monitoring
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Simulate, analyse, optimize
+        env:
+          LANGFUSE_BASE_URL: http://127.0.0.1:3000
+          TRAVELBOT_URL: http://127.0.0.1:8090
+        run: |
+          kubectl -n llm-eval-lab port-forward svc/travelbot 8090:8080 > /tmp/forward.log 2>&1 &
+          kubectl -n observability port-forward svc/langfuse-web 3000:3000 > /tmp/langfuse.log 2>&1 &
+          sleep 5
+          pnpm travelbot simulate
+          {
+            cat reports/travelbot-simulation.md
+            echo
+            echo '```'
+            curl -s "$TRAVELBOT_URL/metrics" | grep -E '^travelbot_(node|errors|llm)_total'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          curl -s "$TRAVELBOT_URL/metrics" | grep '^travelbot_llm_total'
+          # Falling back to the rules keeps the bot working, but would make this run meaningless.
+          if [ "$LLM_PROVIDER" = groq ]; then
+            curl -s "$TRAVELBOT_URL/metrics" | awk '/llm_total.*"ok"/{ok=$2} /llm_total.*"fallback"/{bad=$2}
+              END { if (ok == 0 || bad > ok / 10) { print "::error::Groq answered " ok ", rules stepped in " bad; exit 1 } }'
+          fi
+      - name: Prometheus and Grafana see the bot
+        run: |
+          kubectl -n monitoring port-forward svc/prometheus-server 9090:80 > /tmp/prom.log 2>&1 &
+          kubectl -n observability port-forward svc/grafana 3001:3000 > /tmp/grafana.log 2>&1 &
+          sleep 5
+          # Scraped once a minute, so give it two rounds.
+          for _ in $(seq 1 30); do
+            sum="$(curl -s 'http://127.0.0.1:9090/api/v1/query?query=sum(travelbot_node_total)' | jq -r '.data.result[0].value[1] // empty')"
+            [ -n "$sum" ] && break
+            sleep 5
+          done
+          [ -n "$sum" ] || { echo "::error::Prometheus has no metrics of the bot"; exit 1; }
+          curl -sf http://127.0.0.1:3001/api/dashboards/uid/"$(jq -r .uid deploy/monitoring/grafana/dashboards/travelbot.json)" > /dev/null
+          echo "Prometheus: $sum graph node calls scraped. Grafana: dashboard loaded." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Same test cases with rules and with the model
+        if: env.LLM_PROVIDER == 'groq'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          for mode in rules model; do
+            echo "### eval: $mode"
+            TRAVELBOT_PROVIDER=groq pnpm -s travelbot eval "$mode" || true
+          done | tee reports/travelbot-eval.txt
+          { echo '```'; cat reports/travelbot-eval.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Memory left on the runner
+        if: always()
+        run: free -h
+      - name: State on failure
+        if: failure()
+        run: |
+          kubectl get pods -A || true
+          kubectl -n argocd get application travelbot -o jsonpath='{.status}' || true
+          kubectl -n llm-eval-lab logs deployment/travelbot --tail=60 || true
+          kubectl -n llm-eval-lab logs deployment/travelbot | grep -E 'failed, using rules|"message"' | sort | uniq -c || true
+          kubectl -n observability get events --sort-by=.lastTimestamp | tail -40 || true
+          for app in langfuse-web langfuse-worker clickhouse seaweedfs grafana; do
+            echo "== $app"; kubectl -n observability logs -l app.kubernetes.io/name="$app" --all-containers --tail=30 || true
+          done
+          kubectl describe nodes | grep -A12 "Allocated resources" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proposal
+          path: |
+            data/travelbot/config.json
+            data/travelbot/cases.json
+            reports/travelbot-simulation.md
+            reports/travelbot-result.json
+
+  # A history of results in Git: one small JSON file per run on the branch "results". No database
+  # dumps and no traces.
+  results:
+    needs: simulate
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the results branch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: /tmp/proposal
+      - name: Add the result to the history
+        run: .github/scripts/record-result.sh /tmp/proposal/reports/travelbot-result.json
+
+  propose:
+    needs: simulate
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # start CI on the proposal branch
+      contents: write # push the proposal branch
+      pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: /tmp/proposal
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp /tmp/proposal/data/travelbot/{config,cases}.json data/travelbot/
+          git diff --quiet -- data/travelbot && { echo "no accepted change"; exit 0; }
+          branch="travelbot/simulation-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "fix(travelbot): config proposal from the simulation" data/travelbot
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "fix(travelbot): config proposal from the simulation" \
+            --body-file /tmp/proposal/reports/travelbot-simulation.md
+          # A pull request opened with the workflow token starts no CI by itself.
+          gh workflow run ci.yml --ref "$branch" || echo "start CI by hand"

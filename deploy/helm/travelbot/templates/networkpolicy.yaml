@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: travelbot, namespace: {{ .Release.Namespace }} }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: travelbot }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: {{ toJson .Values.clientLabels }} }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+      ports: [{ protocol: TCP, port: 8080 }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.database.namespace }} } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: travelbot-postgres } }
+      ports: [{ protocol: TCP, port: 5432 }]
+    {{- if .Values.langfuse.namespace }}
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.langfuse.namespace }} } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: langfuse-web } }
+      ports: [{ protocol: TCP, port: {{ .Values.langfuse.port }} }]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: postgres, namespace: {{ .Values.database.namespace }} }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Release.Namespace }} } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: travelbot } }
+      ports: [{ protocol: TCP, port: 5432 }]

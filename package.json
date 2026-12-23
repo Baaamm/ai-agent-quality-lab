@@ -9,7 +9,7 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "reisebot": "tsx src/reisebot/cli.ts",
+    "travelbot": "tsx src/travelbot/cli.ts",
     "serve": "tsx src/cli.ts serve",
     "ingest": "tsx src/cli.ts ingest",
     "simulate": "tsx src/cli.ts simulate",
