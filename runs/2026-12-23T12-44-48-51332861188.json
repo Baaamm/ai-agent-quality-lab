@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-23T12:44:48.646Z",
+  "commit": "5fbec27a6e9331bed5dd0662c77996cc63b06e3d",
+  "run": "51332861188",
+  "classifier": "rules",
+  "sent": 50,
+  "read": 50,
+  "notUnderstood": 0.2,
+  "alarm": false,
+  "holdout": null,
+  "accepted": false
+}
