@@ -255,35 +255,7 @@ Do not read this as a ranking of methods. The model is a mock, the noise is synt
 
 ### The big picture
 
-```mermaid
-flowchart TB
-    dev([Me]) -->|pull request| gh
-    subgraph gh [GitHub: repository and Actions]
-        ci[CI: lint, types, tests]
-        sim[Simulations and evals]
-        rel[semantic-release]
-        img[Image: build, scan, sign]
-    end
-    img --> ghcr[(ghcr.io)]
-    subgraph k8s [kind cluster, built with OpenTofu]
-        argo[Argo CD]
-        guard[Cilium and Kyverno]
-        labapp[Lab app]
-        bot[Travel bot]
-        db[(Postgres)]
-        bot --> db
-        argo -->|syncs| labapp
-        argo -->|syncs| bot
-        guard -.->|network and admission rules| bot
-    end
-    gh -->|Git is the source of truth| argo
-    ghcr -->|signed image| argo
-    bot -->|traces| lf[Langfuse, self-hosted]
-    bot -->|metrics| mon[Prometheus and Grafana]
-    bot -->|HTTPS, optional| llm[Model: Ollama or Groq]
-    labapp -.->|full stack only| rag[(Qdrant and Apache AGE)]
-    lf -->|turns for analysis| sim
-```
+![Overall architecture: build and test, release, run, observe and improve](docs/architecture.svg)
 
 This is the whole set of parts, not one running installation: each workflow or Compose file starts what it
 needs. In GitHub Actions the cluster exists only for the length of the job.
