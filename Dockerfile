@@ -16,7 +16,9 @@ ENV NODE_ENV=production
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --prod && pnpm store prune
+# pnpm is only needed for this step. It and its download cache must not stay: the scan reports them.
+RUN pnpm install --frozen-lockfile --prod \
+  && corepack disable && rm -rf /usr/local/lib/node_modules/corepack /root/.cache /root/.local
 COPY --from=build /app/dist ./dist
 COPY data ./data
 RUN mkdir -p reports && chown -R node:node /app
