@@ -1,0 +1,6 @@
+apiVersion: v2
+name: travelbot
+description: Travel bot demo (mock data, no login) with its own Postgres.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

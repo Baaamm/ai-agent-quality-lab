@@ -1,0 +1,26 @@
+# Used by the travelbot-simulate workflow, which fills in the variables with envsubst.
+# Same chart as travelbot.yaml, pinned to the commit under test and pointed at the Langfuse in the cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: travelbot
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/${GITHUB_REPOSITORY}.git
+    targetRevision: ${REVISION}
+    path: deploy/helm/travelbot
+    helm:
+      releaseName: travelbot
+      valuesObject:
+        llm:
+          provider: "${LLM_PROVIDER}"
+        langfuse:
+          baseUrl: http://langfuse-web.observability.svc:3000
+          namespace: observability
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: llm-eval-lab
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

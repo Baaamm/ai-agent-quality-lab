@@ -7,4 +7,4 @@ configMapGenerator:
     files: [prometheus.yml=grafana/datasources-cluster.yml]
   - name: grafana-dashboards
     namespace: observability
-    files: [grafana/dashboards/provider.yml, grafana/dashboards/reisebot.json]
+    files: [grafana/dashboards/provider.yml, grafana/dashboards/travelbot.json]

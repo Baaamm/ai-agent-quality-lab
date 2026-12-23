@@ -26,5 +26,5 @@ spec:
   ingress:
     - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: llm-eval-lab } }
-          podSelector: { matchLabels: { app.kubernetes.io/name: reisebot } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: travelbot } }
       ports: [{ protocol: TCP, port: 3000 }]

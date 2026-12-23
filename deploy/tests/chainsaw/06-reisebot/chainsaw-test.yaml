@@ -2,20 +2,20 @@
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
 metadata:
-  name: reisebot-ready
+  name: travelbot-ready
 spec:
   steps:
-    - name: bot and database are ready (after make reisebot-deploy)
+    - name: bot and database are ready (after make travelbot-deploy)
       try:
         - assert:
             resource:
               apiVersion: apps/v1
               kind: Deployment
-              metadata: { name: reisebot, namespace: llm-eval-lab }
+              metadata: { name: travelbot, namespace: llm-eval-lab }
               status: { readyReplicas: 1 }
         - assert:
             resource:
               apiVersion: apps/v1
               kind: StatefulSet
-              metadata: { name: postgres, namespace: reisebot-data }
+              metadata: { name: postgres, namespace: travelbot-data }
               status: { readyReplicas: 1 }

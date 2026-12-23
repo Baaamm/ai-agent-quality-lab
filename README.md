@@ -264,18 +264,18 @@ needs. In GitHub Actions the cluster exists only for the length of the job.
 
 ```mermaid
 flowchart LR
-    q([Question]) --> c{einordnen<br/>rules or model}
-    c -->|trips| s[suchen]
-    c -->|terms| r[regeln]
-    c -->|something missing| a[rueckfragen]
-    c -->|booking| p[bestaetigen]
-    p -->|typed ja| b[buchen]
+    q([Question]) --> c{classify<br/>rules or model}
+    c -->|trips| s[search]
+    c -->|terms| r[rules]
+    c -->|something missing| a[clarify]
+    c -->|booking| p[propose, then confirm]
+    p -->|typed yes| b[book]
     p -->|anything else| n[no booking]
-    c -->|compare, several things| f[beraten: model picks read-only tools]
-    c -->|none of these| o[sonstiges]
+    c -->|compare, several things| f[advise: model picks read-only tools]
+    c -->|none of these| o[other]
 ```
 
-Only `beraten` is free. The route to a booking is fixed, and code checks the "ja".
+Only `advise` is free. The route to a booking is fixed, and code checks the "yes".
 
 ### Workflow: from a bad answer to a release
 
@@ -310,28 +310,29 @@ flowchart TB
 
 ## Travel bot demo
 
-A small booking chatbot (German) in `src/reisebot/`, built to have something with real actions to test.
+A small booking chatbot in `src/travelbot/`, built to have something with real actions to test.
 All trips, terms and bookings are **invented**. There is **no login** and no payment, so do not expose it.
 
 ```bash
-pnpm reisebot chat          # in memory, no database, no model
-docker compose -f docker-compose.reisebot.yml up -d --build   # http://localhost:8090, Grafana :3001
-pnpm reisebot eval          # trajectory cases
-pnpm reisebot optimize      # writes reports/reisebot-proposal.json
+pnpm travelbot chat          # in memory, no database, no model
+docker compose -f docker-compose.travelbot.yml up -d --build   # http://localhost:8090, Grafana :3001
+pnpm travelbot eval          # trajectory cases
+pnpm travelbot optimize      # writes reports/travelbot-proposal.json
 ```
 
 - **LangGraph.js** graph: classify, then search, answer from the terms, ask back, or propose a booking.
-- **One free step (`beraten`, Groq only):** for comparisons and multi-part questions the model picks the tools
-  (trip search, terms) and decides when it has enough, within four calls. The tools only read: it cannot
-  book. `pnpm reisebot eval beraten` grades the answer, not the path, in repeated trials.
-- **Booking** only after a typed "ja"; code decides, not a model. An idempotency key prevents double booking.
-- **Providers:** `regeln` (keywords, default), `ollama` (local) or `groq` (hosted, needs `GROQ_API_KEY`). A model
-  classifies the intent over plain HTTP (and answers in `beraten`); the rules take over if classifying fails.
+- **One free step (`advise`, Groq only):** for comparisons and multi-part questions the model picks the tools
+  (trip search, terms, cancellation fee, weather; all invented data) and decides when it has enough, within
+  four calls. The tools only read: it cannot book. `pnpm travelbot eval advise` grades, in repeated trials,
+  the answer, the required tools and their arguments, unwanted and repeated calls, but not the order.
+- **Booking** only after a typed "yes"; code decides, not a model. An idempotency key prevents double booking.
+- **Providers:** `rules` (keywords, default), `ollama` (local) or `groq` (hosted, needs `GROQ_API_KEY`). A model
+  classifies the intent over plain HTTP (and answers in `advise`); the rules take over if classifying fails.
 - **Postgres** holds mock data, bookings and the conversation state, so a confirmation survives a restart.
 - **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
-  gate requires a better hold-out score and no lost safety case. The `reisebot-improve` workflow opens a
+  gate requires a better hold-out score and no lost safety case. The `travelbot-improve` workflow opens a
   pull request; a person merges. It never edits code, tests or the confirmation step.
-- **Simulation:** the `reisebot-simulate` workflow runs the whole loop on one runner: kind with self-hosted
+- **Simulation:** the `travelbot-simulate` workflow runs the whole loop on one runner: kind with self-hosted
   Langfuse, Prometheus and Grafana inside it, simulated questions, an alarm on the share of not understood turns, optimizer, pull request.
   The expected answers come from the simulation; real traffic would need a person to label them.
 - **History:** each manually started simulation adds a small JSON file and a table row to the branch
@@ -340,32 +341,20 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
 - **Release:** merge the proposal (`fix:` or `feat:` commit). After a green CI run, semantic-release sets the
   version tag and starts `image.yml`, which builds, scans and signs the image and opens a second pull request
   with its digest. Argo CD rolls out after that merge.
-- **Kubernetes:** `make -C deploy reisebot-deploy` or `deploy/argocd/reisebot.yaml`. The image is the same
+- **Kubernetes:** `make -C deploy travelbot-deploy` or `deploy/argocd/travelbot.yaml`. The image is the same
   as for the lab, so the existing scan, SBOM and signing steps cover it.
 
 ### Rules compared with a model
 
-Same 35 cases, one run on 2026-12-23, `qwen/qwen3.8-27b` on Groq with reasoning off and a strict JSON schema.
-A case passes only if the graph takes the expected path, with the expected text and number of bookings.
+The keyword rules pass 30 of the 35 trajectory cases. The five they miss use wording the word lists do not
+know ("vacation", "flight", "refund", "order", "cabin"); that is where a model should help. A case passes
+only if the graph takes the expected path, with the expected text and number of bookings.
 
-| Cases | Keyword rules | Qwen |
-| --- | --- | --- |
-| Wording the word lists were written or optimized for (30) | 30 | 29 |
-| New wording the word lists do not know (5) | 0 | 5 |
-| **Total** | **30** | **34** |
-
-- The rules score on the first group is no surprise: their words were chosen with these sentences in view.
-- The second group is where the model helps ("Ferien", "Flug", "Handgepäck", "Bestelle", "Hund").
-- Qwen's one miss: after a booking proposal, "ja, aber für 3 Personen" was read as a question about the terms
-  instead of a changed booking. Nothing was booked, because only a plain "ja" confirms, and code checks that.
-- The model answered all 38 calls; the rules never had to step in.
-
-This is a small, hand-written set and a single run. It shows the difference in kind, not a benchmark.
-Repeat it with `pnpm reisebot eval model` (`REISEBOT_PROVIDER=groq`); the Groq simulation reports both.
-The free plan limits requests per day, so it is not part of CI.
+The model numbers have not been measured on these English cases yet. Run `pnpm travelbot eval model` with
+`TRAVELBOT_PROVIDER=groq` to get them; the free Groq plan limits requests per day, so it is not part of CI.
 
 Limits: without a model the loop only tunes word lists, so its scores say nothing about AI quality. The case
-set is small and written together with the bot. The rule parser knows a few German phrasings. One replica.
+set is small and written together with the bot. The rule parser knows a few English phrasings. One replica.
 
 ## Licenses
 

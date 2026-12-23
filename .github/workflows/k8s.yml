@@ -216,9 +216,9 @@ jobs:
 
       - name: Deploy the travel bot and its database
         run: |
-          make -C deploy reisebot-deploy
-          kubectl -n reisebot-data rollout status statefulset/postgres --timeout 3m
-          kubectl -n llm-eval-lab rollout status deployment/reisebot --timeout 3m
+          make -C deploy travelbot-deploy
+          kubectl -n travelbot-data rollout status statefulset/postgres --timeout 3m
+          kubectl -n llm-eval-lab rollout status deployment/travelbot --timeout 3m
 
       - name: Install logging (VictoriaLogs and Fluent Bit) and Prometheus
         run: |

@@ -1,4 +1,4 @@
-# Used by the reisebot-simulate workflow, which fills in the variables with envsubst.
+# Used by the travelbot-simulate workflow, which fills in the variables with envsubst.
 # Langfuse and Grafana in the cluster; Prometheus comes from the OpenTofu platform stack.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

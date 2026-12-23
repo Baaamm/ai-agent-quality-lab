@@ -97,19 +97,19 @@ jobs:
           DIGEST: ${{ needs.publish.outputs.digest }}
           BASE: ${{ github.event.repository.default_branch }}
         run: |
-          branch="reisebot/release-${GITHUB_REF_NAME}"
+          branch="travelbot/release-${GITHUB_REF_NAME}"
           {
             echo "# Written by image.yml. Argo CD deploys exactly this signed image."
             echo "image:"
             echo "  repository: ghcr.io/${GITHUB_REPOSITORY,,}"
             echo "  tag: \"${GITHUB_REF_NAME}\""
             echo "  digest: \"${DIGEST}\""
-          } > deploy/helm/reisebot/release.yaml
+          } > deploy/helm/travelbot/release.yaml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add deploy/helm/reisebot/release.yaml
-          git commit -m "chore(reisebot): deploy ${GITHUB_REF_NAME}"
+          git add deploy/helm/travelbot/release.yaml
+          git commit -m "chore(travelbot): deploy ${GITHUB_REF_NAME}"
           git push origin "$branch"
-          gh pr create --base "$BASE" --head "$branch" --title "chore(reisebot): deploy ${GITHUB_REF_NAME}" \
+          gh pr create --base "$BASE" --head "$branch" --title "chore(travelbot): deploy ${GITHUB_REF_NAME}" \
             --body "Signed image ${DIGEST}. Merging lets Argo CD roll it out."

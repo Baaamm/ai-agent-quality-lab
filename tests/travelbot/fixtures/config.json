@@ -1,0 +1,15 @@
+{
+  "model": {
+    "provider": "rules",
+    "name": "",
+    "baseUrl": "http://localhost:11434"
+  },
+  "intents": {
+    "search": ["search", "trip", "looking", "sea"],
+    "rules": ["cancel", "cancellation", "suitcase", "suitcases"],
+    "book": ["book"]
+  },
+  "retrieval": {
+    "topK": 1
+  }
+}

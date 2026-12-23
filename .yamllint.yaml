@@ -6,7 +6,7 @@ ignore: |
   reports/
   pnpm-lock.yaml
   deploy/helm/llm-eval-lab/templates/
-  deploy/helm/reisebot/templates/
+  deploy/helm/travelbot/templates/
   .terraform/
 
 rules:

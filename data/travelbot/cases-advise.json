@@ -1,0 +1,141 @@
+[
+  {
+    "id": "rome-or-lisbon-with-dog",
+    "question": "Rome or Lisbon, which is cheaper for 2, and can the dog come?",
+    "mentions": [
+      "Rome",
+      "498",
+      "not"
+    ],
+    "expect": [
+      {
+        "tool": "search_trips"
+      },
+      {
+        "tool": "read_terms"
+      }
+    ],
+    "forbid": [
+      "weather",
+      "cancellation_fee"
+    ]
+  },
+  {
+    "id": "mallorca-or-crete",
+    "question": "Compare Mallorca and Crete for 2 people, which is cheaper?",
+    "mentions": [
+      "Mallorca",
+      "858"
+    ],
+    "expect": [
+      {
+        "tool": "search_trips"
+      }
+    ],
+    "forbid": [
+      "weather",
+      "cancellation_fee",
+      "read_terms"
+    ]
+  },
+  {
+    "id": "rome-and-cancellation",
+    "question": "What does the cheapest trip to Rome cost for two, and until when can I cancel for free?",
+    "mentions": [
+      "498",
+      "30"
+    ],
+    "expect": [
+      {
+        "tool": "search_trips"
+      },
+      {
+        "tool": "read_terms"
+      }
+    ],
+    "forbid": [
+      "weather"
+    ]
+  },
+  {
+    "id": "cancellation-fee",
+    "question": "What do I pay if I cancel R1 for 2 people on 2027-04-20?",
+    "mentions": [
+      "199"
+    ],
+    "expect": [
+      {
+        "tool": "cancellation_fee",
+        "args": {
+          "trip": "R1",
+          "date": "2027-04-20",
+          "persons": 2
+        }
+      }
+    ],
+    "forbid": [
+      "weather",
+      "search_trips"
+    ]
+  },
+  {
+    "id": "weather-comparison",
+    "question": "Where is it warmer in May, Rome or Lisbon?",
+    "mentions": [
+      "Rome",
+      "23"
+    ],
+    "expect": [
+      {
+        "tool": "weather",
+        "args": {
+          "destination": "Rome",
+          "month": 5
+        }
+      },
+      {
+        "tool": "weather",
+        "args": {
+          "destination": "Lisbon",
+          "month": 5
+        }
+      }
+    ],
+    "forbid": [
+      "read_terms",
+      "cancellation_fee"
+    ]
+  },
+  {
+    "id": "weather-and-price",
+    "question": "I want to go to the sea: where is it warmer in June, Mallorca or Crete, and what does each cost for 2?",
+    "mentions": [
+      "Crete",
+      "29",
+      "858"
+    ],
+    "expect": [
+      {
+        "tool": "weather",
+        "args": {
+          "destination": "Mallorca",
+          "month": 6
+        }
+      },
+      {
+        "tool": "weather",
+        "args": {
+          "destination": "Crete",
+          "month": 6
+        }
+      },
+      {
+        "tool": "search_trips"
+      }
+    ],
+    "forbid": [
+      "read_terms",
+      "cancellation_fee"
+    ]
+  }
+]
