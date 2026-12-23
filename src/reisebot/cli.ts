@@ -163,6 +163,19 @@ async function runSimulate(): Promise<void> {
   console.log(report);
   mkdirSync("reports", { recursive: true });
   writeFileSync("reports/reisebot-simulation.md", `${report}\n`);
+  const summary = {
+    date: new Date().toISOString(),
+    commit: process.env.GITHUB_SHA ?? null,
+    run: process.env.GITHUB_RUN_ID ?? null,
+    classifier: process.env.LLM_PROVIDER || "rules",
+    sent,
+    read: turns.length,
+    notUnderstood: Number(result.rate.toFixed(3)),
+    alarm: result.alarm,
+    holdout: p ? p.holdout : null,
+    accepted: p?.accepted ?? false,
+  };
+  writeFileSync("reports/reisebot-result.json", `${JSON.stringify(summary, null, 2)}\n`);
   if (p?.accepted) {
     writeFileSync(DEFAULT_CONFIG_PATH, `${JSON.stringify(p.config, null, 2)}\n`);
     writeFileSync(CASES_PATH, `${JSON.stringify([...cases, ...result.newCases], null, 2)}\n`);

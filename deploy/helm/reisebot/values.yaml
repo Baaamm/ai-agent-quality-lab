@@ -23,8 +23,8 @@ clientLabels:
 langfuse:
   baseUrl: ""
   secretName: reisebot-langfuse
-  # Where the NetworkPolicy lets the bot send traces.
-  cidr: ""
+  # Namespace of an in-cluster Langfuse, so the NetworkPolicy lets the bot send traces there.
+  namespace: ""
   port: 3000
 
 # "groq" lets a hosted model classify the message; empty keeps the keyword rules. The Secret holds the

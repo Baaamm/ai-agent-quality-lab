@@ -1,7 +1,7 @@
 name: reisebot-simulate
 
 # The whole loop on one free runner, open source parts only: OpenTofu builds kind, Argo CD deploys bot and Postgres, self-hosted
-# Langfuse beside it, simulated questions, alarm rule, optimizer, pull request. Everything is thrown
+# Langfuse, Prometheus and Grafana inside it, simulated questions, alarm rule, optimizer, pull request. Everything is thrown
 # away at the end. Pull requests run it without proposing anything.
 on:
   workflow_dispatch:
@@ -15,7 +15,8 @@ on:
     paths:
       - ".github/workflows/reisebot-simulate.yml"
       - "data/reisebot/traffic*.json"
-      - "deploy/argocd/reisebot-sim.yaml"
+      - "deploy/argocd/*-sim.yaml"
+      - "deploy/monitoring/**"
       - "deploy/infra/**"
       - "deploy/helm/reisebot/**"
       - "src/reisebot/**"
@@ -30,12 +31,12 @@ concurrency:
 jobs:
   simulate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       KUBECONFIG: /tmp/kubeconfig
       TF_VAR_cluster_name: sim
       TF_VAR_kubeconfig_path: /tmp/kubeconfig
-      # Throwaway keys of the Langfuse that lives only inside this job.
+      # Throwaway keys of the Langfuse that lives only inside this job's cluster.
       LANGFUSE_PUBLIC_KEY: pk-lf-lab
       LANGFUSE_SECRET_KEY: sk-lf-lab
     steps:
@@ -63,18 +64,12 @@ jobs:
           tofu -chdir=deploy/infra/stacks/cluster apply -input=false -auto-approve -var worker_count=0
           tofu -chdir=deploy/infra/stacks/platform init -input=false
           tofu -chdir=deploy/infra/stacks/platform apply -input=false -auto-approve \
-            -var enable_logging=false -var enable_monitoring=false
+            -var enable_logging=false -var enable_monitoring=true
           kubectl wait --for=condition=Ready nodes --all --timeout=5m
           kubectl apply -f deploy/ci/namespace.yaml
           kubectl apply -f deploy/policies/disallow-latest-tag.yaml -f deploy/policies/require-resources.yaml \
             -f deploy/policies/pod-security.yaml -f deploy/policies/restrict-registries.yaml
           kubectl wait --for=condition=Ready clusterpolicy --all --timeout=2m
-          gateway="$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}}{{"\n"}}{{end}}' | grep -m1 -E '^[0-9]+\.')"
-          echo "KIND_GATEWAY=$gateway" >> "$GITHUB_ENV"
-      - name: Langfuse
-        run: |
-          docker compose -f docker-compose.yml -f deploy/reisebot/langfuse-kind.yml up -d --wait --wait-timeout 400 \
-            langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
       - name: Choose the model
         env:
           SCENARIO: ${{ inputs.szenario || 'regeln' }}
@@ -101,12 +96,13 @@ jobs:
           # Not "kind load": the node from OpenTofu is newer than the kind CLI on the runner.
           docker save llm-eval-lab:local | docker exec -i sim-control-plane ctr --namespace=k8s.io images import -
           make -C deploy reisebot-secrets
+          deploy/monitoring/secrets.sh
           kubectl -n llm-eval-lab create secret generic reisebot-langfuse \
             --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
           if [ "$LLM_PROVIDER" = groq ]; then
             kubectl -n llm-eval-lab create secret generic reisebot-llm --from-literal=apiKey="$GROQ_API_KEY"
           fi
-      - name: Deploy the bot (Argo CD)
+      - name: Deploy monitoring and bot (Argo CD)
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -116,6 +112,10 @@ jobs:
             --from-literal=url="https://github.com/${GITHUB_REPOSITORY}.git" \
             --from-literal=username=x-access-token --from-literal=password="$GH_TOKEN"
           kubectl -n argocd label secret repo-self argocd.argoproj.io/secret-type=repository
+          envsubst < deploy/argocd/monitoring-sim.yaml | kubectl apply -f -
+          kubectl -n argocd wait application/monitoring --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
+          kubectl -n argocd wait application/monitoring --for=jsonpath='{.status.health.status}'=Healthy --timeout=12m
+          kubectl -n observability rollout status deployment/langfuse-web --timeout 5m
           envsubst < deploy/argocd/reisebot-sim.yaml | kubectl apply -f -
           kubectl -n argocd wait application/reisebot --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
           kubectl -n argocd wait application/reisebot --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
@@ -124,7 +124,9 @@ jobs:
           {
             echo '## Argo CD'
             echo '```'
-            kubectl -n argocd get application reisebot
+            kubectl -n argocd get application
+            kubectl get pods -n observability
+            kubectl get pods -n monitoring
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Simulate, analyse, optimize
@@ -133,6 +135,7 @@ jobs:
           REISEBOT_URL: http://127.0.0.1:8090
         run: |
           kubectl -n llm-eval-lab port-forward svc/reisebot 8090:8080 > /tmp/forward.log 2>&1 &
+          kubectl -n observability port-forward svc/langfuse-web 3000:3000 > /tmp/langfuse.log 2>&1 &
           sleep 5
           pnpm reisebot simulate
           {
@@ -148,6 +151,20 @@ jobs:
             curl -s "$REISEBOT_URL/metrics" | awk '/llm_total.*"ok"/{ok=$2} /llm_total.*"fallback"/{bad=$2}
               END { if (ok == 0 || bad > ok / 10) { print "::error::Groq answered " ok ", rules stepped in " bad; exit 1 } }'
           fi
+      - name: Prometheus and Grafana see the bot
+        run: |
+          kubectl -n monitoring port-forward svc/prometheus-server 9090:80 > /tmp/prom.log 2>&1 &
+          kubectl -n observability port-forward svc/grafana 3001:3000 > /tmp/grafana.log 2>&1 &
+          sleep 5
+          # Scraped once a minute, so give it two rounds.
+          for _ in $(seq 1 30); do
+            sum="$(curl -s 'http://127.0.0.1:9090/api/v1/query?query=sum(reisebot_node_total)' | jq -r '.data.result[0].value[1] // empty')"
+            [ -n "$sum" ] && break
+            sleep 5
+          done
+          [ -n "$sum" ] || { echo "::error::Prometheus has no metrics of the bot"; exit 1; }
+          curl -sf http://127.0.0.1:3001/api/dashboards/uid/"$(jq -r .uid deploy/monitoring/grafana/dashboards/reisebot.json)" > /dev/null
+          echo "Prometheus: $sum graph node calls scraped. Grafana: dashboard loaded." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Same test cases with rules and with the model
         if: env.LLM_PROVIDER == 'groq'
         env:
@@ -168,7 +185,11 @@ jobs:
           kubectl -n argocd get application reisebot -o jsonpath='{.status}' || true
           kubectl -n llm-eval-lab logs deployment/reisebot --tail=60 || true
           kubectl -n llm-eval-lab logs deployment/reisebot | grep -E 'failed, using rules|"message"' | sort | uniq -c || true
-          docker compose ps -a && docker compose logs --tail 40 langfuse-web langfuse-worker || true
+          kubectl -n observability get events --sort-by=.lastTimestamp | tail -40 || true
+          for app in langfuse-web langfuse-worker clickhouse seaweedfs grafana; do
+            echo "== $app"; kubectl -n observability logs -l app.kubernetes.io/name="$app" --all-containers --tail=30 || true
+          done
+          kubectl describe nodes | grep -A12 "Allocated resources" || true
       - uses: actions/upload-artifact@v4
         with:
           name: proposal
@@ -176,6 +197,25 @@ jobs:
             data/reisebot/config.json
             data/reisebot/cases.json
             reports/reisebot-simulation.md
+            reports/reisebot-result.json
+
+  # A history of results in Git: one small JSON file per run on the branch "results". No database
+  # dumps and no traces.
+  results:
+    needs: simulate
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the results branch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: /tmp/proposal
+      - name: Add the result to the history
+        run: .github/scripts/record-result.sh /tmp/proposal/reports/reisebot-result.json
 
   propose:
     needs: simulate

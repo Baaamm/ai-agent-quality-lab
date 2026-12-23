@@ -1,0 +1,386 @@
+# Langfuse (MIT). Plain manifests: the official chart pulls in stores this project does not ship.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langfuse-web
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: langfuse-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: langfuse-web
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: create-bucket
+        image: chrislusf/seaweedfs:4.59
+        command:
+        - /bin/sh
+        - -c
+        args:
+        - 'w() { echo "$1" | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888 2>&1; }
+
+          until w s3.bucket.list | grep -q langfuse; do w "s3.bucket.create -name langfuse"; sleep 3;
+          done'
+        env:
+        - name: HOME
+          value: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      containers:
+      - name: web
+        image: docker.langfuse.com/langfuse/langfuse:4
+        ports:
+        - containerPort: 3000
+        env:
+        - name: HOSTNAME
+          value: 0.0.0.0
+        - name: TELEMETRY_ENABLED
+          value: 'false'
+        - name: CLICKHOUSE_MIGRATION_URL
+          value: clickhouse://clickhouse:9000
+        - name: CLICKHOUSE_URL
+          value: http://clickhouse:8123
+        - name: CLICKHOUSE_USER
+          value: clickhouse
+        - name: CLICKHOUSE_CLUSTER_ENABLED
+          value: 'false'
+        - name: REDIS_HOST
+          value: valkey
+        - name: REDIS_PORT
+          value: '6379'
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: DATABASE_URL
+        - name: SALT
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: SALT
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: ENCRYPTION_KEY
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: CLICKHOUSE_PASSWORD
+        - name: REDIS_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: REDIS_AUTH
+        - name: LANGFUSE_S3_EVENT_UPLOAD_BUCKET
+          value: langfuse
+        - name: LANGFUSE_S3_EVENT_UPLOAD_REGION
+          value: us-east-1
+        - name: LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT
+          value: http://seaweedfs:8333
+        - name: LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE
+          value: 'true'
+        - name: LANGFUSE_S3_EVENT_UPLOAD_PREFIX
+          value: events/
+        - name: LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_ACCESS_KEY
+        - name: LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_SECRET_KEY
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_BUCKET
+          value: langfuse
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_REGION
+          value: us-east-1
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT
+          value: http://seaweedfs:8333
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE
+          value: 'true'
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_PREFIX
+          value: media/
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_ACCESS_KEY
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_SECRET_KEY
+        - name: NEXTAUTH_URL
+          value: http://localhost:3000
+        - name: LANGFUSE_INIT_ORG_ID
+          value: lab
+        - name: LANGFUSE_INIT_ORG_NAME
+          value: LLM Eval Lab
+        - name: LANGFUSE_INIT_PROJECT_ID
+          value: lab
+        - name: LANGFUSE_INIT_PROJECT_NAME
+          value: llm-eval-lab
+        - name: LANGFUSE_INIT_USER_EMAIL
+          value: admin@example.com
+        - name: LANGFUSE_INIT_USER_NAME
+          value: admin
+        - name: NEXTAUTH_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: NEXTAUTH_SECRET
+        - name: LANGFUSE_INIT_PROJECT_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: LANGFUSE_INIT_PROJECT_PUBLIC_KEY
+        - name: LANGFUSE_INIT_PROJECT_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: LANGFUSE_INIT_PROJECT_SECRET_KEY
+        - name: LANGFUSE_INIT_USER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: LANGFUSE_INIT_USER_PASSWORD
+        startupProbe:
+          httpGet:
+            path: /api/public/health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          failureThreshold: 60
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /api/public/health
+            port: 3000
+          initialDelaySeconds: 0
+          periodSeconds: 10
+          failureThreshold: 30
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /api/public/health
+            port: 3000
+          initialDelaySeconds: 0
+          periodSeconds: 10
+          failureThreshold: 6
+          timeoutSeconds: 5
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 50m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 1536Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: cache
+          mountPath: /app/web/.next/cache
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: cache
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langfuse-web
+  namespace: observability
+spec:
+  selector:
+    app.kubernetes.io/name: langfuse-web
+  ports:
+  - name: p3000
+    port: 3000
+    targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langfuse-worker
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: langfuse-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: langfuse-worker
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: worker
+        image: docker.langfuse.com/langfuse/langfuse-worker:4
+        ports:
+        - containerPort: 3030
+        env:
+        - name: HOSTNAME
+          value: 0.0.0.0
+        - name: TELEMETRY_ENABLED
+          value: 'false'
+        - name: CLICKHOUSE_MIGRATION_URL
+          value: clickhouse://clickhouse:9000
+        - name: CLICKHOUSE_URL
+          value: http://clickhouse:8123
+        - name: CLICKHOUSE_USER
+          value: clickhouse
+        - name: CLICKHOUSE_CLUSTER_ENABLED
+          value: 'false'
+        - name: REDIS_HOST
+          value: valkey
+        - name: REDIS_PORT
+          value: '6379'
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: DATABASE_URL
+        - name: SALT
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: SALT
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: ENCRYPTION_KEY
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: CLICKHOUSE_PASSWORD
+        - name: REDIS_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: REDIS_AUTH
+        - name: LANGFUSE_S3_EVENT_UPLOAD_BUCKET
+          value: langfuse
+        - name: LANGFUSE_S3_EVENT_UPLOAD_REGION
+          value: us-east-1
+        - name: LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT
+          value: http://seaweedfs:8333
+        - name: LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE
+          value: 'true'
+        - name: LANGFUSE_S3_EVENT_UPLOAD_PREFIX
+          value: events/
+        - name: LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_ACCESS_KEY
+        - name: LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_SECRET_KEY
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_BUCKET
+          value: langfuse
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_REGION
+          value: us-east-1
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT
+          value: http://seaweedfs:8333
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE
+          value: 'true'
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_PREFIX
+          value: media/
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_ACCESS_KEY
+        - name: LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tracing
+              key: S3_SECRET_KEY
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 3030
+          initialDelaySeconds: 0
+          periodSeconds: 10
+          failureThreshold: 30
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 3030
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          failureThreshold: 6
+          timeoutSeconds: 5
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 50m
+            memory: 384Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

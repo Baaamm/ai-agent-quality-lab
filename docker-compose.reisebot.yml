@@ -47,8 +47,8 @@ services:
       # Local demo only: anonymous read access, port bound to 127.0.0.1.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
     volumes:
-      - ./deploy/reisebot/grafana/datasources:/etc/grafana/provisioning/datasources:ro
-      - ./deploy/reisebot/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/monitoring/grafana/datasources-compose:/etc/grafana/provisioning/datasources:ro
+      - ./deploy/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
     ports: ["127.0.0.1:3001:3000"]
 
   ollama:
