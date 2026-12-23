@@ -65,6 +65,13 @@ Probes use `/health`. Logs are the Fastify JSON logs on stdout. `/metrics` expos
 route and the kill switch state; Prometheus finds it through the pod annotations. The admin endpoint stays disabled
 unless the optional Secret `llm-eval-lab-admin` exists.
 
+## The travel bot
+
+The chart `helm/reisebot` runs the bot, with Postgres in its own namespace. `make reisebot-deploy` applies it
+by hand, `argocd/reisebot.yaml` lets Argo CD do it. The `reisebot-simulate` workflow does the whole round on
+one runner: cluster, platform, Argo CD, Langfuse beside it, questions, alarm, proposal. The pictures are in the
+[main README](../README.md#architecture).
+
 ## Security controls
 
 | Control | Where | What it enforces |
