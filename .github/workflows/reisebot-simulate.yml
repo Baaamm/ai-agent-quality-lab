@@ -77,7 +77,7 @@ jobs:
             langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
       - name: Choose the model
         env:
-          SCENARIO: ${{ inputs.szenario || 'groq' }}
+          SCENARIO: ${{ inputs.szenario || 'regeln' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           WANTED="$SCENARIO"

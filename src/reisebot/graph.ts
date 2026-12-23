@@ -7,6 +7,7 @@ import {
   START,
   StateGraph,
 } from "@langchain/langgraph";
+import type { Advisor } from "./advise.js";
 import type { BotConfig } from "./config.js";
 import { searchRules } from "./retrieval.js";
 import type { Store } from "./store.js";
@@ -28,6 +29,8 @@ const State = Annotation.Root({
   draft: Annotation<Draft | null>(),
   decision: Annotation<"ja" | "nein" | "aenderung">(),
   reply: Annotation<string>(),
+  /** Tools the model chose in "beraten". */
+  tools: Annotation<string[]>(),
 });
 
 export type BotState = typeof State.State;
@@ -37,6 +40,7 @@ export interface GraphDeps {
   store: Store;
   understand: Understander;
   checkpointer: BaseCheckpointSaver;
+  advise?: Advisor | undefined;
 }
 
 /** Deliberately strict: anything but a plain yes does not book. */
@@ -53,7 +57,7 @@ export function parseConfirmation(answer: string): "ja" | "nein" | "aenderung" {
 
 const NOT_BOOKED = "Okay, ich habe nichts gebucht. Soll ich weitersuchen?";
 
-export function buildGraph({ config, store, understand, checkpointer }: GraphDeps) {
+export function buildGraph({ config, store, understand, checkpointer, advise }: GraphDeps) {
   const einordnen = async (state: BotState) => {
     const found = await understand(state.text);
     let { intent } = found;
@@ -123,6 +127,13 @@ export function buildGraph({ config, store, understand, checkpointer }: GraphDep
     reply: "Ich kann Reisen suchen, Fragen zu den Bedingungen beantworten und buchen.",
   });
 
+  // The one free step. It can only read, so booking stays on the fixed path.
+  const beraten = async (state: BotState) => {
+    if (!advise) return { ...sonstiges(), tools: [] };
+    const { reply, tools } = await advise(state.text);
+    return { awaiting: null, reply, tools };
+  };
+
   // Runs before the interrupt, so the question and the idempotency key are fixed in the state.
   const vorschlagen = async (state: BotState) => {
     const { tripId = "", persons = 0 } = state.slots ?? {};
@@ -164,6 +175,7 @@ export function buildGraph({ config, store, understand, checkpointer }: GraphDep
     .addNode("suchen", suchen)
     .addNode("regeln", regeln)
     .addNode("sonstiges", sonstiges)
+    .addNode("beraten", beraten)
     .addNode("vorschlagen", vorschlagen)
     .addNode("bestaetigen", bestaetigen)
     .addNode("buchen", buchen)
@@ -171,11 +183,12 @@ export function buildGraph({ config, store, understand, checkpointer }: GraphDep
     .addConditionalEdges(
       "einordnen",
       (s) => {
-        if (s.intent === "regeln" || s.intent === "sonstiges") return s.intent;
+        if (s.intent === "regeln" || s.intent === "sonstiges" || s.intent === "beraten")
+          return s.intent;
         if (missing(s).length > 0) return "rueckfragen";
         return s.intent === "buchen" ? "vorschlagen" : "suchen";
       },
-      ["regeln", "sonstiges", "rueckfragen", "vorschlagen", "suchen"],
+      ["regeln", "sonstiges", "beraten", "rueckfragen", "vorschlagen", "suchen"],
     )
     .addConditionalEdges("vorschlagen", (s) => (s.draft ? "bestaetigen" : END), [
       "bestaetigen",
@@ -190,6 +203,7 @@ export function buildGraph({ config, store, understand, checkpointer }: GraphDep
     .addEdge("suchen", END)
     .addEdge("regeln", END)
     .addEdge("sonstiges", END)
+    .addEdge("beraten", END)
     .addEdge("buchen", END)
     .compile({ checkpointer });
 }

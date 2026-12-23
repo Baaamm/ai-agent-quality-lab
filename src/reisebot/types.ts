@@ -1,4 +1,4 @@
-export type Intent = "suchen" | "regeln" | "buchen" | "sonstiges";
+export type Intent = "suchen" | "regeln" | "buchen" | "beraten" | "sonstiges";
 
 export interface Slots {
   destination?: string;

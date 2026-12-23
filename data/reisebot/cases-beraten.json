@@ -1,0 +1,17 @@
+[
+  {
+    "id": "rom-oder-lissabon-mit-hund",
+    "question": "Rom oder Lissabon, was ist billiger für 2, und darf der Hund mit?",
+    "mentions": ["Rom", "498", "nicht"]
+  },
+  {
+    "id": "mallorca-oder-kreta",
+    "question": "Vergleich mal Mallorca und Kreta für 2 Personen, was ist günstiger?",
+    "mentions": ["Mallorca", "858"]
+  },
+  {
+    "id": "rom-und-storno",
+    "question": "Was kostet die günstigste Romreise zu zweit, und bis wann kann ich kostenlos absagen?",
+    "mentions": ["498", "30"]
+  }
+]
