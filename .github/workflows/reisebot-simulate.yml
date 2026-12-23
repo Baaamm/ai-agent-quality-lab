@@ -148,6 +148,16 @@ jobs:
             curl -s "$REISEBOT_URL/metrics" | awk '/llm_total.*"ok"/{ok=$2} /llm_total.*"fallback"/{bad=$2}
               END { if (ok == 0 || bad > ok / 10) { print "::error::Groq answered " ok ", rules stepped in " bad; exit 1 } }'
           fi
+      - name: Same test cases with rules and with the model
+        if: env.LLM_PROVIDER == 'groq'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          for mode in rules model; do
+            echo "### eval: $mode"
+            REISEBOT_PROVIDER=groq pnpm -s reisebot eval "$mode" || true
+          done | tee reports/reisebot-eval.txt
+          { echo '```'; cat reports/reisebot-eval.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Memory left on the runner
         if: always()
         run: free -h
