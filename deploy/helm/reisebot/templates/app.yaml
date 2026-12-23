@@ -36,6 +36,11 @@ spec:
             - { name: REISEBOT_HOST, value: "0.0.0.0" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName }}, key: url } }
+            {{- if eq .Values.llm.provider "groq" }}
+            - { name: REISEBOT_PROVIDER, value: groq }
+            - name: GROQ_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.llm.secretName }}, key: apiKey } }
+            {{- end }}
             {{- if .Values.langfuse.baseUrl }}
             - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
             - name: LANGFUSE_PUBLIC_KEY

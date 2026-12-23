@@ -5,12 +5,20 @@ name: reisebot-simulate
 # away at the end. Pull requests run it without proposing anything.
 on:
   workflow_dispatch:
+    inputs:
+      provider:
+        description: "Who classifies the messages (regeln shows the learning loop without a model)"
+        type: choice
+        options: [groq, regeln]
+        default: groq
   pull_request:
     paths:
       - ".github/workflows/reisebot-simulate.yml"
       - "data/reisebot/traffic.json"
       - "deploy/argocd/reisebot-sim.yaml"
       - "deploy/infra/**"
+      - "deploy/helm/reisebot/**"
+      - "src/reisebot/**"
 
 permissions:
   contents: read
@@ -67,7 +75,20 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f deploy/reisebot/langfuse-kind.yml up -d --wait --wait-timeout 400 \
             langfuse-db clickhouse valkey seaweedfs langfuse-web langfuse-worker
+      - name: Choose the model
+        env:
+          WANTED: ${{ inputs.provider || 'groq' }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ "$WANTED" = groq ] && [ -z "$GROQ_API_KEY" ]; then
+            echo "::warning::GROQ_API_KEY is not set, using the keyword rules"
+            WANTED=regeln
+          fi
+          echo "LLM_PROVIDER=$([ "$WANTED" = groq ] && echo groq)" >> "$GITHUB_ENV"
+          echo "Classifier: $WANTED" >> "$GITHUB_STEP_SUMMARY"
       - name: Image and secrets
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           docker build -t llm-eval-lab:local .
           # Not "kind load": the node from OpenTofu is newer than the kind CLI on the runner.
@@ -75,6 +96,9 @@ jobs:
           make -C deploy reisebot-secrets
           kubectl -n llm-eval-lab create secret generic reisebot-langfuse \
             --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
+          if [ "$LLM_PROVIDER" = groq ]; then
+            kubectl -n llm-eval-lab create secret generic reisebot-llm --from-literal=apiKey="$GROQ_API_KEY"
+          fi
       - name: Deploy the bot (Argo CD)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -108,9 +132,15 @@ jobs:
             cat reports/reisebot-simulation.md
             echo
             echo '```'
-            curl -s "$REISEBOT_URL/metrics" | grep -E '^reisebot_(node|errors)_total'
+            curl -s "$REISEBOT_URL/metrics" | grep -E '^reisebot_(node|errors|llm)_total'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          curl -s "$REISEBOT_URL/metrics" | grep '^reisebot_llm_total'
+          # Falling back to the rules keeps the bot working, but would make this run meaningless.
+          if [ "$LLM_PROVIDER" = groq ]; then
+            curl -s "$REISEBOT_URL/metrics" | awk '/llm_total.*"ok"/{ok=$2} /llm_total.*"fallback"/{bad=$2}
+              END { if (ok == 0 || bad > ok / 10) { print "::error::Groq answered " ok ", rules stepped in " bad; exit 1 } }'
+          fi
       - name: Memory left on the runner
         if: always()
         run: free -h
@@ -120,6 +150,7 @@ jobs:
           kubectl get pods -A || true
           kubectl -n argocd get application reisebot -o jsonpath='{.status}' || true
           kubectl -n llm-eval-lab logs deployment/reisebot --tail=60 || true
+          kubectl -n llm-eval-lab logs deployment/reisebot | grep -E 'failed, using rules|"message"' | sort | uniq -c || true
           docker compose ps -a && docker compose logs --tail 40 langfuse-web langfuse-worker || true
       - uses: actions/upload-artifact@v4
         with:

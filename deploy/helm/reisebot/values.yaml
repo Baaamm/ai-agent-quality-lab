@@ -26,3 +26,9 @@ langfuse:
   # Where the NetworkPolicy lets the bot send traces.
   cidr: ""
   port: 3000
+
+# "groq" lets a hosted model classify the message; empty keeps the keyword rules. The Secret holds the
+# key "apiKey". Messages then leave the cluster, so only use it with mock data.
+llm:
+  provider: ""
+  secretName: reisebot-llm
