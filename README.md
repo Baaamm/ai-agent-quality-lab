@@ -331,9 +331,11 @@ pnpm reisebot optimize      # writes reports/reisebot-proposal.json
 - **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
   gate requires a better hold-out score and no lost safety case. The `reisebot-improve` workflow opens a
   pull request; a person merges. It never edits code, tests or the confirmation step.
-- **Simulation:** the `reisebot-simulate` workflow runs the whole loop on one runner: kind, self-hosted
-  Langfuse, simulated questions, an alarm on the share of not understood turns, optimizer, pull request.
+- **Simulation:** the `reisebot-simulate` workflow runs the whole loop on one runner: kind with self-hosted
+  Langfuse, Prometheus and Grafana inside it, simulated questions, an alarm on the share of not understood turns, optimizer, pull request.
   The expected answers come from the simulation; real traffic would need a person to label them.
+- **History:** each manually started simulation adds a small JSON file and a table row to the branch
+  `results`. Git keeps these summaries only; databases and traces vanish with the runner.
 - **CI gate:** a pull request fails if a case passes with the config on `main` but not with the new one.
 - **Release:** merge the proposal (`fix:` or `feat:` commit). After a green CI run, semantic-release sets the
   version tag and starts `image.yml`, which builds, scans and signs the image and opens a second pull request
@@ -371,6 +373,7 @@ Everything the project ships or deploys is open source. Direct dependencies and 
 
 | Component | License | Why |
 |---|---|---|
+| Grafana | AGPL-3.0 | dashboard of the travel bot only; the unchanged upstream image, nothing links against it |
 | PostgreSQL | PostgreSQL License | permissive; required by Langfuse and Apache AGE |
 | Valkey | BSD-3-Clause | Redis 7.4+ is no longer permissively licensed; Langfuse needs a Redis-compatible store |
 | Transitive npm packages | MIT, Apache-2.0, ISC, BSD-2/3-Clause | `pnpm licenses:check` fails on anything else |

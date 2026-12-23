@@ -1,5 +1,5 @@
 # Used by the reisebot-simulate workflow, which fills in the variables with envsubst.
-# Same chart as reisebot.yaml, pinned to the commit under test and pointed at the local Langfuse.
+# Same chart as reisebot.yaml, pinned to the commit under test and pointed at the Langfuse in the cluster.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -17,8 +17,8 @@ spec:
         llm:
           provider: "${LLM_PROVIDER}"
         langfuse:
-          baseUrl: http://${KIND_GATEWAY}:3000
-          cidr: ${KIND_GATEWAY}/32
+          baseUrl: http://langfuse-web.observability.svc:3000
+          namespace: observability
   destination:
     server: https://kubernetes.default.svc
     namespace: llm-eval-lab

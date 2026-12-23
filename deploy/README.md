@@ -69,7 +69,9 @@ unless the optional Secret `llm-eval-lab-admin` exists.
 
 The chart `helm/reisebot` runs the bot, with Postgres in its own namespace. `make reisebot-deploy` applies it
 by hand, `argocd/reisebot.yaml` lets Argo CD do it. The `reisebot-simulate` workflow does the whole round on
-one runner: cluster, platform, Argo CD, Langfuse beside it, questions, alarm, proposal. The pictures are in the
+one runner: cluster, platform with Prometheus, Argo CD, then Langfuse and Grafana from `monitoring/` (namespace
+`observability`, random secrets from `monitoring/secrets.sh`), questions, alarm, proposal. Volumes live as long as
+the cluster; there are no backups. The pictures are in the
 [main README](../README.md#architecture).
 
 ## Security controls
