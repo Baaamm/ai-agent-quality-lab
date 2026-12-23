@@ -140,6 +140,8 @@ export function groqUnderstander(
                 },
               },
             },
+            // Classification needs no reasoning, and reasoning tokens count against the free limits.
+            ...(config.model.name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
             ...(config.model.name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
             messages: [
               { role: "system", content: SYSTEM },

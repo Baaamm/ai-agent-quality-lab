@@ -85,6 +85,8 @@ jobs:
             WANTED=regeln
             echo "SIM_TRAFFIC=data/reisebot/traffic-alarm.json" >> "$GITHUB_ENV"
           fi
+          # The free Groq plan also limits requests per day, so ask each question twice instead of five times.
+          [ "$WANTED" = groq ] && echo "SIM_ROUNDS=2" >> "$GITHUB_ENV"
           if [ "$WANTED" = groq ] && [ -z "$GROQ_API_KEY" ]; then
             echo "::warning::GROQ_API_KEY is not set, using the keyword rules"
             WANTED=regeln
