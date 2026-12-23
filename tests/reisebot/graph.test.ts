@@ -8,8 +8,10 @@ import { optimize } from "../../src/reisebot/optimize.js";
 import { buildServer } from "../../src/reisebot/server.js";
 import { ollamaUnderstander } from "../../src/reisebot/understand.js";
 
-const config = loadConfig("data/reisebot/config.json", {});
-const cases = CasesSchema.parse(JSON.parse(readFileSync("data/reisebot/cases.json", "utf8")));
+const config = loadConfig("tests/reisebot/fixtures/config.json", {});
+const cases = CasesSchema.parse(
+  JSON.parse(readFileSync("tests/reisebot/fixtures/cases.json", "utf8")),
+);
 const BOOK = "Buche R1 für 2 Personen";
 
 describe("trajectory", () => {
