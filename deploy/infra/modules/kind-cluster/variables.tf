@@ -15,13 +15,13 @@ variable "node_image" {
 }
 
 variable "worker_count" {
-  description = "Number of worker nodes. Two or more let topology spread and the PodDisruptionBudget show their effect."
+  description = "Number of worker nodes. Two or more let topology spread and the PodDisruptionBudget show their effect. 0 gives a single node."
   type        = number
   default     = 2
 
   validation {
-    condition     = var.worker_count >= 1 && var.worker_count <= 5 && floor(var.worker_count) == var.worker_count
-    error_message = "worker_count must be a whole number from 1 to 5."
+    condition     = var.worker_count >= 0 && var.worker_count <= 5 && floor(var.worker_count) == var.worker_count
+    error_message = "worker_count must be a whole number from 0 to 5."
   }
 }
 
