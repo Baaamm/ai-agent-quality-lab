@@ -145,8 +145,8 @@ export class HttpLlmClient implements ChatClient, Embedder {
       throw new LlmError(`Unexpected embeddings response: ${parsed.error.message}`, false);
     }
     return [...parsed.data.data]
-      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-      .map((d) => d.embedding);
+      .sort((first, second) => (first.index ?? 0) - (second.index ?? 0))
+      .map((item) => item.embedding);
   }
 
   private async post(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -154,26 +154,11 @@ export class HttpLlmClient implements ChatClient, Embedder {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       try {
-        const timeout = AbortSignal.timeout(this.timeoutMs);
-        const res = await this.fetchImpl(url, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            ...(this.options.apiKey !== undefined
-              ? { authorization: `Bearer ${this.options.apiKey}` }
-              : {}),
-          },
-          body: JSON.stringify(body),
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        });
-        if (!res.ok) {
-          const retryable = res.status === 429 || res.status >= 500;
-          throw new LlmError(`HTTP ${res.status} from ${url}`, retryable, res.status);
-        }
-        return (await res.json()) as unknown;
-      } catch (err) {
-        lastError = err;
-        const retryable = err instanceof LlmError ? err.retryable : !(signal?.aborted ?? false);
+        return await this.postOnce(url, body, signal);
+      } catch (error) {
+        lastError = error;
+        const aborted = signal?.aborted ?? false;
+        const retryable = error instanceof LlmError ? error.retryable : !aborted;
         if (!retryable || attempt === this.maxRetries) {
           break;
         }
@@ -184,6 +169,29 @@ export class HttpLlmClient implements ChatClient, Embedder {
       throw lastError;
     }
     throw new LlmError(`Request to ${url} failed: ${String(lastError)}`, true);
+  }
+
+  private async postOnce(url: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const response = await this.fetchImpl(url, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify(body),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) {
+      const retryable = response.status === 429 || response.status >= 500;
+      throw new LlmError(`HTTP ${response.status} from ${url}`, retryable, response.status);
+    }
+    return (await response.json()) as unknown;
+  }
+
+  private headers(): Record<string, string> {
+    const { apiKey } = this.options;
+    return {
+      "content-type": "application/json",
+      ...(apiKey !== undefined ? { authorization: `Bearer ${apiKey}` } : {}),
+    };
   }
 }
 

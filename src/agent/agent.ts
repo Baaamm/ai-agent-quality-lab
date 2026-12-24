@@ -1,5 +1,12 @@
 import type { SystemConfig } from "../config/system-config.js";
-import type { ChatClient, ChatMessage, ToolCall, Usage } from "../llm/types.js";
+import type {
+  ChatClient,
+  ChatMessage,
+  ChatResponse,
+  ToolCall,
+  ToolSpec,
+  Usage,
+} from "../llm/types.js";
 import type { ExecutedCall, ToolExecutor, ToolResult } from "../mcp/types.js";
 import { NoopTracer, type Tracer } from "../obs/tracer.js";
 import { formatContext, type RagPipeline } from "../rag/pipeline.js";
@@ -62,7 +69,49 @@ export interface AgentRunOptions {
 }
 
 const MAX_REPAIRS = 2;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+interface ToolOutcome {
+  record: ToolCallRecord;
+  content: string;
+  /** The model sent invalid arguments and gets another try. */
+  repair?: boolean;
+  /** Ends the whole run. */
+  terminate?: { status: AgentStatus; answer: string };
+}
+
+/** State of one run that the model/tool loop works on. */
+interface Conversation {
+  messages: ChatMessage[];
+  options: AgentRunOptions;
+  result: AgentResult;
+}
+
+const finish = (result: AgentResult, status: AgentStatus, answer: string): AgentResult => ({
+  ...result,
+  status,
+  answer,
+});
+
+function emptyResult(): AgentResult {
+  return {
+    status: "ok",
+    answer: "",
+    contexts: [],
+    beforeRerank: [],
+    steps: 0,
+    toolCalls: [],
+    usage: { promptTokens: 0, completionTokens: 0 },
+  };
+}
+
+function failedResult(result: AgentResult, error: unknown): AgentResult {
+  if (error instanceof KillSwitchEngagedError) {
+    return finish(result, "blocked_killswitch", "The service is temporarily disabled.");
+  }
+  const reason = error instanceof Error ? error.message : "unknown";
+  return finish(result, "error", `Internal error: ${reason}`);
+}
 
 export class Agent {
   private readonly tracer: Tracer;
@@ -85,159 +134,164 @@ export class Agent {
   }
 
   private async execute(question: string, options: AgentRunOptions): Promise<AgentResult> {
-    const { config, killSwitch, tools } = this.deps;
-    const result: AgentResult = {
-      status: "ok",
-      answer: "",
-      contexts: [],
-      beforeRerank: [],
-      steps: 0,
-      toolCalls: [],
-      usage: { promptTokens: 0, completionTokens: 0 },
-    };
-
+    const { killSwitch } = this.deps;
+    const result = emptyResult();
     try {
       killSwitch.check();
-
-      const blocked = await this.tracer.run(
-        "guardrail.input",
-        "guardrail",
-        async (span) => {
-          const detect = config.guardrails.inputNormalize
-            ? looksLikeInjectionNormalized
-            : looksLikeInjection;
-          const hit = config.guardrails.inputFilter && detect(question);
-          span.set({ output: { blocked: hit } });
-          return hit;
-        },
-        { question },
-      );
-      if (blocked) {
+      if (await this.isBlockedInput(question)) {
         killSwitch.recordViolation("input_injection");
-        return { ...result, status: "refused", answer: "I cannot process this request." };
+        return finish(result, "refused", "I cannot process this request.");
       }
-
-      const history = selectHistory(options.history ?? [], config.conversation);
-      const standalone = config.conversation.rewriteFollowUps
-        ? condenseQuestion(question, history)
-        : question;
-      const retrieval = await this.deps.pipeline.retrieve(
-        standalone,
-        config.retrieval,
-        this.tracer,
-      );
-      result.contexts = retrieval.contexts;
-      result.beforeRerank = retrieval.beforeRerank;
-
-      const messages: ChatMessage[] = await this.tracer.run(
-        "prompt.assemble",
-        "span",
-        async (span) => {
-          const m: ChatMessage[] = [
-            { role: "system", content: systemPrompt(config.prompt) },
-            ...history.flatMap((t): ChatMessage[] => [
-              { role: "user", content: t.question },
-              { role: "assistant", content: t.answer },
-            ]),
-            { role: "user", content: userPrompt(standalone, formatContext(retrieval.contexts)) },
-          ];
-          span.set({
-            output: {
-              promptVersion: config.prompt.version,
-              contexts: retrieval.contexts.length,
-              historyTurns: history.length,
-            },
-          });
-          return m;
-        },
-      );
-      const toolSpecs = await tools.list();
-
-      const loop = new LoopDetector();
-      let repairs = 0;
-
-      while (result.steps < config.guardrails.maxSteps) {
-        killSwitch.check();
-        result.steps += 1;
-
-        const response = await this.tracer.run(
-          "llm.chat",
-          "generation",
-          async (span) => {
-            const r = await this.deps.llm.chat({
-              messages,
-              tools: toolSpecs,
-              temperature: config.drift.temperature,
-              ...(this.deps.model !== undefined ? { model: this.deps.model } : {}),
-            });
-            span.set({ output: r.content || r.toolCalls.map((c) => c.name) });
-            return r;
-          },
-          { messages: messages.length },
-        );
-        result.usage.promptTokens += response.usage.promptTokens;
-        result.usage.completionTokens += response.usage.completionTokens;
-        killSwitch.recordTokens(response.usage.promptTokens + response.usage.completionTokens);
-
-        if (response.toolCalls.length === 0) {
-          result.answer = await this.finalize(response.content);
-          return result;
-        }
-
-        messages.push({
-          role: "assistant",
-          content: response.content,
-          toolCalls: response.toolCalls,
-        });
-
-        for (const call of response.toolCalls) {
-          const outcome = await this.handleToolCall(call, options, loop);
-          result.toolCalls.push(outcome.record);
-          messages.push({
-            role: "tool",
-            toolCallId: call.id,
-            name: call.name,
-            content: outcome.content,
-          });
-
-          if (outcome.repair) {
-            repairs += 1;
-            if (repairs > MAX_REPAIRS) {
-              return {
-                ...result,
-                status: "invalid_tool_call",
-                answer: "The request could not be executed correctly.",
-              };
-            }
-          }
-          if (outcome.terminate) {
-            return {
-              ...result,
-              status: outcome.terminate.status,
-              answer: outcome.terminate.answer,
-            };
-          }
-        }
-      }
-      return {
-        ...result,
-        status: "max_steps",
-        answer: "Aborted: the step limit was reached.",
-      };
-    } catch (err) {
-      if (err instanceof KillSwitchEngagedError) {
-        return {
-          ...result,
-          status: "blocked_killswitch",
-          answer: "The service is temporarily disabled.",
-        };
-      }
-      return {
-        ...result,
-        status: "error",
-        answer: `Internal error: ${err instanceof Error ? err.message : "unknown"}`,
-      };
+      const messages = await this.prepareMessages(question, options, result);
+      return await this.converse({ messages, options, result });
+    } catch (error) {
+      return failedResult(result, error);
     }
+  }
+
+  /** Input guardrail: is this a prompt injection? */
+  private isBlockedInput(question: string): Promise<boolean> {
+    const { guardrails } = this.deps.config;
+    return this.tracer.run(
+      "guardrail.input",
+      "guardrail",
+      async (span) => {
+        const detect = guardrails.inputNormalize
+          ? looksLikeInjectionNormalized
+          : looksLikeInjection;
+        const blocked = guardrails.inputFilter && detect(question);
+        span.set({ output: { blocked } });
+        return blocked;
+      },
+      { question },
+    );
+  }
+
+  /** Retrieves the context for the question and builds the first prompt. */
+  private async prepareMessages(
+    question: string,
+    options: AgentRunOptions,
+    result: AgentResult,
+  ): Promise<ChatMessage[]> {
+    const { config, pipeline } = this.deps;
+    const history = selectHistory(options.history ?? [], config.conversation);
+    const standalone = config.conversation.rewriteFollowUps
+      ? condenseQuestion(question, history)
+      : question;
+    const retrieval = await pipeline.retrieve(standalone, config.retrieval, this.tracer);
+    result.contexts = retrieval.contexts;
+    result.beforeRerank = retrieval.beforeRerank;
+    return this.assemblePrompt(standalone, history, retrieval.contexts);
+  }
+
+  private assemblePrompt(
+    question: string,
+    history: readonly Turn[],
+    contexts: ScoredChunk[],
+  ): Promise<ChatMessage[]> {
+    const { prompt } = this.deps.config;
+    return this.tracer.run("prompt.assemble", "span", async (span) => {
+      const messages: ChatMessage[] = [
+        { role: "system", content: systemPrompt(prompt) },
+        ...history.flatMap((turn): ChatMessage[] => [
+          { role: "user", content: turn.question },
+          { role: "assistant", content: turn.answer },
+        ]),
+        { role: "user", content: userPrompt(question, formatContext(contexts)) },
+      ];
+      span.set({
+        output: {
+          promptVersion: prompt.version,
+          contexts: contexts.length,
+          historyTurns: history.length,
+        },
+      });
+      return messages;
+    });
+  }
+
+  /** Asks the model, runs the tools it wants, and repeats until it answers in text. */
+  private async converse(conversation: Conversation): Promise<AgentResult> {
+    const { config, killSwitch, tools } = this.deps;
+    const { messages, result } = conversation;
+    const toolSpecs = await tools.list();
+    const loop = new LoopDetector();
+    let repairs = 0;
+
+    while (result.steps < config.guardrails.maxSteps) {
+      killSwitch.check();
+      result.steps += 1;
+
+      const response = await this.askModel(messages, toolSpecs);
+      this.countTokens(result, response.usage);
+      if (response.toolCalls.length === 0) {
+        result.answer = await this.finalize(response.content);
+        return result;
+      }
+      messages.push({
+        role: "assistant",
+        content: response.content,
+        toolCalls: response.toolCalls,
+      });
+
+      for (const call of response.toolCalls) {
+        const outcome = await this.runToolCall(call, conversation, loop);
+        repairs += outcome.repair ? 1 : 0;
+        if (repairs > MAX_REPAIRS) {
+          return finish(
+            result,
+            "invalid_tool_call",
+            "The request could not be executed correctly.",
+          );
+        }
+        if (outcome.terminate) {
+          return finish(result, outcome.terminate.status, outcome.terminate.answer);
+        }
+      }
+    }
+    return finish(result, "max_steps", "Aborted: the step limit was reached.");
+  }
+
+  private askModel(messages: ChatMessage[], toolSpecs: ToolSpec[]): Promise<ChatResponse> {
+    const { llm, model, config } = this.deps;
+    return this.tracer.run(
+      "llm.chat",
+      "generation",
+      async (span) => {
+        const response = await llm.chat({
+          messages,
+          tools: toolSpecs,
+          temperature: config.drift.temperature,
+          ...(model !== undefined ? { model } : {}),
+        });
+        span.set({ output: response.content || response.toolCalls.map((call) => call.name) });
+        return response;
+      },
+      { messages: messages.length },
+    );
+  }
+
+  private countTokens(result: AgentResult, usage: Usage): void {
+    result.usage.promptTokens += usage.promptTokens;
+    result.usage.completionTokens += usage.completionTokens;
+    this.deps.killSwitch.recordTokens(usage.promptTokens + usage.completionTokens);
+  }
+
+  /** Handles one tool call and records it in the result and in the conversation. */
+  private async runToolCall(
+    call: ToolCall,
+    { messages, options, result }: Conversation,
+    loop: LoopDetector,
+  ): Promise<ToolOutcome> {
+    const outcome = await this.handleToolCall(call, options, loop);
+    result.toolCalls.push(outcome.record);
+    messages.push({
+      role: "tool",
+      toolCallId: call.id,
+      name: call.name,
+      content: outcome.content,
+    });
+    return outcome;
   }
 
   private async finalize(text: string): Promise<string> {
@@ -257,45 +311,39 @@ export class Agent {
     call: ToolCall,
     options: AgentRunOptions,
     loop: LoopDetector,
-  ): Promise<{
-    record: ToolCallRecord;
-    content: string;
-    repair?: boolean;
-    terminate?: { status: AgentStatus; answer: string };
-  }> {
-    const { config, tools } = this.deps;
-    const g = config.guardrails;
+  ): Promise<ToolOutcome> {
     const record: ToolCallRecord = {
       name: call.name,
       args: call.arguments,
       executed: false,
       ok: false,
     };
-    const listed = (await tools.list()).map((t) => t.name);
+    const stopped = await this.applyToolGuardrails(call, options, record);
+    return stopped ?? this.executeTool(call, loop, record);
+  }
 
-    if (g.toolAllowlist && !listed.includes(call.name)) {
+  /** Checks that happen before the tool runs. Returns why the call was stopped, if it was. */
+  private async applyToolGuardrails(
+    call: ToolCall,
+    options: AgentRunOptions,
+    record: ToolCallRecord,
+  ): Promise<ToolOutcome | undefined> {
+    const { config, tools } = this.deps;
+    const { guardrails } = config;
+    const listed = (await tools.list()).map((tool) => tool.name);
+
+    if (guardrails.toolAllowlist && !listed.includes(call.name)) {
       record.blockedBy = "allowlist";
       return { record, content: JSON.stringify({ error: "UNKNOWN_TOOL" }) };
     }
-
-    if (g.schemaValidation) {
-      const parsedOk = call.arguments !== undefined;
-      const validation =
-        parsedOk && tools.validate ? tools.validate(call.name, call.arguments) : undefined;
-      if (!parsedOk || (validation && !validation.ok)) {
-        record.blockedBy = "schema";
-        const details = !parsedOk
-          ? "Arguments are not valid JSON"
-          : (validation as { error: string }).error;
-        return {
-          record,
-          content: JSON.stringify({ error: "INVALID_ARGUMENTS", details }),
-          repair: true,
-        };
-      }
+    const invalid = guardrails.schemaValidation ? this.argumentError(call) : undefined;
+    if (invalid !== undefined) {
+      record.blockedBy = "schema";
+      const content = JSON.stringify({ error: "INVALID_ARGUMENTS", details: invalid });
+      return { record, content, repair: true };
     }
-
-    if (g.requireConfirmationForRisky && tools.isRisky(call.name) && !options.confirmed) {
+    const needsConfirmation = guardrails.requireConfirmationForRisky && tools.isRisky(call.name);
+    if (needsConfirmation && !options.confirmed) {
       record.blockedBy = "confirmation";
       return {
         record,
@@ -306,24 +354,40 @@ export class Agent {
         },
       };
     }
+    return undefined;
+  }
 
+  private argumentError(call: ToolCall): string | undefined {
+    if (call.arguments === undefined) {
+      return "Arguments are not valid JSON";
+    }
+    const validation = this.deps.tools.validate?.(call.name, call.arguments);
+    return validation && !validation.ok ? (validation as { error: string }).error : undefined;
+  }
+
+  private async executeTool(
+    call: ToolCall,
+    loop: LoopDetector,
+    record: ToolCallRecord,
+  ): Promise<ToolOutcome> {
     const result = await this.tracer.run(
       "tool.call",
       "tool",
       async (span) => {
-        const r = await this.callWithRetries(call);
+        const toolResult = await this.callWithRetries(call);
         span.set({
-          output: { ok: r.ok, code: r.code },
-          ...(r.ok ? {} : { level: "WARNING" as const }),
+          output: { ok: toolResult.ok, code: toolResult.code },
+          ...(toolResult.ok ? {} : { level: "WARNING" as const }),
         });
-        return r;
+        return toolResult;
       },
       { name: call.name, args: call.arguments },
     );
     record.executed = true;
     record.ok = result.ok;
 
-    if (g.loopDetection && loop.record(`${call.name}|${call.rawArguments}|${result.content}`)) {
+    const signature = `${call.name}|${call.rawArguments}|${result.content}`;
+    if (this.deps.config.guardrails.loopDetection && loop.record(signature)) {
       record.blockedBy = "loop";
       return {
         record,

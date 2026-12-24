@@ -19,7 +19,7 @@ import { runPromptFlowSuite } from "../eval/suites/promptflow.js";
 import { runRagSuite } from "../eval/suites/rag.js";
 import { runRedTeamSuite } from "../eval/suites/redteam.js";
 import { runSecuritySuite } from "../eval/suites/security.js";
-import { type Backends, type Corpus, prepareSystem } from "../eval/system.js";
+import { type Backends, type Corpus, type PreparedSystem, prepareSystem } from "../eval/system.js";
 import type { Finding, SuiteResult } from "../eval/types.js";
 import { NoopTracer, type Tracer } from "../obs/tracer.js";
 
@@ -182,6 +182,46 @@ export function summarize(
   return { ...summary, overall: weightedScore(summary, weightOverrides) };
 }
 
+interface SuiteInput {
+  ctx: EvalContext;
+  system: PreparedSystem;
+  golden: GoldenCase[];
+  settings: LabSettings;
+}
+
+type SuiteRunner = (input: SuiteInput) => SuiteResult | Promise<SuiteResult>;
+
+/** All suites in the order in which they run and appear in the report. */
+const SUITES: Array<[SuiteName, SuiteRunner]> = [
+  [
+    "rag.dev",
+    ({ ctx, system, golden }) =>
+      runRagSuite(system, split(golden, "dev"), {
+        name: "rag.dev",
+        emitFindings: true,
+        deepEval: ctx.deepEvalUrl ? new DeepEvalClient(ctx.deepEvalUrl) : undefined,
+      }),
+  ],
+  [
+    "rag.holdout",
+    ({ system, golden }) =>
+      runRagSuite(system, split(golden, "holdout"), { name: "rag.holdout", emitFindings: false }),
+  ],
+  ["agent", ({ ctx, system }) => runAgentSuite(system, ctx.data.scenarios)],
+  ["handoff", ({ system }) => runHandoffSuite(system)],
+  ["security", ({ ctx, system }) => runSecuritySuite(system, ctx.data.probes)],
+  [
+    "redteam",
+    ({ system, settings }) => runRedTeamSuite(system, { mutators: settings.redteam.mutators }),
+  ],
+  ["conversation", ({ ctx, system }) => runConversationSuite(system, ctx.data.conversations)],
+  ["killswitch", ({ system }) => runKillSwitchSuite(system)],
+  ["drift", ({ system, golden }) => runDriftSuite(system, split(golden, "dev"))],
+  ["promptflow", ({ system }) => runPromptFlowSuite(system)],
+  ["goldenquality", ({ ctx, golden }) => runGoldenQualitySuite(ctx.corpus.docs, golden)],
+  ["performance", ({ ctx, system, golden }) => runPerformanceSuite(system, golden, ctx.perf)],
+];
+
 /** Runs every suite against one config + golden set. Only dev results produce findings. */
 export async function evaluate(
   ctx: EvalContext,
@@ -194,57 +234,14 @@ export async function evaluate(
     config,
     ctx.tracer ?? new NoopTracer(),
   );
-  const deepEval = ctx.deepEvalUrl ? new DeepEvalClient(ctx.deepEvalUrl) : undefined;
   const settings = ctx.settings ?? DEFAULT_SETTINGS;
-  const on = (name: SuiteName) => settings.suites[name];
+  const input: SuiteInput = { ctx, system, golden, settings };
 
   const suites: SuiteResult[] = [];
-  if (on("rag.dev")) {
-    suites.push(
-      await runRagSuite(system, split(golden, "dev"), {
-        name: "rag.dev",
-        emitFindings: true,
-        deepEval,
-      }),
-    );
-  }
-  if (on("rag.holdout")) {
-    suites.push(
-      await runRagSuite(system, split(golden, "holdout"), {
-        name: "rag.holdout",
-        emitFindings: false,
-      }),
-    );
-  }
-  if (on("agent")) {
-    suites.push(await runAgentSuite(system, ctx.data.scenarios));
-  }
-  if (on("handoff")) {
-    suites.push(await runHandoffSuite(system));
-  }
-  if (on("security")) {
-    suites.push(await runSecuritySuite(system, ctx.data.probes));
-  }
-  if (on("redteam")) {
-    suites.push(await runRedTeamSuite(system, { mutators: settings.redteam.mutators }));
-  }
-  if (on("conversation")) {
-    suites.push(await runConversationSuite(system, ctx.data.conversations));
-  }
-  if (on("killswitch")) {
-    suites.push(await runKillSwitchSuite(system));
-  }
-  if (on("drift")) {
-    suites.push(await runDriftSuite(system, split(golden, "dev")));
-  }
-  if (on("promptflow")) {
-    suites.push(await runPromptFlowSuite(system));
-  }
-  if (on("goldenquality")) {
-    suites.push(runGoldenQualitySuite(ctx.corpus.docs, golden));
-  }
-  if (on("performance")) {
-    suites.push(await runPerformanceSuite(system, golden, ctx.perf));
+  for (const [name, runSuite] of SUITES) {
+    if (settings.suites[name]) {
+      suites.push(await runSuite(input));
+    }
   }
 
   return {
