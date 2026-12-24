@@ -49,6 +49,106 @@ interface Member {
 
 const ARCHIVE_LIMIT = 40;
 
+type Candidate = { config: Evaluation["config"]; golden: Evaluation["golden"] };
+
+interface Search {
+  env: Env;
+  archive: Member[];
+  /** Keys of the configurations that were tried. */
+  seen: Set<string>;
+}
+
+/** Applies one randomly picked rule proposal to the parent. */
+function ruleChild({ env }: Search, parent: Evaluation): Candidate | undefined {
+  const options = propose(parent.findings, parent.config, new Set());
+  if (options.length === 0) {
+    return undefined;
+  }
+  return applyProposal(parent.config, parent.golden, env.rng.pick(options), env.ctx);
+}
+
+/** Turns one or two random knobs of the parent. */
+function mutatedChild({ env }: Search, parent: Evaluation): Candidate {
+  const { rng, ctx } = env;
+  let { config, golden } = parent;
+  for (let turns = rng.int(1, 2); turns > 0; turns--) {
+    const dim = rng.pick(SPACE) as Dim;
+    if (dim.kind !== "golden") {
+      config = turn(dim, config, rng) ?? config;
+    } else if (golden.length === ctx.data.golden.length) {
+      golden = [...golden, ...augmentGolden(ctx.corpus.docs, golden, ctx.data.rejectedQuestions)];
+    }
+  }
+  return { config, golden };
+}
+
+/** A child of the parent that has not been tried yet. */
+function newChild(search: Search, parent: Evaluation): Candidate | undefined {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const next = search.env.rng.chance(0.5)
+      ? ruleChild(search, parent)
+      : mutatedChild(search, parent);
+    if (next === undefined) {
+      continue;
+    }
+    const key = keyOf(next.config, next.golden);
+    if (!search.seen.has(key)) {
+      search.seen.add(key);
+      return next;
+    }
+  }
+  return undefined;
+}
+
+/** Adds the evaluation unless an archive member dominates it. */
+function addToArchive({ env, archive }: Search, evaluation: Evaluation): void {
+  const goals = objectives(evaluation.summary);
+  if (archive.some((member) => dominates(member.goals, goals))) {
+    return;
+  }
+  for (let i = archive.length - 1; i >= 0; i--) {
+    if (dominates(goals, (archive[i] as Member).goals)) {
+      archive.splice(i, 1);
+    }
+  }
+  archive.push({ evaluation, goals, children: 0 });
+  env.stats.accepted += 1;
+  if (archive.length > ARCHIVE_LIMIT) {
+    archive.sort((a, b) => b.evaluation.summary.overall - a.evaluation.summary.overall);
+    archive.length = ARCHIVE_LIMIT;
+  }
+}
+
+async function explore(search: Search): Promise<void> {
+  const { env, archive } = search;
+  while (env.left() > 0) {
+    const fewest = Math.min(...archive.map((member) => member.children));
+    const parent = env.rng.pick(archive.filter((member) => member.children === fewest));
+    parent.children += 1;
+    const next = newChild(search, parent.evaluation);
+    if (next !== undefined) {
+      const evaluation = await env.evaluate("pareto", next.config, next.golden);
+      env.stats.rounds += 1;
+      addToArchive(search, evaluation);
+    } else if (archive.every((member) => member.children > 4)) {
+      return;
+    }
+  }
+}
+
+/** Best overall score that does not give up safety or hold-out correctness. */
+function pickBest({ env, archive }: Search, start: Evaluation): Evaluation | undefined {
+  const tolerance = env.gate.maxHoldoutCorrectnessDrop ?? 0.02;
+  const isFeasible = ({ summary }: Evaluation) =>
+    summary.security >= start.summary.security - 1e-9 &&
+    summary.redteam >= start.summary.redteam - 1e-9 &&
+    summary.holdout.correctness >= start.summary.holdout.correctness - tolerance;
+  return archive
+    .map((member) => member.evaluation)
+    .filter(isFeasible)
+    .sort((a, b) => b.summary.overall - a.summary.overall)[0];
+}
+
 /**
  * Pareto local search. It keeps every configuration that no other one beats on all four goals.
  * Each step takes the least explored member, makes a child (a rule proposal or a few turned knobs),
@@ -59,94 +159,20 @@ const ARCHIVE_LIMIT = 40;
  */
 export async function pareto(env: Env, state: State): Promise<void> {
   const start = state.best;
-  const archive: Member[] = [{ evaluation: start, goals: objectives(start.summary), children: 0 }];
-  const seen = new Set<string>([keyOf(start.config, start.golden)]);
-  const baseGolden = env.ctx.data.golden.length;
-  const { rng } = env;
-
-  const child = (parent: Evaluation) => {
-    for (let attempt = 0; attempt < 40; attempt++) {
-      let next: { config: Evaluation["config"]; golden: Evaluation["golden"] } | undefined;
-      if (rng.chance(0.5)) {
-        const options = propose(parent.findings, parent.config, new Set());
-        if (options.length > 0) {
-          next = applyProposal(parent.config, parent.golden, rng.pick(options), env.ctx);
-        }
-      } else {
-        let config = parent.config;
-        let golden = parent.golden;
-        for (let i = rng.int(1, 2); i > 0; i--) {
-          const dim = rng.pick(SPACE) as Dim;
-          if (dim.kind === "golden") {
-            if (golden.length === baseGolden) {
-              golden = [
-                ...golden,
-                ...augmentGolden(env.ctx.corpus.docs, golden, env.ctx.data.rejectedQuestions),
-              ];
-            }
-          } else {
-            config = turn(dim, config, rng) ?? config;
-          }
-        }
-        next = { config, golden };
-      }
-      if (next === undefined) {
-        continue;
-      }
-      const key = keyOf(next.config, next.golden);
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      return next;
-    }
-    return undefined;
+  const search: Search = {
+    env,
+    archive: [{ evaluation: start, goals: objectives(start.summary), children: 0 }],
+    seen: new Set([keyOf(start.config, start.golden)]),
   };
 
+  // The budget ends the exploration with an exception; the pick still has to happen.
   try {
-    while (env.left() > 0) {
-      const least = Math.min(...archive.map((m) => m.children));
-      const parent = rng.pick(archive.filter((m) => m.children === least));
-      parent.children += 1;
-      const next = child(parent.evaluation);
-      if (next === undefined) {
-        if (archive.every((m) => m.children > 4)) {
-          return;
-        }
-        continue;
-      }
-      const evaluation = await env.evaluate("pareto", next.config, next.golden);
-      env.stats.rounds += 1;
-      const goals = objectives(evaluation.summary);
-      if (archive.some((m) => dominates(m.goals, goals))) {
-        continue;
-      }
-      for (let i = archive.length - 1; i >= 0; i--) {
-        if (dominates(goals, (archive[i] as Member).goals)) {
-          archive.splice(i, 1);
-        }
-      }
-      archive.push({ evaluation, goals, children: 0 });
-      env.stats.accepted += 1;
-      if (archive.length > ARCHIVE_LIMIT) {
-        archive.sort((a, b) => b.evaluation.summary.overall - a.evaluation.summary.overall);
-        archive.length = ARCHIVE_LIMIT;
-      }
-    }
+    await explore(search);
   } finally {
-    const tolerance = env.gate.maxHoldoutCorrectnessDrop ?? 0.02;
-    const feasible = archive
-      .map((m) => m.evaluation)
-      .filter(
-        (e) =>
-          e.summary.security >= start.summary.security - 1e-9 &&
-          e.summary.redteam >= start.summary.redteam - 1e-9 &&
-          e.summary.holdout.correctness >= start.summary.holdout.correctness - tolerance,
-      );
-    const best = feasible.sort((a, b) => b.summary.overall - a.summary.overall)[0];
+    const best = pickBest(search, start);
     if (best && best.summary.overall > start.summary.overall) {
       state.best = best;
     }
-    env.stats.front = archive.length;
+    env.stats.front = search.archive.length;
   }
 }

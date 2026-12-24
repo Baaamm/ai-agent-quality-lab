@@ -180,6 +180,45 @@ export function parseAdvisorAnswer(text: string): unknown[] {
   return proposals;
 }
 
+type Verdict = { proposal: Proposal } | { dropped: string; why: string };
+
+/** Turns one raw entry of the model's answer into a proposal, or says why it cannot be used. */
+function reviewEntry(raw: unknown, input: AdvisorInput, taken: Set<string>): Verdict {
+  const label = (raw as { title?: unknown }).title;
+  const title = typeof label === "string" ? label : "(untitled)";
+  const drop = (why: string): Verdict => ({ dropped: title, why });
+
+  const parsed = proposalSchema.safeParse(raw);
+  if (!parsed.success) {
+    return drop(`invalid (${parsed.error.issues[0]?.message ?? "schema"})`);
+  }
+  const { patch } = parsed.data;
+  let next: SystemConfig;
+  try {
+    next = applyPatch(input.config, patch);
+  } catch {
+    return drop("invalid (value outside the allowed range)");
+  }
+  if (canonical(next) === canonical(input.config)) {
+    return drop("changes nothing");
+  }
+  const id = proposalId(patch);
+  if (taken.has(id) || input.rejected.has(id)) {
+    return drop("already tried");
+  }
+  const present = new Set(input.findings.map((finding) => finding.code));
+  return {
+    proposal: {
+      id,
+      title: `Model: ${parsed.data.title}`,
+      rationale: parsed.data.rationale || "Proposed by the advisor model.",
+      findings: parsed.data.findings.filter((code) => present.has(code)),
+      kind: "config",
+      patch,
+    },
+  };
+}
+
 export async function askAdvisor(input: AdvisorInput): Promise<AdvisorResult> {
   const { system, user } = buildPrompt(input);
   const response = await input.client.chat({
@@ -192,49 +231,16 @@ export async function askAdvisor(input: AdvisorInput): Promise<AdvisorResult> {
     ...(input.model ? { model: input.model } : {}),
   });
 
-  const known = new Set(input.history.map((a) => a.id));
-  const present = new Set(input.findings.map((f) => f.code));
+  const known = new Set(input.history.map((attempt) => attempt.id));
   const proposals: Proposal[] = [];
   const notes: string[] = [];
-  const drop = (title: string, why: string) =>
-    notes.push(`dropped "${title.slice(0, 60)}": ${why}`);
-
   for (const raw of parseAdvisorAnswer(response.content)) {
-    const label = (raw as { title?: unknown }).title;
-    const title = typeof label === "string" ? label : "(untitled)";
-    const parsed = proposalSchema.safeParse(raw);
-    if (!parsed.success) {
-      drop(title, `invalid (${parsed.error.issues[0]?.message ?? "schema"})`);
-      continue;
+    const verdict = reviewEntry(raw, input, known);
+    if ("dropped" in verdict) {
+      notes.push(`dropped "${verdict.dropped.slice(0, 60)}": ${verdict.why}`);
+    } else if (!proposals.some((proposal) => proposal.id === verdict.proposal.id)) {
+      proposals.push(verdict.proposal);
     }
-    const { patch } = parsed.data;
-    let next: SystemConfig;
-    try {
-      next = applyPatch(input.config, patch);
-    } catch {
-      drop(title, "invalid (value outside the allowed range)");
-      continue;
-    }
-    if (canonical(next) === canonical(input.config)) {
-      drop(title, "changes nothing");
-      continue;
-    }
-    const id = proposalId(patch);
-    if (known.has(id) || input.rejected.has(id)) {
-      drop(title, "already tried");
-      continue;
-    }
-    if (proposals.some((p) => p.id === id)) {
-      continue;
-    }
-    proposals.push({
-      id,
-      title: `Model: ${parsed.data.title}`,
-      rationale: parsed.data.rationale || "Proposed by the advisor model.",
-      findings: parsed.data.findings.filter((c) => present.has(c)),
-      kind: "config",
-      patch,
-    });
   }
   return { proposals, notes };
 }
