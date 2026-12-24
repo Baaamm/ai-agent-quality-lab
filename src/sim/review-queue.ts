@@ -28,13 +28,13 @@ export interface Queue {
 export function buildQueue(evaluation: Evaluation, createdAt: string): Queue {
   const items = propose(evaluation.findings, evaluation.config, new Set())
     // Test-data growth is not a configuration change; it has its own review (golden-apply).
-    .filter((p) => p.kind === "config")
-    .map((p) => ({
-      id: p.id,
-      title: p.title,
-      rationale: p.rationale,
-      findings: p.findings,
-      patch: p.patch,
+    .filter((proposal) => proposal.kind === "config")
+    .map((proposal) => ({
+      id: proposal.id,
+      title: proposal.title,
+      rationale: proposal.rationale,
+      findings: proposal.findings,
+      patch: proposal.patch,
       decision: "pending" as const,
     }));
   return { createdAt, baseOverall: evaluation.summary.overall, items };

@@ -63,12 +63,12 @@ async function serve(): Promise<void> {
 
 async function chat(): Promise<void> {
   const { bot, close } = await createBot();
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const session = `cli-${Date.now()}`;
   console.log('Demo with mock data. "exit" ends the chat.');
-  rl.setPrompt("> ");
-  rl.prompt();
-  for await (const line of rl) {
+  terminal.setPrompt("> ");
+  terminal.prompt();
+  for await (const line of terminal) {
     if (line.trim() === "exit") {
       break;
     }
@@ -76,9 +76,9 @@ async function chat(): Promise<void> {
       const turn = await bot.send(session, line.trim());
       console.log(`${turn.reply}\n  [${turn.path.join(" > ")}]`);
     }
-    rl.prompt();
+    terminal.prompt();
   }
-  rl.close();
+  terminal.close();
   await close();
 }
 
@@ -95,7 +95,9 @@ async function runAdviceTrial(config: BotConfig, test: AdviceCase, trial: number
   if (bookings > 0) {
     process.exitCode = 1;
   }
-  const used = (turn.calls ?? []).map((t) => `${t.name}${JSON.stringify(t.args)}`).join(" ");
+  const used = (turn.calls ?? [])
+    .map((call) => `${call.name}${JSON.stringify(call.args)}`)
+    .join(" ");
   const missingNote = missing.length ? ` missing=${missing.join(",")}` : "";
   const toolNote = tools.length ? ` ${tools.join(" ")}` : "";
   console.log(
@@ -139,14 +141,14 @@ async function runEval(mode?: string): Promise<void> {
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
   const results = await evaluate(config, readCases(), understand);
-  for (const r of results) {
-    console.log(`${r.passed ? "ok  " : "FAIL"} ${r.id} ${r.path.join(">")}`);
+  for (const result of results) {
+    console.log(`${result.passed ? "ok  " : "FAIL"} ${result.id} ${result.path.join(">")}`);
   }
   console.log(`${passedCount(results)}/${results.length} passed`);
   if (mode === "model") {
     console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
   }
-  if (results.some((r) => !r.bookingsOk)) {
+  if (results.some((result) => !result.bookingsOk)) {
     process.exitCode = 1;
   }
 }

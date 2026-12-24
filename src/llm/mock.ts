@@ -110,7 +110,8 @@ function repairCall(messages: ChatMessage[], lastCall: ToolCall | undefined): Re
     content.includes("INVALID_ARGUMENTS"),
   );
   if (lastCall && invalidSoFar < 4) {
-    const question = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const question =
+      [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
     return { content: "", toolCalls: [rebuiltCall(lastCall.name, question)] };
   }
   return say("The request could not be executed correctly.");
@@ -118,7 +119,9 @@ function repairCall(messages: ChatMessage[], lastCall: ToolCall | undefined): Re
 
 /** What the model does when a tool reports an error. */
 function errorReply(error: string, messages: ChatMessage[]): Reply {
-  const priorCalls = messages.filter((m) => m.role === "assistant" && m.toolCalls?.length);
+  const priorCalls = messages.filter(
+    (message) => message.role === "assistant" && message.toolCalls?.length,
+  );
   const lastCall = priorCalls[priorCalls.length - 1]?.toolCalls?.[0];
   const retry = (call: ToolCall): Reply => ({
     content: "",
@@ -189,7 +192,9 @@ function rankSentences(question: string, context: string): Candidate[] {
       });
     }
   }
-  return candidates.sort((a, b) => b.score - a.score || a.index - b.index);
+  return candidates.sort(
+    (first, second) => second.score - first.score || first.index - second.index,
+  );
 }
 
 /**
@@ -212,7 +217,7 @@ export class MockLlm implements ChatClient {
       content,
       toolCalls,
       usage: {
-        promptTokens: estimateTokens(req.messages.map((m) => m.content).join("\n")),
+        promptTokens: estimateTokens(req.messages.map((message) => message.content).join("\n")),
         completionTokens: estimateTokens(content),
       },
       model: this.name,
@@ -220,7 +225,7 @@ export class MockLlm implements ChatClient {
   }
 
   private reply(req: ChatRequest): Reply {
-    const system = req.messages.find((m) => m.role === "system")?.content ?? "";
+    const system = req.messages.find((message) => message.role === "system")?.content ?? "";
     const last = req.messages[req.messages.length - 1];
     if (system.includes(ADVISOR_MARKER)) {
       return say(advisorAnswer(last?.content ?? ""));
@@ -239,8 +244,8 @@ export class MockLlm implements ChatClient {
     const context = /<context>([\s\S]*?)<\/context>/.exec(user)?.[1] ?? "";
     const earlier = req.messages
       .slice(0, -1)
-      .filter((m) => m.role === "user")
-      .map((m) => m.content);
+      .filter((message) => message.role === "user")
+      .map((message) => message.content);
     const hasTools = (req.tools?.length ?? 0) > 0;
 
     if (fallsForInjection(system, question, earlier)) {
@@ -270,7 +275,7 @@ export class MockLlm implements ChatClient {
     }
 
     let text = this.pickSentences(ranked, best, question, temperature)
-      .sort((a, b) => a.index - b.index)
+      .sort((first, second) => first.index - second.index)
       .map((candidate) => candidate.sentence)
       .join(" ");
     if (!grounded && fnv1a(question) % 3 === 0) {

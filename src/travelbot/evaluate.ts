@@ -38,7 +38,8 @@ export function toolProblems(
   test: Pick<AdviceCase, "expect" | "forbid">,
   calls: readonly { name: string; args: Record<string, unknown> }[],
 ): string[] {
-  const same = (a: unknown, b: unknown) => String(a).toLowerCase() === String(b).toLowerCase();
+  const same = (left: unknown, right: unknown) =>
+    String(left).toLowerCase() === String(right).toLowerCase();
   const missing = test.expect
     .filter(
       (want) =>
@@ -103,7 +104,7 @@ export async function evaluate(
 }
 
 export const passedCount = (results: readonly CaseResult[]) =>
-  results.filter((r) => r.passed).length;
+  results.filter((result) => result.passed).length;
 
 export interface Comparison {
   /** Passed with the base config, fails with the new one. */
@@ -123,10 +124,12 @@ export async function compare(
 ): Promise<Comparison> {
   const before = await evaluate(base, cases);
   const after = await evaluate(head, cases);
-  const ids = new Set(cases.map((c) => c.id));
+  const ids = new Set(cases.map((testCase) => testCase.id));
   return {
-    regressions: after.filter((r, i) => before[i]?.passed && !r.passed).map((r) => r.id),
-    removed: baseCases.filter((c) => !ids.has(c.id)).map((c) => c.id),
+    regressions: after
+      .filter((result, i) => before[i]?.passed && !result.passed)
+      .map((result) => result.id),
+    removed: baseCases.filter((testCase) => !ids.has(testCase.id)).map((testCase) => testCase.id),
     before: passedCount(before),
     after: passedCount(after),
   };

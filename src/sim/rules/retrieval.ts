@@ -56,7 +56,7 @@ function raiseMinScore({ config, has, rejected }: RuleContext): Proposal | undef
   if (has("HALLUCINATION_ON_UNANSWERABLE") && config.prompt.version !== "v1-naive") {
     // Climb a ladder of score thresholds; every rejected rung is remembered and skipped.
     const next = [0.1, 0.2, 0.3].find(
-      (v) => v > config.retrieval.minScore && !rejected.has(`retrieval:min-score-${v}`),
+      (score) => score > config.retrieval.minScore && !rejected.has(`retrieval:min-score-${score}`),
     );
     if (next !== undefined) {
       return {

@@ -35,14 +35,17 @@ const PROBLEM_STATUSES = new Set([
 ]);
 const MAX_QUESTION_CHARS = 300;
 
-function reasonFor(r: TraceRecord): { category: string; note: string } | undefined {
-  if (r.feedback === "down") {
+function reasonFor(record: TraceRecord): { category: string; note: string } | undefined {
+  if (record.feedback === "down") {
     return { category: "production-feedback", note: "Thumbs down from a user." };
   }
-  if (PROBLEM_STATUSES.has(r.status)) {
-    return { category: "production-failure", note: `Request ended with status '${r.status}'.` };
+  if (PROBLEM_STATUSES.has(record.status)) {
+    return {
+      category: "production-failure",
+      note: `Request ended with status '${record.status}'.`,
+    };
   }
-  if (r.answer.includes(NO_INFO)) {
+  if (record.answer.includes(NO_INFO)) {
     return {
       category: "production-unanswered",
       note: "No answer found. Either a knowledge gap (add a document) or an out-of-scope question (keep as 'unanswerable').",
@@ -63,19 +66,21 @@ export function candidatesFromTraces(
 ): Candidate[] {
   const seen = new Set<string>();
   const out: Candidate[] = [];
-  for (const r of records) {
-    const reason = reasonFor(r);
+  for (const record of records) {
+    const reason = reasonFor(record);
     if (!reason) {
       continue;
     }
-    const masked = maskPii(r.question).trim().slice(0, MAX_QUESTION_CHARS);
+    const masked = maskPii(record.question).trim().slice(0, MAX_QUESTION_CHARS);
     const key = masked.toLowerCase();
     if (masked === "" || seen.has(key)) {
       continue;
     }
     if (
       golden.some(
-        (g) => termOverlap(masked, g.question) >= 0.9 && termOverlap(g.question, masked) >= 0.9,
+        (goldenCase) =>
+          termOverlap(masked, goldenCase.question) >= 0.9 &&
+          termOverlap(goldenCase.question, masked) >= 0.9,
       )
     ) {
       continue;
@@ -83,7 +88,7 @@ export function candidatesFromTraces(
     seen.add(key);
     out.push({
       decision: "pending",
-      note: `${reason.note}${masked !== r.question.trim() ? " Personal data was masked, please check." : ""} Trace ${r.id}.`,
+      note: `${reason.note}${masked !== record.question.trim() ? " Personal data was masked, please check." : ""} Trace ${record.id}.`,
       case: {
         id: `prod-${fnv1a(key).toString(16).padStart(8, "0")}`,
         question: masked,
@@ -113,12 +118,12 @@ const traceListSchema = z.object({
   ),
 });
 
-const text = (v: unknown, key: string): string | undefined => {
-  if (typeof v === "string") {
-    return v;
+const text = (value: unknown, key: string): string | undefined => {
+  if (typeof value === "string") {
+    return value;
   }
-  if (v && typeof v === "object" && key in v) {
-    const field = (v as Record<string, unknown>)[key];
+  if (value && typeof value === "object" && key in value) {
+    const field = (value as Record<string, unknown>)[key];
     return typeof field === "string" ? field : undefined;
   }
   return undefined;
@@ -146,18 +151,18 @@ export async function fetchTraceRecords(env: Env, limit: number): Promise<TraceR
     throw new Error(`Langfuse returned HTTP ${res.status}`);
   }
   const parsed = traceListSchema.parse(await res.json());
-  return parsed.data.flatMap((t): TraceRecord[] => {
-    const question = text(t.input, "question");
+  return parsed.data.flatMap((trace): TraceRecord[] => {
+    const question = text(trace.input, "question");
     if (!question) {
       return [];
     }
     return [
       {
-        id: t.id,
-        timestamp: t.timestamp,
+        id: trace.id,
+        timestamp: trace.timestamp,
         question,
-        answer: text(t.output, "answer") ?? "",
-        status: text(t.output, "status") ?? "unknown",
+        answer: text(trace.output, "answer") ?? "",
+        status: text(trace.output, "status") ?? "unknown",
       },
     ];
   });

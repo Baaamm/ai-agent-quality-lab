@@ -96,7 +96,9 @@ const BY_FINDING: Array<[string[], string, Patch]> = [
 
 export function advisorAnswer(prompt: string): string {
   const findings = /<findings>([\s\S]*?)<\/findings>/.exec(prompt)?.[1] ?? "";
-  const codes = new Set([...findings.matchAll(/^- ([A-Z][A-Z0-9_]+)/gm)].map((m) => m[1] ?? ""));
+  const codes = new Set(
+    [...findings.matchAll(/^- ([A-Z][A-Z0-9_]+)/gm)].map((match) => match[1] ?? ""),
+  );
   const firstRound = /<history>\s*none\s*<\/history>/.test(prompt);
 
   const proposals: Array<Record<string, unknown>> = [];
@@ -117,7 +119,7 @@ export function advisorAnswer(prompt: string): string {
     );
   }
   for (const [triggers, title, patch] of BY_FINDING) {
-    const hit = triggers.filter((t) => codes.has(t));
+    const hit = triggers.filter((trigger) => codes.has(trigger));
     if (hit.length > 0) {
       proposals.push({
         title,

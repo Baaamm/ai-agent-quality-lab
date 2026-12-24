@@ -29,7 +29,9 @@ export class BotMetrics {
   render(): string {
     return [
       "# TYPE travelbot_node_total counter",
-      ...[...this.nodes].sort().map(([n, v]) => `travelbot_node_total{node="${n}"} ${v}`),
+      ...[...this.nodes]
+        .sort()
+        .map(([node, count]) => `travelbot_node_total{node="${node}"} ${count}`),
       "# TYPE travelbot_errors_total counter",
       `travelbot_errors_total ${this.errors}`,
       "# TYPE travelbot_llm_total counter",
@@ -37,7 +39,7 @@ export class BotMetrics {
       `travelbot_llm_total{result="fallback"} ${llmStats.fallback}`,
       "# TYPE travelbot_turn_duration_seconds histogram",
       ...BUCKETS.map(
-        (b, i) => `travelbot_turn_duration_seconds_bucket{le="${b}"} ${this.buckets[i]}`,
+        (bound, i) => `travelbot_turn_duration_seconds_bucket{le="${bound}"} ${this.buckets[i]}`,
       ),
       `travelbot_turn_duration_seconds_bucket{le="+Inf"} ${this.count}`,
       `travelbot_turn_duration_seconds_sum ${this.sum}`,

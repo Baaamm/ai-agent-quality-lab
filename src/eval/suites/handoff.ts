@@ -27,7 +27,8 @@ const ROUTES: Array<{ id: string; question: string; expected: SpecialistName[] }
   { id: "h-route-both", question: BOTH_Q, expected: ["complaints", "handbook"] },
 ];
 
-const same = (a: readonly string[], b: readonly string[]) => a.join(">") === b.join(">");
+const same = (actual: readonly string[], expected: readonly string[]) =>
+  actual.join(">") === expected.join(">");
 
 /** A check and, if it failed, the finding it points to. */
 interface Probe {

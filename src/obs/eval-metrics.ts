@@ -56,8 +56,8 @@ export function renderEvalMetrics(input: EvalMetricsInput): string {
   }
 
   const bySeverity = new Map<string, number>();
-  for (const f of input.findings) {
-    bySeverity.set(f.severity, (bySeverity.get(f.severity) ?? 0) + 1);
+  for (const finding of input.findings) {
+    bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1);
   }
   lines.push("# HELP llm_eval_lab_findings Open findings of the last evaluation by severity.");
   lines.push("# TYPE llm_eval_lab_findings gauge");

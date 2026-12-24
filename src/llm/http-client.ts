@@ -61,7 +61,7 @@ function parseArguments(raw: string | Record<string, unknown>): { parsed: unknow
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Minimal OpenAI-compatible client over plain HTTP (fetch). Works with Ollama and LiteLLM. */
 export class HttpLlmClient implements ChatClient, Embedder {
@@ -82,26 +82,30 @@ export class HttpLlmClient implements ChatClient, Embedder {
       model: request.model ?? this.options.model,
       temperature: request.temperature ?? 0,
       ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
-      messages: request.messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        ...(m.name !== undefined ? { name: m.name } : {}),
-        ...(m.toolCallId !== undefined ? { tool_call_id: m.toolCallId } : {}),
-        ...(m.toolCalls !== undefined
+      messages: request.messages.map((message) => ({
+        role: message.role,
+        content: message.content,
+        ...(message.name !== undefined ? { name: message.name } : {}),
+        ...(message.toolCallId !== undefined ? { tool_call_id: message.toolCallId } : {}),
+        ...(message.toolCalls !== undefined
           ? {
-              tool_calls: m.toolCalls.map((c) => ({
-                id: c.id,
+              tool_calls: message.toolCalls.map((call) => ({
+                id: call.id,
                 type: "function",
-                function: { name: c.name, arguments: c.rawArguments },
+                function: { name: call.name, arguments: call.rawArguments },
               })),
             }
           : {}),
       })),
       ...(request.tools !== undefined && request.tools.length > 0
         ? {
-            tools: request.tools.map((t) => ({
+            tools: request.tools.map((tool) => ({
               type: "function",
-              function: { name: t.name, description: t.description, parameters: t.parameters },
+              function: {
+                name: tool.name,
+                description: tool.description,
+                parameters: tool.parameters,
+              },
             })),
           }
         : {}),
@@ -115,11 +119,11 @@ export class HttpLlmClient implements ChatClient, Embedder {
     if (choice === undefined) {
       throw new LlmError("Empty choices", false);
     }
-    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map((c, i) => {
-      const args = parseArguments(c.function.arguments);
+    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map((call, i) => {
+      const args = parseArguments(call.function.arguments);
       return {
-        id: c.id ?? `call_${i}`,
-        name: c.function.name,
+        id: call.id ?? `call_${i}`,
+        name: call.function.name,
         arguments: args.parsed,
         rawArguments: args.raw,
       };

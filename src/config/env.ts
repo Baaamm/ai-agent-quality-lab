@@ -3,7 +3,7 @@ import { z } from "zod";
 const optionalString = z
   .string()
   .optional()
-  .transform((v) => (v === undefined || v === "" ? undefined : v));
+  .transform((value) => (value === undefined || value === "" ? undefined : value));
 
 const schema = z.object({
   LLM_BASE_URL: z.string().default("http://localhost:11434/v1"),

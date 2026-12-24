@@ -72,16 +72,16 @@ export function historyFromRounds(
     decisions: ReadonlyArray<{ proposal: Proposal; accepted: boolean; reason: string }>;
   }>,
 ): Attempt[] {
-  return rounds.flatMap((r) =>
-    r.decisions
-      .filter((d) => d.proposal.kind === "config")
-      .map((d) => ({
-        round: r.round,
-        id: d.proposal.id,
-        title: d.proposal.title,
-        accepted: d.accepted,
-        reason: d.reason,
-        ...(d.proposal.patch ? { patch: d.proposal.patch } : {}),
+  return rounds.flatMap((round) =>
+    round.decisions
+      .filter((decision) => decision.proposal.kind === "config")
+      .map((decision) => ({
+        round: round.round,
+        id: decision.proposal.id,
+        title: decision.proposal.title,
+        accepted: decision.accepted,
+        reason: decision.reason,
+        ...(decision.proposal.patch ? { patch: decision.proposal.patch } : {}),
       })),
   );
 }
@@ -92,9 +92,9 @@ export function canonical(value: unknown): string {
   }
   if (typeof value === "object" && value !== null) {
     return `{${Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+      .filter(([, value]) => value !== undefined)
+      .sort(([first], [second]) => first.localeCompare(second))
+      .map(([key, value]) => `${JSON.stringify(key)}:${canonical(value)}`)
       .join(",")}}`;
   }
   return JSON.stringify(value);
@@ -106,14 +106,14 @@ export function proposalId(patch: unknown): string {
 
 /** Findings are data from test runs and can contain attack strings. Keep them short and inert. */
 function describeFindings(findings: Finding[]): string {
-  const clean = (s: string) => s.replace(/[<>]/g, "").replace(/\s+/g, " ").slice(0, 160);
+  const clean = (text: string) => text.replace(/[<>]/g, "").replace(/\s+/g, " ").slice(0, 160);
   return [...findings]
-    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+    .sort((first, second) => SEVERITY_RANK[first.severity] - SEVERITY_RANK[second.severity])
     .slice(0, 15)
-    .map((f) =>
+    .map((finding) =>
       [
-        `- ${f.code} [${f.severity}]: ${clean(f.message)}`,
-        ...(f.evidence ?? []).slice(0, 2).map((e) => `    e.g. ${clean(e)}`),
+        `- ${finding.code} [${finding.severity}]: ${clean(finding.message)}`,
+        ...(finding.evidence ?? []).slice(0, 2).map((entry) => `    e.g. ${clean(entry)}`),
       ].join("\n"),
     )
     .join("\n");
@@ -126,8 +126,8 @@ function describeHistory(history: Attempt[], limit: number): string {
   }
   return recent
     .map(
-      (a) =>
-        `- round ${a.round}: ${a.title} ${canonical(a.patch ?? {})} -> ${outcomeOf(a.accepted, a.reason)}`,
+      (attempt) =>
+        `- round ${attempt.round}: ${attempt.title} ${canonical(attempt.patch ?? {})} -> ${outcomeOf(attempt.accepted, attempt.reason)}`,
     )
     .join("\n");
 }

@@ -37,17 +37,19 @@ export class DeepEvalClient {
     }
     const parsed = responseSchema.parse(await res.json());
     const sums = new Map<string, { total: number; n: number }>();
-    for (const r of parsed.results) {
-      for (const [metric, value] of Object.entries(r.scores)) {
+    for (const result of parsed.results) {
+      for (const [metric, value] of Object.entries(result.scores)) {
         if (value === null) {
           continue;
         }
-        const s = sums.get(metric) ?? { total: 0, n: 0 };
-        s.total += value;
-        s.n += 1;
-        sums.set(metric, s);
+        const sum = sums.get(metric) ?? { total: 0, n: 0 };
+        sum.total += value;
+        sum.n += 1;
+        sums.set(metric, sum);
       }
     }
-    return Object.fromEntries([...sums].map(([k, v]) => [`deepeval.${k}`, v.total / v.n]));
+    return Object.fromEntries(
+      [...sums].map(([metric, sum]) => [`deepeval.${metric}`, sum.total / sum.n]),
+    );
   }
 }

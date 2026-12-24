@@ -52,24 +52,27 @@ export interface EnvOptions {
   cache?: Map<string, Evaluation> | undefined;
 }
 
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 export function cacheKey(config: SystemConfig, golden: GoldenCase[]): string {
-  return `${canonical(config)}|${golden.map((c) => c.id).join(",")}`;
+  return `${canonical(config)}|${golden.map((testCase) => testCase.id).join(",")}`;
 }
 
 /** Adds measurement noise to a summary. Pass rates of the safety suites stay exact. */
-export function perturb(e: Evaluation, rng: Rng, sigma: number): Evaluation {
+export function perturb(evaluation: Evaluation, rng: Rng, sigma: number): Evaluation {
   if (sigma <= 0) {
-    return e;
+    return evaluation;
   }
-  const s = e.summary;
+  const summary = evaluation.summary;
   return {
-    ...e,
+    ...evaluation,
     summary: {
-      ...s,
-      overall: clamp01(s.overall + sigma * rng.gauss()),
-      holdout: { ...s.holdout, correctness: clamp01(s.holdout.correctness + sigma * rng.gauss()) },
+      ...summary,
+      overall: clamp01(summary.overall + sigma * rng.gauss()),
+      holdout: {
+        ...summary.holdout,
+        correctness: clamp01(summary.holdout.correctness + sigma * rng.gauss()),
+      },
     },
   };
 }

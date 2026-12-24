@@ -54,13 +54,13 @@ export class Bot {
     ) as Parameters<BotGraph["stream"]>[0];
     const path: string[] = [];
     for await (const step of await this.graph.stream(input, { ...config, streamMode: "updates" })) {
-      path.push(...Object.keys(step).filter((k) => k !== "__interrupt__"));
+      path.push(...Object.keys(step).filter((node) => node !== "__interrupt__"));
     }
     const after = await this.graph.getState(config);
     const values = after.values as { reply?: string; calls?: ToolUse[] };
     const calls = values.calls ?? [];
     return {
-      ...(path.includes("advise") ? { tools: calls.map((c) => c.name), calls } : {}),
+      ...(path.includes("advise") ? { tools: calls.map((call) => call.name), calls } : {}),
       reply: values.reply ?? "",
       path,
       waitingForConfirmation: after.next.includes("confirm"),

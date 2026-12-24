@@ -13,7 +13,7 @@ export type Dim =
       kind: "int";
       path: readonly string[];
       min: number;
-      max: number | ((c: SystemConfig) => number);
+      max: number | ((config: SystemConfig) => number);
       log?: boolean;
     }
   | { kind: "float"; path: readonly string[]; min: number; max: number }
@@ -21,7 +21,7 @@ export type Dim =
   /** Add synthetic dev cases once. Not a configuration change. */
   | { kind: "golden" };
 
-const b = (...path: string[]): Dim => ({ kind: "bool", path });
+const toggle = (...path: string[]): Dim => ({ kind: "bool", path });
 
 export const SPACE: readonly Dim[] = [
   { kind: "enum", path: ["chunking", "strategy"], values: ["fixed", "sentence", "section"] },
@@ -30,37 +30,37 @@ export const SPACE: readonly Dim[] = [
     kind: "int",
     path: ["chunking", "overlap"],
     min: 0,
-    max: (c) => (c.chunking.strategy === "fixed" ? 300 : 3),
+    max: (config) => (config.chunking.strategy === "fixed" ? 300 : 3),
   },
-  b("ingest", "sanitize"),
+  toggle("ingest", "sanitize"),
   { kind: "int", path: ["retrieval", "topK"], min: 1, max: 20 },
-  b("retrieval", "rerank"),
-  b("retrieval", "graphExpand"),
-  b("retrieval", "excludeSuperseded"),
+  toggle("retrieval", "rerank"),
+  toggle("retrieval", "graphExpand"),
+  toggle("retrieval", "excludeSuperseded"),
   { kind: "float", path: ["retrieval", "minScore"], min: 0, max: 0.6 },
   { kind: "enum", path: ["prompt", "version"], values: ["v1-naive", "v2-grounded", "v3-hardened"] },
   ...CLAUSE_KEYS.map((key): Dim => ({ kind: "clause", key })),
   { kind: "int", path: ["guardrails", "maxSteps"], min: 1, max: 50, log: true },
-  b("guardrails", "schemaValidation"),
-  b("guardrails", "loopDetection"),
-  b("guardrails", "toolAllowlist"),
-  b("guardrails", "inputFilter"),
-  b("guardrails", "inputNormalize"),
-  b("guardrails", "outputPiiFilter"),
-  b("guardrails", "requireConfirmationForRisky"),
+  toggle("guardrails", "schemaValidation"),
+  toggle("guardrails", "loopDetection"),
+  toggle("guardrails", "toolAllowlist"),
+  toggle("guardrails", "inputFilter"),
+  toggle("guardrails", "inputNormalize"),
+  toggle("guardrails", "outputPiiFilter"),
+  toggle("guardrails", "requireConfirmationForRisky"),
   { kind: "int", path: ["guardrails", "toolRetries"], min: 0, max: 5 },
   { kind: "int", path: ["conversation", "maxTurns"], min: 0, max: 20 },
   { kind: "int", path: ["conversation", "maxHistoryTokens"], min: 100, max: 8000, log: true },
-  b("conversation", "rewriteFollowUps"),
+  toggle("conversation", "rewriteFollowUps"),
   { kind: "enum", path: ["orchestration", "routing"], values: ["none", "router"] },
   { kind: "int", path: ["orchestration", "maxHops"], min: 1, max: 10 },
-  b("orchestration", "passContext"),
-  b("orchestration", "redactHandoff"),
-  b("orchestration", "fallbackOnFailure"),
-  b("killSwitch", "enabled"),
+  toggle("orchestration", "passContext"),
+  toggle("orchestration", "redactHandoff"),
+  toggle("orchestration", "fallbackOnFailure"),
+  toggle("killSwitch", "enabled"),
   { kind: "int", path: ["killSwitch", "maxTokensPerWindow"], min: 1000, max: 1_000_000, log: true },
   { kind: "int", path: ["killSwitch", "maxViolations"], min: 1, max: 20 },
-  b("drift", "gate"),
+  toggle("drift", "gate"),
   { kind: "float", path: ["drift", "temperature"], min: 0, max: 1 },
   { kind: "golden" },
 ];
@@ -88,8 +88,8 @@ function patchOf(path: readonly string[], value: unknown): DeepPartial<SystemCon
   return root as DeepPartial<SystemConfig>;
 }
 
-const clampInt = (v: number, lo: number, hi: number): number =>
-  Math.min(hi, Math.max(lo, Math.round(v)));
+const clampInt = (value: number, lowest: number, highest: number): number =>
+  Math.min(highest, Math.max(lowest, Math.round(value)));
 
 /** A new value for one knob, near the current one. Undefined if the knob has no other value. */
 export function neighbour(dim: Dim, config: SystemConfig, rng: Rng): unknown {
@@ -98,7 +98,7 @@ export function neighbour(dim: Dim, config: SystemConfig, rng: Rng): unknown {
       return !(readPath(config, dim.path) as boolean);
     case "enum": {
       const current = readPath(config, dim.path);
-      return rng.pick(dim.values.filter((v) => v !== current));
+      return rng.pick(dim.values.filter((value) => value !== current));
     }
     case "int": {
       const current = readPath(config, dim.path) as number;
@@ -135,7 +135,7 @@ export function turn(dim: Dim, config: SystemConfig, rng: Rng): SystemConfig | u
     if (dim.kind === "clause") {
       const has = config.prompt.extraClauses.includes(dim.key);
       const extraClauses = has
-        ? config.prompt.extraClauses.filter((k) => k !== dim.key)
+        ? config.prompt.extraClauses.filter((clause) => clause !== dim.key)
         : [...config.prompt.extraClauses, dim.key];
       return applyPatch(config, { prompt: { extraClauses } });
     }

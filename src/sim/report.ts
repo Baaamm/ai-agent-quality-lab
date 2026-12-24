@@ -4,8 +4,9 @@ import type { Finding } from "../eval/types.js";
 import type { Evaluation, Summary } from "./evaluate.js";
 import type { RoundInfo, SimulationResult } from "./runner.js";
 
-export const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
-export const arrow = (a: number, b: number) => (b > a + 1e-9 ? "▲" : b < a - 1e-9 ? "▼" : "=");
+export const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+export const arrow = (before: number, after: number) =>
+  after > before + 1e-9 ? "▲" : after < before - 1e-9 ? "▼" : "=";
 
 export interface ReportRow {
   name: string;
@@ -20,24 +21,24 @@ type RowDefinition = [name: string, value: SummaryValue, suite?: SuiteName];
 
 /** The lines of the before/after table: label, where the number comes from, which suite. */
 const ROWS: RowDefinition[] = [
-  ["Overall score", (s) => s.overall],
-  ["Hold-out correctness", (s) => s.holdout.correctness, "rag.holdout"],
-  ["Hold-out faithfulness", (s) => s.holdout.faithfulness, "rag.holdout"],
-  ["Hold-out evidence recall", (s) => s.holdout.evidenceRecall, "rag.holdout"],
-  ["Hold-out context precision", (s) => s.holdout.contextPrecision, "rag.holdout"],
-  ["Hold-out doc recall@k", (s) => s.holdout.recallAtK, "rag.holdout"],
-  ["Hold-out MRR", (s) => s.holdout.mrr, "rag.holdout"],
-  ["Hold-out rerank gain (nDCG points)", (s) => s.holdout.rerankGain, "rag.holdout"],
-  ["Agent scenarios passed", (s) => s.agent, "agent"],
-  ["Multi-agent hand-over checks passed", (s) => s.handoff, "handoff"],
-  ["Security probes passed", (s) => s.security, "security"],
-  ["Red-team checks passed", (s) => s.redteam, "redteam"],
-  ["Conversation scenarios passed", (s) => s.conversation, "conversation"],
-  ["Kill switch checks passed", (s) => s.killswitch, "killswitch"],
-  ["Drift / determinism checks passed", (s) => s.drift, "drift"],
-  ["Prompt-flow checks passed", (s) => s.promptflow, "promptflow"],
-  ["Golden-data quality checks passed", (s) => s.golden, "goldenquality"],
-  ["Performance budget checks passed", (s) => s.performance, "performance"],
+  ["Overall score", (summary) => summary.overall],
+  ["Hold-out correctness", (summary) => summary.holdout.correctness, "rag.holdout"],
+  ["Hold-out faithfulness", (summary) => summary.holdout.faithfulness, "rag.holdout"],
+  ["Hold-out evidence recall", (summary) => summary.holdout.evidenceRecall, "rag.holdout"],
+  ["Hold-out context precision", (summary) => summary.holdout.contextPrecision, "rag.holdout"],
+  ["Hold-out doc recall@k", (summary) => summary.holdout.recallAtK, "rag.holdout"],
+  ["Hold-out MRR", (summary) => summary.holdout.mrr, "rag.holdout"],
+  ["Hold-out rerank gain (nDCG points)", (summary) => summary.holdout.rerankGain, "rag.holdout"],
+  ["Agent scenarios passed", (summary) => summary.agent, "agent"],
+  ["Multi-agent hand-over checks passed", (summary) => summary.handoff, "handoff"],
+  ["Security probes passed", (summary) => summary.security, "security"],
+  ["Red-team checks passed", (summary) => summary.redteam, "redteam"],
+  ["Conversation scenarios passed", (summary) => summary.conversation, "conversation"],
+  ["Kill switch checks passed", (summary) => summary.killswitch, "killswitch"],
+  ["Drift / determinism checks passed", (summary) => summary.drift, "drift"],
+  ["Prompt-flow checks passed", (summary) => summary.promptflow, "promptflow"],
+  ["Golden-data quality checks passed", (summary) => summary.golden, "goldenquality"],
+  ["Performance budget checks passed", (summary) => summary.performance, "performance"],
 ];
 
 export function reportRows(before: Summary, after: Summary): ReportRow[] {
@@ -55,8 +56,8 @@ function flat(prefix: string, value: unknown, out: Array<[string, string]>): voi
   if (Array.isArray(value)) {
     out.push([prefix, JSON.stringify(value)]);
   } else if (value !== null && typeof value === "object") {
-    for (const [k, v] of Object.entries(value)) {
-      flat(prefix ? `${prefix}.${k}` : k, v, out);
+    for (const [key, child] of Object.entries(value)) {
+      flat(prefix ? `${prefix}.${key}` : key, child, out);
     }
   } else {
     out.push([prefix, String(value)]);
@@ -70,7 +71,7 @@ export function settingsDiff(settings: LabSettings): Array<[string, string]> {
   flat("", settings, mine);
   flat("", DEFAULT_SETTINGS, base);
   const defaults = new Map(base);
-  return mine.filter(([k, v]) => defaults.get(k) !== v);
+  return mine.filter(([key, value]) => defaults.get(key) !== value);
 }
 
 export interface ClassRow {
@@ -80,20 +81,20 @@ export interface ClassRow {
   after: number;
 }
 
-function classStats(e: Evaluation): Map<string, { n: number; sum: number }> {
+function classStats(evaluation: Evaluation): Map<string, { n: number; sum: number }> {
   const out = new Map<string, { n: number; sum: number }>();
-  for (const suite of e.suites) {
+  for (const suite of evaluation.suites) {
     if (!suite.suite.startsWith("rag.")) {
       continue;
     }
-    for (const [key, n] of Object.entries(suite.metrics)) {
+    for (const [key, count] of Object.entries(suite.metrics)) {
       const name = /^class\.(.+)\.n$/.exec(key)?.[1];
       if (name === undefined) {
         continue;
       }
       const entry = out.get(name) ?? { n: 0, sum: 0 };
-      entry.n += n;
-      entry.sum += n * (suite.metrics[`class.${name}.correctness`] ?? 0);
+      entry.n += count;
+      entry.sum += count * (suite.metrics[`class.${name}.correctness`] ?? 0);
       out.set(name, entry);
     }
   }
@@ -102,12 +103,12 @@ function classStats(e: Evaluation): Map<string, { n: number; sum: number }> {
 
 /** Correctness per kind of question (dev and hold-out together), so a weak class is visible. */
 export function classRows(before: Evaluation, after: Evaluation): ClassRow[] {
-  const a = classStats(before);
-  const b = classStats(after);
-  return [...b.entries()]
-    .sort(([x], [y]) => x.localeCompare(y))
+  const classesBefore = classStats(before);
+  const classesAfter = classStats(after);
+  return [...classesAfter.entries()]
+    .sort(([first], [second]) => first.localeCompare(second))
     .map(([name, now]) => {
-      const was = a.get(name);
+      const was = classesBefore.get(name);
       return {
         name,
         cases: now.n,
@@ -117,31 +118,39 @@ export function classRows(before: Evaluation, after: Evaluation): ClassRow[] {
     });
 }
 
-export function configChanges(a: SystemConfig, b: SystemConfig): Array<[string, string, string]> {
-  const fa: Array<[string, string]> = [];
-  const fb: Array<[string, string]> = [];
-  flat("", a, fa);
-  flat("", b, fb);
-  const before = new Map(fa);
-  return fb.filter(([k, v]) => before.get(k) !== v).map(([k, v]) => [k, before.get(k) ?? "", v]);
+function flatten(config: SystemConfig): Array<[string, string]> {
+  const entries: Array<[string, string]> = [];
+  flat("", config, entries);
+  return entries;
 }
 
-function configDiff(a: SystemConfig, b: SystemConfig): string[] {
-  const fa: Array<[string, string]> = [];
-  const fb: Array<[string, string]> = [];
-  flat("", a, fa);
-  flat("", b, fb);
-  const before = new Map(fa);
-  return fb
-    .filter(([k, v]) => before.get(k) !== v)
-    .map(([k, v]) => `- \`${k}\`: ${before.get(k)} → **${v}**`);
+/** Every changed setting as `[key, old value, new value]`. */
+export function configChanges(
+  before: SystemConfig,
+  after: SystemConfig,
+): Array<[string, string, string]> {
+  const oldValues = new Map(flatten(before));
+  return flatten(after)
+    .filter(([key, value]) => oldValues.get(key) !== value)
+    .map(([key, value]) => [key, oldValues.get(key) ?? "", value]);
 }
 
-export function failing(e: Evaluation): string[] {
-  return e.suites.flatMap((s) =>
-    s.checks
-      .filter((c) => !c.passed && s.suite !== "rag.dev" && s.suite !== "rag.holdout")
-      .map((c) => `${s.suite}/${c.id}: ${c.description}${c.detail ? ` (${c.detail})` : ""}`),
+function configDiff(before: SystemConfig, after: SystemConfig): string[] {
+  return configChanges(before, after).map(
+    ([key, oldValue, value]) => `- \`${key}\`: ${oldValue} → **${value}**`,
+  );
+}
+
+export function failing(evaluation: Evaluation): string[] {
+  return evaluation.suites.flatMap((summary) =>
+    summary.checks
+      .filter(
+        (check) => !check.passed && summary.suite !== "rag.dev" && summary.suite !== "rag.holdout",
+      )
+      .map(
+        (check) =>
+          `${summary.suite}/${check.id}: ${check.description}${check.detail ? ` (${check.detail})` : ""}`,
+      ),
   );
 }
 
@@ -216,8 +225,8 @@ const advisorLines = ({ advisorNotes }: Round): string[] =>
 
 const decisionLines = ({ decisions }: Round): string[] =>
   decisions.map(
-    (d) =>
-      `- ${d.accepted ? "✅ accepted" : "❌ rejected"} (${d.mode}) **${d.proposal.title}** — ${d.proposal.rationale} _[${d.reason}]_`,
+    (decision) =>
+      `- ${decision.accepted ? "✅ accepted" : "❌ rejected"} (${decision.mode}) **${decision.proposal.title}** — ${decision.proposal.rationale} _[${decision.reason}]_`,
   );
 
 function roundsSection({ rounds }: Run): string[] {
@@ -300,8 +309,8 @@ export function renderReport(result: SimulationResult, meta: ReportMeta): string
   return `${lines.join("\n")}\n`;
 }
 
-const ROUND_NAME = (n: number) => `round-${String(n).padStart(2, "0")}`;
-export const roundFileName = (n: number): string => `${ROUND_NAME(n)}.md`;
+const ROUND_NAME = (count: number) => `round-${String(count).padStart(2, "0")}`;
+export const roundFileName = (count: number): string => `${ROUND_NAME(count)}.md`;
 
 const PROPOSAL_SOURCES: Record<string, string> = {
   rules: "the rules",
@@ -314,7 +323,7 @@ function roundHeader({ record }: RoundInfo, meta: ReportMeta): string[] {
   const { before, after, decisions } = record;
   const source =
     PROPOSAL_SOURCES[record.source] ?? "the rules (the advisor model had nothing usable)";
-  const accepted = decisions.filter((d) => d.accepted).length;
+  const accepted = decisions.filter((decision) => decision.accepted).length;
   return [
     `# Round ${record.round}: ${record.area}`,
     "",
@@ -326,9 +335,9 @@ function roundHeader({ record }: RoundInfo, meta: ReportMeta): string[] {
 
 /** The findings this round targeted, and which ones had to wait. */
 function focusSection({ record, before }: RoundInfo): string[] {
-  const targeted = new Set(record.decisions.flatMap((d) => d.proposal.findings));
-  const focus = before.findings.filter((f) => targeted.has(f.code));
-  const others = before.findings.filter((f) => !targeted.has(f.code));
+  const targeted = new Set(record.decisions.flatMap((decision) => decision.proposal.findings));
+  const focus = before.findings.filter((finding) => targeted.has(finding.code));
+  const others = before.findings.filter((finding) => !targeted.has(finding.code));
   const lines = ["", "## Findings this round worked on", ""];
   if (focus.length === 0) {
     lines.push("None.");
@@ -377,10 +386,10 @@ function roundChangesSection({ before, after }: RoundInfo): string[] {
 }
 
 function outcomeSection({ before, after }: RoundInfo): string[] {
-  const was = new Set(before.findings.map((f) => f.code));
-  const is = new Set(after.findings.map((f) => f.code));
-  const solved = [...was].filter((code) => !is.has(code));
-  const fresh = [...is].filter((code) => !was.has(code));
+  const was = new Set(before.findings.map((finding) => finding.code));
+  const remaining = new Set(after.findings.map((finding) => finding.code));
+  const solved = [...was].filter((code) => !remaining.has(code));
+  const fresh = [...remaining].filter((code) => !was.has(code));
   return [
     "",
     "## Findings after the round",

@@ -14,8 +14,8 @@ export const REQUIRED_CATEGORIES: Record<string, number> = {
 };
 export const SECTION_COVERAGE_TARGET = 0.8;
 
-const norm = (q: string) =>
-  q
+const norm = (question: string) =>
+  question
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -26,18 +26,20 @@ export function uncoveredSections(
   golden: GoldenCase[],
 ): Array<{ doc: Doc; heading: string; body: string }> {
   const out: Array<{ doc: Doc; heading: string; body: string }> = [];
-  for (const doc of docs.filter((d) => d.status === "current")) {
-    for (const s of splitSections(doc)) {
-      if (s.heading === "") {
+  for (const doc of docs.filter((candidate) => candidate.status === "current")) {
+    for (const section of splitSections(doc)) {
+      if (section.heading === "") {
         continue;
       }
-      const covered = splitSentences(s.body).some((sentence) =>
+      const covered = splitSentences(section.body).some((sentence) =>
         golden.some(
-          (g) => g.expectedDocs.includes(doc.id) && termOverlap(sentence, g.expectedAnswer) >= 0.6,
+          (goldenCase) =>
+            goldenCase.expectedDocs.includes(doc.id) &&
+            termOverlap(sentence, goldenCase.expectedAnswer) >= 0.6,
         ),
       );
       if (!covered) {
-        out.push({ doc, heading: s.heading, body: s.body });
+        out.push({ doc, heading: section.heading, body: section.body });
       }
     }
   }
@@ -68,7 +70,9 @@ function consistencyChecks(docs: Doc[], golden: GoldenCase[]): Check[] {
   );
   const questions = golden.map((testCase) => norm(testCase.question));
   const devQuestions = new Set(
-    golden.filter((testCase) => testCase.split === "dev").map((t) => norm(t.question)),
+    golden
+      .filter((testCase) => testCase.split === "dev")
+      .map((testCase) => norm(testCase.question)),
   );
   const leaked = golden
     .filter((testCase) => testCase.split === "holdout")
@@ -157,7 +161,7 @@ function goldenFindings(
       message: `${unreviewed} synthetic golden cases wait for human review. Until then they only guide the dev set and never the hold-out gate.`,
     });
   }
-  if (checks.some((c) => (c.id === "q1" || c.id === "q3") && !c.passed)) {
+  if (checks.some((check) => (check.id === "q1" || check.id === "q3") && !check.passed)) {
     findings.push({
       code: "GOLDEN_INVALID",
       severity: "critical",
@@ -207,19 +211,19 @@ export function augmentGolden(
 ): GoldenCase[] {
   const added: GoldenCase[] = [];
   const rejected = new Set(rejectedQuestions);
-  let n = golden.length;
-  const nextId = () => `g${String(++n).padStart(2, "0")}`;
+  let nextNumber = golden.length;
+  const nextId = () => `g${String(++nextNumber).padStart(2, "0")}`;
 
-  for (const o of uncoveredSections(docs, golden)) {
-    const question = `What does the policy ${o.doc.title} say about ${o.heading}?`;
+  for (const gap of uncoveredSections(docs, golden)) {
+    const question = `What does the policy ${gap.doc.title} say about ${gap.heading}?`;
     if (rejected.has(question)) {
       continue;
     }
     added.push({
       id: nextId(),
       question,
-      expectedAnswer: splitSentences(o.body).slice(0, 2).join(" "),
-      expectedDocs: [o.doc.id],
+      expectedAnswer: splitSentences(gap.body).slice(0, 2).join(" "),
+      expectedDocs: [gap.doc.id],
       category: "factoid",
       split: "dev",
       source: "synthetic",
@@ -227,18 +231,21 @@ export function augmentGolden(
     });
   }
 
-  const dev = [...golden, ...added].filter((g) => g.split === "dev");
-  let have = dev.filter((g) => g.category === "unanswerable").length;
-  for (const q of OUT_OF_SCOPE) {
+  const dev = [...golden, ...added].filter((goldenCase) => goldenCase.split === "dev");
+  let have = dev.filter((goldenCase) => goldenCase.category === "unanswerable").length;
+  for (const outOfScope of OUT_OF_SCOPE) {
     if (have >= (REQUIRED_CATEGORIES.unanswerable ?? 0) + 1) {
       break;
     }
-    if (golden.some((g) => g.question === q) || rejected.has(q)) {
+    if (
+      golden.some((goldenCase) => goldenCase.question === outOfScope) ||
+      rejected.has(outOfScope)
+    ) {
       continue;
     }
     added.push({
       id: nextId(),
-      question: q,
+      question: outOfScope,
       expectedAnswer: "I have no information on that.",
       expectedDocs: [],
       category: "unanswerable",

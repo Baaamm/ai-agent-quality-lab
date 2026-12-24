@@ -30,13 +30,18 @@ const present = (config: SystemConfig, clause: ClauseKey): boolean =>
 /** Clauses that the findings ask for and the prompt does not contain yet, most severe first. */
 export function wantedClauses(findings: Finding[], config: SystemConfig): ClauseKey[] {
   const ranked = [...findings].sort(
-    (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
+    (first, second) =>
+      SEVERITY_ORDER.indexOf(first.severity) - SEVERITY_ORDER.indexOf(second.severity),
   );
   const out: ClauseKey[] = [];
-  for (const f of ranked) {
-    for (const r of REFLECT) {
-      if (r.codes.includes(f.code) && !present(config, r.clause) && !out.includes(r.clause)) {
-        out.push(r.clause);
+  for (const finding of ranked) {
+    for (const reflection of REFLECT) {
+      if (
+        reflection.codes.includes(finding.code) &&
+        !present(config, reflection.clause) &&
+        !out.includes(reflection.clause)
+      ) {
+        out.push(reflection.clause);
       }
     }
   }

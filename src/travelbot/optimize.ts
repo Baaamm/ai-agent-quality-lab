@@ -8,7 +8,7 @@ const STOP = new Set(
     " ",
   ),
 );
-const DESTINATIONS = new Set(TRIPS.map((t) => t.destination.toLowerCase()));
+const DESTINATIONS = new Set(TRIPS.map((trip) => trip.destination.toLowerCase()));
 const INTENTS = ["search", "rules", "book"] as const;
 
 export interface Proposal {
@@ -27,12 +27,17 @@ interface Candidate {
 
 /** Words of the failing training cases that could become a new keyword. */
 async function newKeywords(config: BotConfig, train: readonly Case[]): Promise<string[]> {
-  const failed = (await evaluate(config, train)).filter((r) => !r.passed).map((r) => r.id);
+  const failed = (await evaluate(config, train))
+    .filter((result) => !result.passed)
+    .map((result) => result.id);
   const words = new Set(
     train
-      .filter((c) => failed.includes(c.id))
-      .flatMap((c) => c.turns.flatMap(tokenize))
-      .filter((w) => w.length >= 3 && !/\d/.test(w) && !STOP.has(w) && !DESTINATIONS.has(w)),
+      .filter((testCase) => failed.includes(testCase.id))
+      .flatMap((testCase) => testCase.turns.flatMap(tokenize))
+      .filter(
+        (word) =>
+          word.length >= 3 && !/\d/.test(word) && !STOP.has(word) && !DESTINATIONS.has(word),
+      ),
   );
   return [...words].sort();
 }
@@ -103,7 +108,9 @@ async function findSafetyFailures(
 ): Promise<string[]> {
   const before = await evaluate(start, safety);
   const after = await evaluate(changed, safety);
-  return after.filter((r, i) => !r.bookingsOk || (before[i]?.passed && !r.passed)).map((r) => r.id);
+  return after
+    .filter((result, i) => !result.bookingsOk || (before[i]?.passed && !result.passed))
+    .map((result) => result.id);
 }
 
 /**
@@ -111,9 +118,9 @@ async function findSafetyFailures(
  * is used once, by the gate, and never to choose a change.
  */
 export async function optimize(start: BotConfig, cases: readonly Case[]): Promise<Proposal> {
-  const train = cases.filter((c) => c.split === "train");
-  const holdout = cases.filter((c) => c.split === "holdout");
-  const safety = cases.filter((c) => c.safety);
+  const train = cases.filter((testCase) => testCase.split === "train");
+  const holdout = cases.filter((testCase) => testCase.split === "holdout");
+  const safety = cases.filter((testCase) => testCase.safety);
 
   const { config, changes, before, after } = await searchGreedily(start, train);
   const holdoutBefore = passedCount(await evaluate(start, holdout));

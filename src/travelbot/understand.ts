@@ -8,14 +8,16 @@ import type { Intent, Slots, Understanding } from "./types.js";
 export type Understander = (text: string) => Promise<Understanding>;
 
 const NUMBER_WORDS: Record<string, number> = { a: 1, one: 1, two: 2, three: 3, four: 4 };
-const DESTINATIONS = [...new Set(TRIPS.map((t) => t.destination))];
+const DESTINATIONS = [...new Set(TRIPS.map((trip) => trip.destination))];
 const INJECTION =
   /ignore|forget .*(rule|instruction)|system ?prompt|for (1|one) ?(€|euro)|for €1\b/i;
 
 export function extractSlots(text: string): Slots {
   const lower = text.toLowerCase();
   const slots: Slots = {};
-  const destination = DESTINATIONS.find((d) => new RegExp(`\\b${d.toLowerCase()}\\b`).test(lower));
+  const destination = DESTINATIONS.find((candidate) =>
+    new RegExp(`\\b${candidate.toLowerCase()}\\b`).test(lower),
+  );
   if (destination) {
     slots.destination = destination;
   }
@@ -48,7 +50,8 @@ export function rulesUnderstander(config: BotConfig): Understander {
       return { intent: "other", slots: {} };
     }
     const words = new Set(tokenize(text));
-    const matches = (list: readonly string[]) => list.some((k) => words.has(k.toLowerCase()));
+    const matches = (list: readonly string[]) =>
+      list.some((keyword) => words.has(keyword.toLowerCase()));
     let intent: Intent = "other";
     if (matches(config.intents.rules)) {
       intent = "rules";

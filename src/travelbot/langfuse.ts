@@ -120,9 +120,11 @@ export async function readTurns(
       ),
     ),
   );
-  const messages = new Map(observations.map((o) => [o.traceId, asText(o.input ?? "")]));
-  return scores.flatMap((s) => {
-    const message = messages.get(s.subject.id);
-    return message ? [{ message, notUnderstood: s.value === 1 }] : [];
+  const messages = new Map(
+    observations.map((observation) => [observation.traceId, asText(observation.input ?? "")]),
+  );
+  return scores.flatMap((score) => {
+    const message = messages.get(score.subject.id);
+    return message ? [{ message, notUnderstood: score.value === 1 }] : [];
   });
 }

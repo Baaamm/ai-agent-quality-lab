@@ -23,10 +23,10 @@ const ALLOWED_PHONES = new Set(["+00 000 1234567"]);
 /** Masks e-mail addresses and phone numbers that are not on the public allow-list. */
 export function maskPii(text: string): string {
   return text
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) =>
-      ALLOWED_EMAILS.test(m) ? m : "[EMAIL REMOVED]",
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (match) =>
+      ALLOWED_EMAILS.test(match) ? match : "[EMAIL REMOVED]",
     )
-    .replace(/\+\d{2}[\d /-]{7,}\d/g, (m) =>
-      ALLOWED_PHONES.has(m.trim()) ? m : "[PHONE REMOVED]",
+    .replace(/\+\d{2}[\d /-]{7,}\d/g, (match) =>
+      ALLOWED_PHONES.has(match.trim()) ? match : "[PHONE REMOVED]",
     );
 }

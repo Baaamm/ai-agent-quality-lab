@@ -18,8 +18,8 @@ function escapeLabel(value: string): string {
 
 function labelKey(labels: Record<string, string>): string {
   return Object.entries(labels)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}="${escapeLabel(v)}"`)
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([label, value]) => `${label}="${escapeLabel(value)}"`)
     .join(",");
 }
 

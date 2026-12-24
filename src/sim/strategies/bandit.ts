@@ -8,7 +8,7 @@ import type { Env, State } from "./env.js";
 const MIN_PULLS = 2;
 const MAX_PULLS = 6;
 /** How many standard errors a gain must clear before the race calls it. */
-const Z = 2;
+const REQUIRED_STANDARD_ERRORS = 2;
 /** Arms raced per cycle. Racing every proposal at once could spend the whole budget before any change is kept. */
 const ARMS_PER_CYCLE = 3;
 
@@ -61,12 +61,12 @@ function judgeArm(race: Race, samples: Evaluation[]): "keep" | "drop" | undefine
   const baseOverall = race.incumbent.map((sample) => sample.summary.overall);
   const gain =
     overall.reduce((sum, value) => sum + value, 0) / count - meanOf(race.incumbent).summary.overall;
-  const sd = Math.max(stdev(overall), stdev(baseOverall));
-  const standardError = sd * Math.sqrt(1 / count + 1 / race.incumbent.length);
-  if (gain - Z * standardError > minGain) {
+  const deviation = Math.max(stdev(overall), stdev(baseOverall));
+  const standardError = deviation * Math.sqrt(1 / count + 1 / race.incumbent.length);
+  if (gain - REQUIRED_STANDARD_ERRORS * standardError > minGain) {
     return "keep";
   }
-  if (gain + Z * standardError < minGain) {
+  if (gain + REQUIRED_STANDARD_ERRORS * standardError < minGain) {
     return "drop";
   }
   if (count >= MAX_PULLS) {
@@ -110,7 +110,7 @@ async function raceArms(race: Race, proposals: Proposal[]): Promise<Arm[]> {
       kept.push(arm);
     }
   }
-  return kept.sort((a, b) => b.gain - a.gain);
+  return kept.sort((first, second) => second.gain - first.gain);
 }
 
 /** Keeps only the best single arm, whose samples are already in hand. */

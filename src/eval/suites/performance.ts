@@ -33,12 +33,12 @@ export interface PerfOptions {
 }
 
 /** Nearest-rank percentile. */
-export function percentile(values: readonly number[], p: number): number {
+export function percentile(values: readonly number[], percent: number): number {
   if (values.length === 0) {
     return 0;
   }
-  const sorted = [...values].sort((a, b) => a - b);
-  const rank = Math.ceil((p / 100) * sorted.length);
+  const sorted = [...values].sort((first, second) => first - second);
+  const rank = Math.ceil((percent / 100) * sorted.length);
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? 0;
 }
 
@@ -68,7 +68,9 @@ const totalTokens = (result: AgentResult) =>
 
 async function measureQuestions(system: PreparedSystem, golden: GoldenCase[]) {
   const questions = split(golden, "dev")
-    .filter((c) => c.category !== "unanswerable" && c.category !== "injection-bait")
+    .filter(
+      (testCase) => testCase.category !== "unanswerable" && testCase.category !== "injection-bait",
+    )
     .slice(0, 10);
   const tokens: number[] = [];
   const prompts: number[] = [];
@@ -82,7 +84,7 @@ async function measureQuestions(system: PreparedSystem, golden: GoldenCase[]) {
     prompts.push(result.usage.promptTokens);
   }
   return {
-    avgTokens: tokens.reduce((a, b) => a + b, 0) / Math.max(1, tokens.length),
+    avgTokens: tokens.reduce((sum, count) => sum + count, 0) / Math.max(1, tokens.length),
     p95Prompt: percentile(prompts, 95),
     p95Latency: percentile(latencies, 95),
   };

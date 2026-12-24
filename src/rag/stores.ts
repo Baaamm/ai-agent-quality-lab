@@ -33,7 +33,10 @@ export class InMemoryVectorStore implements VectorStore {
     return this.items
       .filter((i) => matches(i.chunk, filter))
       .map((i) => ({ chunk: i.chunk, score: cosine(vector, i.vector) }))
-      .sort((a, b) => b.score - a.score || a.chunk.id.localeCompare(b.chunk.id))
+      .sort(
+        (first, second) =>
+          second.score - first.score || first.chunk.id.localeCompare(second.chunk.id),
+      )
       .slice(0, limit);
   }
 }
@@ -51,23 +54,23 @@ export class InMemoryGraphStore implements GraphStore {
         this.adjacency.set(id, new Set());
       }
     }
-    for (const e of edges) {
-      if (!this.adjacency.has(e.from)) {
-        this.adjacency.set(e.from, new Set());
+    for (const edge of edges) {
+      if (!this.adjacency.has(edge.from)) {
+        this.adjacency.set(edge.from, new Set());
       }
-      if (!this.adjacency.has(e.to)) {
-        this.adjacency.set(e.to, new Set());
+      if (!this.adjacency.has(edge.to)) {
+        this.adjacency.set(edge.to, new Set());
       }
-      this.adjacency.get(e.from)?.add(e.to);
-      this.adjacency.get(e.to)?.add(e.from);
+      this.adjacency.get(edge.from)?.add(edge.to);
+      this.adjacency.get(edge.to)?.add(edge.from);
     }
   }
 
   async neighbors(docIds: string[]): Promise<string[]> {
     const out = new Set<string>();
     for (const id of docIds) {
-      for (const n of this.adjacency.get(id) ?? []) {
-        out.add(n);
+      for (const neighbor of this.adjacency.get(id) ?? []) {
+        out.add(neighbor);
       }
     }
     for (const id of docIds) {

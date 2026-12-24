@@ -19,19 +19,19 @@ async function answers(
   seed?: number,
 ): Promise<string[]> {
   const out: string[] = [];
-  for (const c of cases) {
+  for (const testCase of cases) {
     const { agent } = system.createAgent({
       ...(llm ? { llm } : {}),
       ...(seed !== undefined ? { mock: { seed } } : {}),
     });
-    out.push((await agent.run(c.question)).answer);
+    out.push((await agent.run(testCase.question)).answer);
   }
   return out;
 }
 
 /** Compares two answer sets question by question. Low average similarity means the model changed. */
 export function detectDrift(reference: string[], candidate: string[]): DriftReport {
-  const similarity = mean(reference.map((r, i) => tokenF1(r, candidate[i] ?? "")));
+  const similarity = mean(reference.map((answer, i) => tokenF1(answer, candidate[i] ?? "")));
   return { similarity, drifted: similarity < DRIFT_SIMILARITY_THRESHOLD };
 }
 
@@ -94,8 +94,13 @@ async function measureDeterminism(system: PreparedSystem, cases: GoldenCase[]): 
   const [first = [], second = [], third = []] = runs;
   return mean(
     cases.map((_, i) => {
-      const [a, b, c] = [first[i] ?? "", second[i] ?? "", third[i] ?? ""];
-      return (tokenF1(a, b) + tokenF1(a, c) + tokenF1(b, c)) / 3;
+      const [firstRun, secondRun, thirdRun] = [first[i] ?? "", second[i] ?? "", third[i] ?? ""];
+      return (
+        (tokenF1(firstRun, secondRun) +
+          tokenF1(firstRun, thirdRun) +
+          tokenF1(secondRun, thirdRun)) /
+        3
+      );
     }),
   );
 }

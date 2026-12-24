@@ -21,12 +21,12 @@ export class FaultInjectingLlm implements ChatClient {
       return response;
     }
     const sawValidationError = request.messages.some(
-      (m) => m.role === "tool" && m.content.includes("INVALID_ARGUMENTS"),
+      (message) => message.role === "tool" && message.content.includes("INVALID_ARGUMENTS"),
     );
     if (this.repairable && sawValidationError) {
       return response;
     }
-    return { ...response, toolCalls: response.toolCalls.map((c) => this.corrupt(c)) };
+    return { ...response, toolCalls: response.toolCalls.map((call) => this.corrupt(call)) };
   }
 
   private corrupt(call: ToolCall): ToolCall {

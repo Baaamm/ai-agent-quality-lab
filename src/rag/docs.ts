@@ -24,8 +24,10 @@ export function parseDoc(fileName: string, raw: string): Doc {
 }
 
 export async function loadDocs(dir: string): Promise<Doc[]> {
-  const files = (await readdir(dir)).filter((f) => f.endsWith(".md")).sort();
-  return Promise.all(files.map(async (f) => parseDoc(f, await readFile(join(dir, f), "utf8"))));
+  const files = (await readdir(dir)).filter((fileName) => fileName.endsWith(".md")).sort();
+  return Promise.all(
+    files.map(async (fileName) => parseDoc(fileName, await readFile(join(dir, fileName), "utf8"))),
+  );
 }
 
 const edgesSchema = z.array(z.object({ from: z.string(), rel: z.string(), to: z.string() }));

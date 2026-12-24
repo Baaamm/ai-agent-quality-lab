@@ -51,7 +51,7 @@ export function systemPrompt(prompt: SystemConfig["prompt"]): string {
 /** Replaces `{{name}}` placeholders and fails loudly on missing or unused variables. */
 export function renderTemplate(template: string, vars: Record<string, string>): string {
   const used = new Set<string>();
-  const out = template.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => {
+  const out = template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => {
     const value = vars[name];
     if (value === undefined) {
       throw new Error(`Prompt variable '${name}' was not provided`);

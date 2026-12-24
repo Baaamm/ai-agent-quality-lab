@@ -74,16 +74,16 @@ export async function analyse(
   turns: readonly Turn[],
   threshold: number,
 ): Promise<Analysis> {
-  const failed = turns.filter((t) => t.notUnderstood);
+  const failed = turns.filter((turn) => turn.notUnderstood);
   const rate = turns.length ? failed.length / turns.length : 0;
   if (rate <= threshold) {
     return { rate, alarm: false, newCases: [] };
   }
 
-  const known = new Set(cases.flatMap((c) => c.turns));
+  const known = new Set(cases.flatMap((testCase) => testCase.turns));
   const newCases: Case[] = [];
   for (const { message } of failed) {
-    const item = traffic.find((t) => t.message === message);
+    const item = traffic.find((entry) => entry.message === message);
     if (!item || item.path.at(-1) === "other" || known.has(message)) {
       continue;
     }

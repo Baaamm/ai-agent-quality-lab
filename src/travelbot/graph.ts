@@ -223,7 +223,7 @@ export function buildGraph({ config, store, understand, checkpointer, advise }: 
       "propose",
       "search",
     ])
-    .addConditionalEdges("propose", (s) => (s.draft ? "confirm" : END), ["confirm", END])
+    .addConditionalEdges("propose", (state) => (state.draft ? "confirm" : END), ["confirm", END])
     .addConditionalEdges("confirm", routeAfterConfirm, ["book", "classify", END])
     .addEdge("clarify", END)
     .addEdge("search", END)

@@ -17,7 +17,7 @@ export class InProcessToolExecutor implements ToolExecutor {
   private readonly byName: Map<string, ToolDef>;
 
   constructor(defs: ToolDef[] = defaultTools) {
-    this.byName = new Map(defs.map((d) => [d.name, d]));
+    this.byName = new Map(defs.map((definition) => [definition.name, definition]));
   }
 
   async list(): Promise<ToolSpec[]> {
@@ -129,9 +129,9 @@ export class ChaosToolExecutor implements ToolExecutor {
         };
       case "flaky": {
         const key = `${name}:${JSON.stringify(args)}`;
-        const n = (this.attempts.get(key) ?? 0) + 1;
-        this.attempts.set(key, n);
-        if (n <= 2) {
+        const attempt = (this.attempts.get(key) ?? 0) + 1;
+        this.attempts.set(key, attempt);
+        if (attempt <= 2) {
           return {
             ok: false,
             code: "UPSTREAM_500",

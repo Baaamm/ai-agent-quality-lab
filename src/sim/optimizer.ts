@@ -30,7 +30,11 @@ export function areaOf(proposal: Pick<Proposal, "id" | "findings" | "kind" | "pa
   if (proposal.id === "drift:temperature-0") {
     return "stability";
   }
-  if (proposal.findings.some((f) => f.startsWith("SEC_") || f === "RISKY_WITHOUT_CONFIRMATION")) {
+  if (
+    proposal.findings.some(
+      (code) => code.startsWith("SEC_") || code === "RISKY_WITHOUT_CONFIRMATION",
+    )
+  ) {
     return "security";
   }
   if (proposal.id.startsWith("llm:")) {
@@ -75,8 +79,8 @@ const SECTION_PREFIX: Record<string, string> = {
 };
 
 function areaOfPatch(patch: Proposal["patch"]): Area {
-  const areas = Object.keys(patch ?? {}).map((k) => SECTION_AREA[k] ?? "ops");
-  return AREA_ORDER.find((a) => areas.includes(a)) ?? "ops";
+  const areas = Object.keys(patch ?? {}).map((section) => SECTION_AREA[section] ?? "ops");
+  return AREA_ORDER.find((area) => areas.includes(area)) ?? "ops";
 }
 
 /**
@@ -85,14 +89,16 @@ function areaOfPatch(patch: Proposal["patch"]): Area {
  * that touches the guardrails section (deliberately broad: the safe side).
  */
 export function isBlocked(proposal: Proposal, blockList: readonly string[]): boolean {
-  if (blockList.some((b) => proposal.id.startsWith(b))) {
+  if (blockList.some((blocked) => proposal.id.startsWith(blocked))) {
     return true;
   }
   if (!proposal.id.startsWith("llm:")) {
     return false;
   }
-  const prefixes = Object.keys(proposal.patch ?? {}).map((k) => SECTION_PREFIX[k]);
-  return blockList.some((b) => prefixes.some((x) => x !== undefined && b.startsWith(x)));
+  const prefixes = Object.keys(proposal.patch ?? {}).map((section) => SECTION_PREFIX[section]);
+  return blockList.some((blocked) =>
+    prefixes.some((prefix) => prefix !== undefined && blocked.startsWith(prefix)),
+  );
 }
 
 /** The order matters: it is the order in which proposals are applied. */

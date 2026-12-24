@@ -248,7 +248,7 @@ export async function evaluate(
     config,
     golden,
     suites,
-    findings: suites.flatMap((s) => s.findings),
+    findings: suites.flatMap((suite) => suite.findings),
     summary: summarize(suites, settings.weights),
     chunks: system.ingest.chunks,
   };

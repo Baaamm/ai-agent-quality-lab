@@ -115,16 +115,16 @@ export function accepts(
 export function applyProposal(
   config: SystemConfig,
   golden: GoldenCase[],
-  p: Proposal,
+  proposal: Proposal,
   ctx: EvalContext,
 ): { config: SystemConfig; golden: GoldenCase[] } {
-  if (p.kind === "golden") {
+  if (proposal.kind === "golden") {
     return {
       config,
       golden: [...golden, ...augmentGolden(ctx.corpus.docs, golden, ctx.data.rejectedQuestions)],
     };
   }
-  return { config: p.patch ? applyPatch(config, p.patch) : config, golden };
+  return { config: proposal.patch ? applyPatch(config, proposal.patch) : config, golden };
 }
 
 /** Measures one configuration. Strategies and benchmarks replace it to count or perturb runs. */

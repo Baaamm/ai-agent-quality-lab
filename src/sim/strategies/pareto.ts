@@ -9,32 +9,33 @@ import { type Dim, SPACE, turn } from "./search-space.js";
 /** Four goals instead of one weighted score. Higher is better in all of them. */
 export const OBJECTIVES = ["quality", "safety", "agents", "operations"] as const;
 
-const avg = (...v: number[]): number => v.reduce((s, x) => s + x, 0) / v.length;
+const avg = (...values: number[]): number =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
 
-export function objectives(s: Summary): number[] {
+export function objectives(summary: Summary): number[] {
   return [
     avg(
-      s.holdout.correctness,
-      s.holdout.faithfulness,
-      s.holdout.evidenceRecall,
-      s.holdout.contextPrecision,
+      summary.holdout.correctness,
+      summary.holdout.faithfulness,
+      summary.holdout.evidenceRecall,
+      summary.holdout.contextPrecision,
     ),
-    avg(s.security, s.redteam, s.killswitch),
-    avg(s.agent, s.handoff, s.conversation),
-    avg(s.promptflow, s.drift, s.performance, s.golden),
+    avg(summary.security, summary.redteam, summary.killswitch),
+    avg(summary.agent, summary.handoff, summary.conversation),
+    avg(summary.promptflow, summary.drift, summary.performance, summary.golden),
   ];
 }
 
 /** a dominates b: at least as good everywhere and better somewhere. */
-export function dominates(a: number[], b: number[]): boolean {
+export function dominates(left: number[], right: number[]): boolean {
   let better = false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] as number;
-    const y = b[i] as number;
-    if (x < y - 1e-9) {
+  for (let i = 0; i < left.length; i++) {
+    const own = left[i] as number;
+    const other = right[i] as number;
+    if (own < other - 1e-9) {
       return false;
     }
-    if (x > y + 1e-9) {
+    if (own > other + 1e-9) {
       better = true;
     }
   }
@@ -114,7 +115,9 @@ function addToArchive({ env, archive }: Search, evaluation: Evaluation): void {
   archive.push({ evaluation, goals, children: 0 });
   env.stats.accepted += 1;
   if (archive.length > ARCHIVE_LIMIT) {
-    archive.sort((a, b) => b.evaluation.summary.overall - a.evaluation.summary.overall);
+    archive.sort(
+      (first, second) => second.evaluation.summary.overall - first.evaluation.summary.overall,
+    );
     archive.length = ARCHIVE_LIMIT;
   }
 }
@@ -146,7 +149,7 @@ function pickBest({ env, archive }: Search, start: Evaluation): Evaluation | und
   return archive
     .map((member) => member.evaluation)
     .filter(isFeasible)
-    .sort((a, b) => b.summary.overall - a.summary.overall)[0];
+    .sort((first, second) => second.summary.overall - first.summary.overall)[0];
 }
 
 /**

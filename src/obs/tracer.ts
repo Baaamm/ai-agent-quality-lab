@@ -30,7 +30,7 @@ export interface Tracer {
 const noopHandle: SpanHandle = { set: () => undefined };
 
 export class NoopTracer implements Tracer {
-  run<T>(_n: string, _k: SpanKind, fn: (span: SpanHandle) => Promise<T>): Promise<T> {
+  run<T>(_name: string, _kind: SpanKind, fn: (span: SpanHandle) => Promise<T>): Promise<T> {
     return fn(noopHandle);
   }
   withSession<T>(_id: string, fn: () => Promise<T>): Promise<T> {
@@ -71,18 +71,18 @@ export class RecordingTracer implements Tracer {
     };
     this.spans.push(span);
     const handle: SpanHandle = {
-      set: (u) => {
-        if (u.input !== undefined) {
-          span.input = u.input;
+      set: (update) => {
+        if (update.input !== undefined) {
+          span.input = update.input;
         }
-        if (u.output !== undefined) {
-          span.output = u.output;
+        if (update.output !== undefined) {
+          span.output = update.output;
         }
-        if (u.metadata) {
-          Object.assign(span.metadata, u.metadata);
+        if (update.metadata) {
+          Object.assign(span.metadata, update.metadata);
         }
-        if (u.level === "ERROR") {
-          span.error = u.statusMessage ?? "error";
+        if (update.level === "ERROR") {
+          span.error = update.statusMessage ?? "error";
         }
       },
     };
@@ -101,7 +101,7 @@ export class RecordingTracer implements Tracer {
   async flush(): Promise<void> {}
 
   names(): string[] {
-    return this.spans.map((s) => s.name);
+    return this.spans.map((span) => span.name);
   }
 
   clear(): void {
@@ -119,20 +119,20 @@ export class CompositeTracer implements Tracer {
     fn: (span: SpanHandle) => Promise<T>,
     input?: unknown,
   ): Promise<T> {
-    const go = (i: number, handles: SpanHandle[]): Promise<T> => {
+    const runFrom = (i: number, handles: SpanHandle[]): Promise<T> => {
       const tracer = this.tracers[i];
       if (tracer === undefined) {
         return fn({
-          set: (u) => {
-            for (const h of handles) {
-              h.set(u);
+          set: (update) => {
+            for (const handle of handles) {
+              handle.set(update);
             }
           },
         });
       }
-      return tracer.run(name, kind, (h) => go(i + 1, [...handles, h]), input);
+      return tracer.run(name, kind, (handle) => runFrom(i + 1, [...handles, handle]), input);
     };
-    return go(0, []);
+    return runFrom(0, []);
   }
 
   withSession<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
@@ -143,6 +143,6 @@ export class CompositeTracer implements Tracer {
   }
 
   async flush(): Promise<void> {
-    await Promise.all(this.tracers.map((t) => t.flush()));
+    await Promise.all(this.tracers.map((tracer) => tracer.flush()));
   }
 }

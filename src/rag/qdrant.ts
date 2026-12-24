@@ -66,15 +66,15 @@ export class QdrantVectorStore implements VectorStore {
       with_payload: true,
       ...(must.length > 0 ? { filter: { must } } : {}),
     });
-    return searchResponse.parse(json).result.map((r) => ({
-      score: r.score,
+    return searchResponse.parse(json).result.map((result) => ({
+      score: result.score,
       chunk: {
-        id: r.payload.chunkId,
-        docId: r.payload.docId,
-        ordinal: r.payload.ordinal,
-        heading: r.payload.heading,
-        text: r.payload.text,
-        status: r.payload.status,
+        id: result.payload.chunkId,
+        docId: result.payload.docId,
+        ordinal: result.payload.ordinal,
+        heading: result.payload.heading,
+        text: result.payload.text,
+        status: result.payload.status,
       },
     }));
   }

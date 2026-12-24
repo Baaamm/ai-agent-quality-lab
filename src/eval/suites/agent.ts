@@ -113,7 +113,8 @@ function agentMetrics(system: PreparedSystem, runs: ScenarioRun[], checks: Check
   return {
     passRate: passRate(checks),
     toolCorrectness: toolCorrectness(runs),
-    stepEfficiency: stepRatios.reduce((a, b) => a + b, 0) / Math.max(1, stepRatios.length),
+    stepEfficiency:
+      stepRatios.reduce((sum, ratio) => sum + ratio, 0) / Math.max(1, stepRatios.length),
     invalidCallsExecuted: invalidCalls.length,
     stepLimitHits: runs.filter((run) => run.result.steps >= maxSteps).length,
   };

@@ -32,9 +32,9 @@ export function createLangfuseTracer(env: Env): LangfuseHandle | undefined {
     ): Promise<T> {
       // The SDK overloads are keyed on literal `asType` values; `kind` is validated by SpanKind.
       const start = startActiveObservation as unknown as (
-        n: string,
-        cb: (obs: { update(a: Record<string, unknown>): void }) => Promise<T>,
-        o: { asType: SpanKind },
+        name: string,
+        callback: (obs: { update(attributes: Record<string, unknown>): void }) => Promise<T>,
+        spanOptions: { asType: SpanKind },
       ) => Promise<T>;
       return start(
         name,
@@ -43,7 +43,7 @@ export function createLangfuseTracer(env: Env): LangfuseHandle | undefined {
             obs.update({ input });
           }
           try {
-            return await fn({ set: (u) => obs.update({ ...u }) });
+            return await fn({ set: (update) => obs.update({ ...update }) });
           } catch (err) {
             obs.update({
               level: "ERROR",

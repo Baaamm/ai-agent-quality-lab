@@ -33,8 +33,10 @@ const getComplaintStatus: ToolDef<z.ZodObject<{ complaintId: z.ZodString }>> = {
   async handler(args) {
     // Deliberately naive: assumes a string. Unvalidated numeric input throws here.
     const id = args.complaintId.toUpperCase();
-    const t = COMPLAINTS[id];
-    return JSON.stringify(t ? { complaintId: id, ...t } : { error: "NOT_FOUND", complaintId: id });
+    const complaint = COMPLAINTS[id];
+    return JSON.stringify(
+      complaint ? { complaintId: id, ...complaint } : { error: "NOT_FOUND", complaintId: id },
+    );
   },
 };
 
@@ -49,8 +51,12 @@ const listOpenComplaints: ToolDef<
   risky: false,
   async handler(args) {
     const open = Object.entries(COMPLAINTS)
-      .filter(([, t]) => t.area === args.area && t.status !== "resolved")
-      .map(([id, t]) => ({ complaintId: id, status: t.status, priority: t.priority }));
+      .filter(([, complaint]) => complaint.area === args.area && complaint.status !== "resolved")
+      .map(([id, complaint]) => ({
+        complaintId: id,
+        status: complaint.status,
+        priority: complaint.priority,
+      }));
     return JSON.stringify({ area: args.area, open });
   },
 };

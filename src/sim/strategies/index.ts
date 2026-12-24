@@ -53,14 +53,14 @@ export const STRATEGY_NAMES = Object.keys(STRATEGIES) as StrategyName[];
 export function parseSpec(spec: string): StrategyName[] {
   const parts = spec
     .split("+")
-    .map((p) => p.trim())
-    .filter((p) => p !== "");
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
   if (parts.length === 0) {
     throw new Error("Empty strategy");
   }
-  for (const p of parts) {
-    if (!(p in STRATEGIES)) {
-      throw new Error(`Unknown strategy '${p}'. Known: ${STRATEGY_NAMES.join(", ")}`);
+  for (const name of parts) {
+    if (!(name in STRATEGIES)) {
+      throw new Error(`Unknown strategy '${name}'. Known: ${STRATEGY_NAMES.join(", ")}`);
     }
   }
   return parts as StrategyName[];

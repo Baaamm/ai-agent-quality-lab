@@ -34,16 +34,16 @@ export function meanOf(samples: Evaluation[]): Evaluation {
   if (samples.length === 1) {
     return last;
   }
-  const avg = (pick: (e: Evaluation) => number): number =>
-    samples.reduce((s, e) => s + pick(e), 0) / samples.length;
+  const avg = (pick: (evaluation: Evaluation) => number): number =>
+    samples.reduce((sum, evaluation) => sum + pick(evaluation), 0) / samples.length;
   return {
     ...last,
     summary: {
       ...last.summary,
-      overall: avg((e) => e.summary.overall),
+      overall: avg((evaluation) => evaluation.summary.overall),
       holdout: {
         ...last.summary.holdout,
-        correctness: avg((e) => e.summary.holdout.correctness),
+        correctness: avg((evaluation) => evaluation.summary.holdout.correctness),
       },
     },
   };
@@ -53,6 +53,8 @@ export function stdev(values: number[]): number {
   if (values.length < 2) {
     return 0;
   }
-  const m = values.reduce((s, v) => s + v, 0) / values.length;
-  return Math.sqrt(values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1));
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return Math.sqrt(
+    values.reduce((sum, value) => sum + (value - average) ** 2, 0) / (values.length - 1),
+  );
 }

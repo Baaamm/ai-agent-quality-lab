@@ -15,8 +15,8 @@ export function selectHistory(turns: readonly Turn[], config: ConversationConfig
     return [];
   }
   const picked = turns.slice(-config.maxTurns);
-  const cost = (t: Turn) => estimateTokens(t.question) + estimateTokens(t.answer);
-  let total = picked.reduce((sum, t) => sum + cost(t), 0);
+  const cost = (turn: Turn) => estimateTokens(turn.question) + estimateTokens(turn.answer);
+  let total = picked.reduce((sum, turn) => sum + cost(turn), 0);
   while (picked.length > 0 && total > config.maxHistoryTokens) {
     const dropped = picked.shift();
     if (dropped) {
@@ -41,13 +41,13 @@ const FILLER = new Set(
 
 /** True when nothing but filler is left, e.g. "And what about that?". */
 function isElliptical(question: string): boolean {
-  return contentTerms(question).every((t) => FILLER.has(t));
+  return contentTerms(question).every((term) => FILLER.has(term));
 }
 
 /** The words of a question that carry its topic, in their original form. */
 function subjectOf(question: string): string | undefined {
-  const words = (question.match(/\p{L}[\p{L}-]*/gu) ?? []).filter((w) =>
-    contentTerms(w).some((t) => !FILLER.has(t)),
+  const words = (question.match(/\p{L}[\p{L}-]*/gu) ?? []).filter((word) =>
+    contentTerms(word).some((term) => !FILLER.has(term)),
   );
   return words.length > 0 ? words.join(" ") : undefined;
 }

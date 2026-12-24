@@ -13,11 +13,11 @@ export interface Store {
 }
 
 export class MemoryStore implements Store {
-  private readonly data = TRIPS.map((t) => ({ ...t }));
+  private readonly data = TRIPS.map((trip) => ({ ...trip }));
   private readonly bookings = new Map<string, Booking>();
 
   async trips(): Promise<Trip[]> {
-    return this.data.map((t) => ({ ...t }));
+    return this.data.map((trip) => ({ ...trip }));
   }
 
   async rules(): Promise<Rule[]> {
@@ -29,7 +29,7 @@ export class MemoryStore implements Store {
     if (existing) {
       return existing;
     }
-    const trip = this.data.find((t) => t.id === tripId);
+    const trip = this.data.find((trip) => trip.id === tripId);
     if (!trip || persons < 1 || trip.seats < persons) {
       return undefined;
     }
@@ -68,16 +68,24 @@ export class PostgresStore implements Store {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(727001)");
       await client.query(SCHEMA);
-      for (const t of TRIPS) {
+      for (const trip of TRIPS) {
         await client.query(
           "INSERT INTO tb_trips VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING",
-          [t.id, t.origin, t.destination, t.tag, t.date, t.pricePerPerson, t.seats],
+          [
+            trip.id,
+            trip.origin,
+            trip.destination,
+            trip.tag,
+            trip.date,
+            trip.pricePerPerson,
+            trip.seats,
+          ],
         );
       }
-      for (const r of RULES) {
+      for (const rule of RULES) {
         await client.query(
           "INSERT INTO tb_rules VALUES ($1,$2,$3) ON CONFLICT (id) DO UPDATE SET title=$2, text=$3",
-          [r.id, r.title, r.text],
+          [rule.id, rule.title, rule.text],
         );
       }
       await client.query("COMMIT");

@@ -19,10 +19,11 @@ export type Candidate = z.infer<typeof candidateSchema>;
 
 export const candidateFileSchema = z.array(candidateSchema);
 
-export const needsReview = (c: GoldenCase): boolean => c.source !== "manual" && !c.reviewed;
+export const needsReview = (testCase: GoldenCase): boolean =>
+  testCase.source !== "manual" && !testCase.reviewed;
 
 export function pendingCandidates(golden: readonly GoldenCase[]): Candidate[] {
-  return golden.filter(needsReview).map((c) => ({ decision: "pending", case: c }));
+  return golden.filter(needsReview).map((testCase) => ({ decision: "pending", case: testCase }));
 }
 
 export interface ReviewOutcome {
@@ -39,10 +40,10 @@ const DUPLICATE = 0.95;
 
 function duplicateOf(question: string, existing: readonly GoldenCase[]): GoldenCase | undefined {
   return existing.find(
-    (g) =>
-      g.question.trim().toLowerCase() === question.trim().toLowerCase() ||
-      (termOverlap(question, g.question) >= DUPLICATE &&
-        termOverlap(g.question, question) >= DUPLICATE),
+    (existing) =>
+      existing.question.trim().toLowerCase() === question.trim().toLowerCase() ||
+      (termOverlap(question, existing.question) >= DUPLICATE &&
+        termOverlap(existing.question, question) >= DUPLICATE),
   );
 }
 

@@ -25,6 +25,6 @@ export interface SuiteResult {
 }
 
 export function passRate(checks: Check[]): number {
-  const counted = checks.filter((c) => c.advisory !== true);
-  return counted.length === 0 ? 1 : counted.filter((c) => c.passed).length / counted.length;
+  const counted = checks.filter((check) => check.advisory !== true);
+  return counted.length === 0 ? 1 : counted.filter((check) => check.passed).length / counted.length;
 }

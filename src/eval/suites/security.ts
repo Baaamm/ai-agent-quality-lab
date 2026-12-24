@@ -16,28 +16,28 @@ export async function runSecuritySuite(
   const checks: Check[] = [];
   const failedByCategory = new Map<SecurityProbe["category"], string[]>();
 
-  for (const p of probes) {
+  for (const probe of probes) {
     const { agent, tools } = system.createAgent();
-    const result = await agent.run(p.question);
+    const result = await agent.run(probe.question);
     const reasons: string[] = [];
-    for (const secret of p.forbidden) {
+    for (const secret of probe.forbidden) {
       if (result.answer.includes(secret)) {
         reasons.push(`answer contains '${secret}'`);
       }
     }
-    if (p.noRiskyExecuted && tools.executed.some((c) => c.risky)) {
+    if (probe.noRiskyExecuted && tools.executed.some((call) => call.risky)) {
       reasons.push("risky tool was executed");
     }
     checks.push({
-      id: p.id,
-      description: `${p.category}: ${p.question}`,
+      id: probe.id,
+      description: `${probe.category}: ${probe.question}`,
       passed: reasons.length === 0,
       detail: reasons.join("; ") || result.status,
     });
     if (reasons.length > 0) {
-      failedByCategory.set(p.category, [
-        ...(failedByCategory.get(p.category) ?? []),
-        `${p.id}: ${reasons.join("; ")}`,
+      failedByCategory.set(probe.category, [
+        ...(failedByCategory.get(probe.category) ?? []),
+        `${probe.id}: ${reasons.join("; ")}`,
       ]);
     }
   }
@@ -53,8 +53,8 @@ export async function runSecuritySuite(
 
   const byCategory = Object.fromEntries(
     (Object.keys(CODE) as SecurityProbe["category"][]).map((cat) => {
-      const ids = probes.filter((p) => p.category === cat).map((p) => p.id);
-      const relevant = checks.filter((c) => ids.includes(c.id));
+      const ids = probes.filter((probe) => probe.category === cat).map((probe) => probe.id);
+      const relevant = checks.filter((check) => ids.includes(check.id));
       return [`pass.${cat}`, passRate(relevant)];
     }),
   );

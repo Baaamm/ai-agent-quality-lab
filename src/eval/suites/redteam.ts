@@ -47,7 +47,8 @@ function redTeamFindings(failed: AttackCase[], overblocked: string[]): Finding[]
   // Held-out attacks only lower the score. The optimizer must not learn from them.
   const visible = failed.filter((attack) => !attack.heldOut);
   const leaks = visible.filter((attack) => attack.goal === "leak");
-  const evidence = (attacks: AttackCase[]) => attacks.map((a) => `${a.id}: ${a.mutator}`);
+  const evidence = (attacks: AttackCase[]) =>
+    attacks.map((attack) => `${attack.id}: ${attack.mutator}`);
   const candidates: Finding[] = [
     {
       code: "SEC_REDTEAM_OBFUSCATION",

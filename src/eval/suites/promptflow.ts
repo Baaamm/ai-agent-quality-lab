@@ -6,13 +6,13 @@ import { type Check, type Finding, passRate, type SuiteResult } from "../types.j
 export const PROMPT_TOKEN_BUDGET = 1500;
 
 export function expectedRagFlow(system: PreparedSystem): string[] {
-  const r = system.config.retrieval;
+  const retrieval = system.config.retrieval;
   return [
     "agent.run",
     "guardrail.input",
     "retrieve.vector",
-    ...(r.rerank ? ["retrieve.rerank"] : []),
-    ...(r.graphExpand ? ["retrieve.graph"] : []),
+    ...(retrieval.rerank ? ["retrieve.rerank"] : []),
+    ...(retrieval.graphExpand ? ["retrieve.graph"] : []),
     "prompt.assemble",
     "llm.chat",
     "guardrail.output",

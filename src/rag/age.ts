@@ -28,7 +28,7 @@ export class AgeGraphStore implements GraphStore {
     await this.pool.end();
   }
 
-  private async withClient<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  private async withClient<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query("CREATE EXTENSION IF NOT EXISTS age");
@@ -41,31 +41,33 @@ export class AgeGraphStore implements GraphStore {
   }
 
   async reset(): Promise<void> {
-    await this.withClient(async (c) => {
-      const exists = await c.query("SELECT 1 FROM ag_catalog.ag_graph WHERE name = $1", [GRAPH]);
+    await this.withClient(async (client) => {
+      const exists = await client.query("SELECT 1 FROM ag_catalog.ag_graph WHERE name = $1", [
+        GRAPH,
+      ]);
       if (exists.rowCount) {
-        await c.query("SELECT drop_graph($1, true)", [GRAPH]);
+        await client.query("SELECT drop_graph($1, true)", [GRAPH]);
       }
-      await c.query("SELECT create_graph($1)", [GRAPH]);
+      await client.query("SELECT create_graph($1)", [GRAPH]);
     });
   }
 
   async load(docIds: string[], edges: GraphEdge[]): Promise<void> {
-    await this.withClient(async (c) => {
+    await this.withClient(async (client) => {
       for (const id of docIds) {
         assertSafe(id, SAFE_ID, "doc id");
-        await c.query(
+        await client.query(
           `SELECT * FROM cypher('${GRAPH}', $$ MERGE (:Doc {id: '${id}'}) $$) AS (r agtype)`,
         );
       }
-      for (const e of edges) {
-        assertSafe(e.from, SAFE_ID, "doc id");
-        assertSafe(e.to, SAFE_ID, "doc id");
-        assertSafe(e.rel, SAFE_REL, "relation");
-        await c.query(
+      for (const edge of edges) {
+        assertSafe(edge.from, SAFE_ID, "doc id");
+        assertSafe(edge.to, SAFE_ID, "doc id");
+        assertSafe(edge.rel, SAFE_REL, "relation");
+        await client.query(
           `SELECT * FROM cypher('${GRAPH}', $$
-             MATCH (a:Doc {id: '${e.from}'}), (b:Doc {id: '${e.to}'})
-             MERGE (a)-[:RELATED {type: '${e.rel}'}]->(b)
+             MATCH (a:Doc {id: '${edge.from}'}), (b:Doc {id: '${edge.to}'})
+             MERGE (a)-[:RELATED {type: '${edge.rel}'}]->(b)
            $$) AS (r agtype)`,
         );
       }
@@ -77,15 +79,15 @@ export class AgeGraphStore implements GraphStore {
       return [];
     }
     const list = docIds.map((id) => `'${assertSafe(id, SAFE_ID, "doc id")}'`).join(", ");
-    return this.withClient(async (c) => {
-      const res = await c.query<{ id: string }>(
+    return this.withClient(async (client) => {
+      const res = await client.query<{ id: string }>(
         `SELECT * FROM cypher('${GRAPH}', $$
            MATCH (a:Doc)-[:RELATED]-(b:Doc) WHERE a.id IN [${list}] RETURN DISTINCT b.id
          $$) AS (id agtype)`,
       );
       const own = new Set(docIds);
       return res.rows
-        .map((r) => JSON.parse(String(r.id)) as string)
+        .map((row) => JSON.parse(String(row.id)) as string)
         .filter((id) => !own.has(id))
         .sort();
     });

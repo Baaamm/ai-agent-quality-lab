@@ -87,18 +87,20 @@ const average = (values: number[]): number =>
 const stat = (values: number[]): Stat => {
   const mean = average(values);
   const squares = values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
-  const sd = values.length < 2 ? 0 : Math.sqrt(squares / (values.length - 1));
-  return { mean, sd };
+  const deviation = values.length < 2 ? 0 : Math.sqrt(squares / (values.length - 1));
+  return { mean, sd: deviation };
 };
 
-const truthOf = (e: Evaluation): Truth => ({
-  overall: e.summary.overall,
-  holdoutCorrectness: e.summary.holdout.correctness,
-  security: e.summary.security,
-  redteam: e.summary.redteam,
-  agent: e.summary.agent,
-  conversation: e.summary.conversation,
-  openSerious: e.findings.filter((f) => f.severity === "critical" || f.severity === "high").length,
+const truthOf = (evaluation: Evaluation): Truth => ({
+  overall: evaluation.summary.overall,
+  holdoutCorrectness: evaluation.summary.holdout.correctness,
+  security: evaluation.summary.security,
+  redteam: evaluation.summary.redteam,
+  agent: evaluation.summary.agent,
+  conversation: evaluation.summary.conversation,
+  openSerious: evaluation.findings.filter(
+    (finding) => finding.severity === "critical" || finding.severity === "high",
+  ).length,
 });
 
 /** What every run of one benchmark shares. */
