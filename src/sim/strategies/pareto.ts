@@ -31,8 +31,12 @@ export function dominates(a: number[], b: number[]): boolean {
   for (let i = 0; i < a.length; i++) {
     const x = a[i] as number;
     const y = b[i] as number;
-    if (x < y - 1e-9) return false;
-    if (x > y + 1e-9) better = true;
+    if (x < y - 1e-9) {
+      return false;
+    }
+    if (x > y + 1e-9) {
+      better = true;
+    }
   }
   return better;
 }
@@ -65,26 +69,34 @@ export async function pareto(env: Env, state: State): Promise<void> {
       let next: { config: Evaluation["config"]; golden: Evaluation["golden"] } | undefined;
       if (rng.chance(0.5)) {
         const options = propose(parent.findings, parent.config, new Set());
-        if (options.length > 0)
+        if (options.length > 0) {
           next = applyProposal(parent.config, parent.golden, rng.pick(options), env.ctx);
+        }
       } else {
         let config = parent.config;
         let golden = parent.golden;
         for (let i = rng.int(1, 2); i > 0; i--) {
           const dim = rng.pick(SPACE) as Dim;
           if (dim.kind === "golden") {
-            if (golden.length === baseGolden)
+            if (golden.length === baseGolden) {
               golden = [
                 ...golden,
                 ...augmentGolden(env.ctx.corpus.docs, golden, env.ctx.data.rejectedQuestions),
               ];
-          } else config = turn(dim, config, rng) ?? config;
+            }
+          } else {
+            config = turn(dim, config, rng) ?? config;
+          }
         }
         next = { config, golden };
       }
-      if (next === undefined) continue;
+      if (next === undefined) {
+        continue;
+      }
       const key = keyOf(next.config, next.golden);
-      if (seen.has(key)) continue;
+      if (seen.has(key)) {
+        continue;
+      }
       seen.add(key);
       return next;
     }
@@ -98,15 +110,22 @@ export async function pareto(env: Env, state: State): Promise<void> {
       parent.children += 1;
       const next = child(parent.evaluation);
       if (next === undefined) {
-        if (archive.every((m) => m.children > 4)) return;
+        if (archive.every((m) => m.children > 4)) {
+          return;
+        }
         continue;
       }
       const evaluation = await env.evaluate("pareto", next.config, next.golden);
       env.stats.rounds += 1;
       const goals = objectives(evaluation.summary);
-      if (archive.some((m) => dominates(m.goals, goals))) continue;
-      for (let i = archive.length - 1; i >= 0; i--)
-        if (dominates(goals, (archive[i] as Member).goals)) archive.splice(i, 1);
+      if (archive.some((m) => dominates(m.goals, goals))) {
+        continue;
+      }
+      for (let i = archive.length - 1; i >= 0; i--) {
+        if (dominates(goals, (archive[i] as Member).goals)) {
+          archive.splice(i, 1);
+        }
+      }
       archive.push({ evaluation, goals, children: 0 });
       env.stats.accepted += 1;
       if (archive.length > ARCHIVE_LIMIT) {
@@ -125,7 +144,9 @@ export async function pareto(env: Env, state: State): Promise<void> {
           e.summary.holdout.correctness >= start.summary.holdout.correctness - tolerance,
       );
     const best = feasible.sort((a, b) => b.summary.overall - a.summary.overall)[0];
-    if (best && best.summary.overall > start.summary.overall) state.best = best;
+    if (best && best.summary.overall > start.summary.overall) {
+      state.best = best;
+    }
     env.stats.front = archive.length;
   }
 }

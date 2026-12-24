@@ -123,7 +123,9 @@ function mergeDeep(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) continue;
+    if (value === undefined) {
+      continue;
+    }
     const current = out[key];
     out[key] =
       typeof value === "object" &&

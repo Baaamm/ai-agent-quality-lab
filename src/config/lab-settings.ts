@@ -211,7 +211,9 @@ export const DEFAULT_SETTINGS: LabSettings = labSettingsSchema.parse({});
 
 export function parseSettings(raw: unknown): LabSettings {
   const parsed = labSettingsSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(`Invalid settings:\n${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) {
+    throw new Error(`Invalid settings:\n${z.prettifyError(parsed.error)}`);
+  }
   return parsed.data;
 }
 
@@ -233,17 +235,22 @@ export function withOverrides(
   const known = new Set<string>(SUITE_NAMES);
   const check = (names: readonly string[]) => {
     const bad = names.filter((n) => !known.has(n));
-    if (bad.length > 0)
+    if (bad.length > 0) {
       throw new Error(`Unknown suite: ${bad.join(", ")}. Known suites: ${SUITE_NAMES.join(", ")}`);
+    }
   };
   const suites = { ...settings.suites };
   if (o.only && o.only.length > 0) {
     check(o.only);
-    for (const n of SUITE_NAMES) suites[n] = o.only.includes(n);
+    for (const n of SUITE_NAMES) {
+      suites[n] = o.only.includes(n);
+    }
   }
   if (o.disable) {
     check(o.disable);
-    for (const n of o.disable) suites[n as SuiteName] = false;
+    for (const n of o.disable) {
+      suites[n as SuiteName] = false;
+    }
   }
   return parseSettings({
     ...settings,

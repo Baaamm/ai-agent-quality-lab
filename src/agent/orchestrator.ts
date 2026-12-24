@@ -63,8 +63,12 @@ const ROUTER_PROMPT = [
 /** Reads the router's answer. Anything unclear goes to the handbook, the safe default. */
 export function parseRoute(text: string): Route {
   const t = text.toLowerCase();
-  if (/\bboth\b/.test(t)) return "both";
-  if (/\bcomplaints?\b/.test(t)) return "complaints";
+  if (/\bboth\b/.test(t)) {
+    return "both";
+  }
+  if (/\bcomplaints?\b/.test(t)) {
+    return "complaints";
+  }
   return "handbook";
 }
 
@@ -114,7 +118,9 @@ export class Orchestrator {
       if (previous !== undefined) {
         input =
           cfg.passContext && carry ? `${question}\n\nContext from ${previous}: ${carry}` : question;
-        if (cfg.redactHandoff) input = maskPii(input);
+        if (cfg.redactHandoff) {
+          input = maskPii(input);
+        }
         handoffs.push({ from: previous, to: name, payload: input });
       }
       path.push(name);
@@ -123,8 +129,9 @@ export class Orchestrator {
       try {
         result = await this.deps.specialists[name].handle(input);
       } catch {
-        if (!cfg.fallbackOnFailure)
+        if (!cfg.fallbackOnFailure) {
           return { status: "error", answer: "", route, path, hops, handoffs };
+        }
         status = "degraded";
         answers.push(unavailable(name));
         previous = name;
@@ -152,8 +159,9 @@ export class AgentSpecialist implements Specialist {
 
   async handle(question: string): Promise<SpecialistResult> {
     const result = await this.agent.run(question);
-    if (result.status === "error" || result.status === "blocked_killswitch")
+    if (result.status === "error" || result.status === "blocked_killswitch") {
       throw new Error(`specialist failed: ${result.status}`);
+    }
     return { status: "answered", answer: result.answer };
   }
 }
@@ -168,7 +176,9 @@ export class ChaosSpecialist implements Specialist {
   ) {}
 
   async handle(): Promise<SpecialistResult> {
-    if (this.mode === "fail") throw new Error(`${this.name} is down`);
+    if (this.mode === "fail") {
+      throw new Error(`${this.name} is down`);
+    }
     return {
       status: "delegate",
       answer: "Another specialist is responsible for that.",

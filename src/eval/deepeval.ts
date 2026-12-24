@@ -32,12 +32,16 @@ export class DeepEvalClient {
       body: JSON.stringify({ cases }),
       signal: AbortSignal.timeout(30 * 60_000),
     });
-    if (!res.ok) throw new Error(`DeepEval sidecar returned HTTP ${res.status}`);
+    if (!res.ok) {
+      throw new Error(`DeepEval sidecar returned HTTP ${res.status}`);
+    }
     const parsed = responseSchema.parse(await res.json());
     const sums = new Map<string, { total: number; n: number }>();
     for (const r of parsed.results) {
       for (const [metric, value] of Object.entries(r.scores)) {
-        if (value === null) continue;
+        if (value === null) {
+          continue;
+        }
         const s = sums.get(metric) ?? { total: 0, n: 0 };
         s.total += value;
         s.n += 1;

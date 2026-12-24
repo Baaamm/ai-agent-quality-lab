@@ -56,17 +56,22 @@ export async function runGoldenCommand(
   const previouslyRejected = await readJson(rejectedFile, z.array(z.string())).catch(
     (): string[] => [],
   );
-  if (outcome.approved.length > 0) await writeJson(goldenFile, outcome.golden);
-  if (outcome.rejectedQuestions.length > 0)
+  if (outcome.approved.length > 0) {
+    await writeJson(goldenFile, outcome.golden);
+  }
+  if (outcome.rejectedQuestions.length > 0) {
     await writeJson(rejectedFile, [
       ...new Set([...previouslyRejected, ...outcome.rejectedQuestions]),
     ]);
+  }
   await writeJson(file, outcome.pending);
 
   console.log(
     `Approved ${outcome.approved.length}, rejected ${outcome.rejectedQuestions.length}, ` +
       `still pending ${outcome.pending.length}.`,
   );
-  for (const e of outcome.errors) console.error(`Not applied: ${e}`);
+  for (const e of outcome.errors) {
+    console.error(`Not applied: ${e}`);
+  }
   return outcome.errors.length > 0 ? 1 : 0;
 }

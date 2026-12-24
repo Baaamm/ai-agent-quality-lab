@@ -55,10 +55,14 @@ export function parseSpec(spec: string): StrategyName[] {
     .split("+")
     .map((p) => p.trim())
     .filter((p) => p !== "");
-  if (parts.length === 0) throw new Error("Empty strategy");
-  for (const p of parts)
-    if (!(p in STRATEGIES))
+  if (parts.length === 0) {
+    throw new Error("Empty strategy");
+  }
+  for (const p of parts) {
+    if (!(p in STRATEGIES)) {
       throw new Error(`Unknown strategy '${p}'. Known: ${STRATEGY_NAMES.join(", ")}`);
+    }
+  }
   return parts as StrategyName[];
 }
 
@@ -89,7 +93,9 @@ export async function runSpec(spec: string, env: Env, start: Evaluation): Promis
     try {
       await STRATEGIES[name].run(slice(env, limit), state);
     } catch (err) {
-      if (!(err instanceof BudgetExhausted)) throw err;
+      if (!(err instanceof BudgetExhausted)) {
+        throw err;
+      }
     }
     stages.push({
       strategy: name,

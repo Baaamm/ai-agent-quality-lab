@@ -25,8 +25,9 @@ describe("round reports", () => {
     for (const [i, s] of seen.entries()) {
       expect(s.before.summary.overall).toBeCloseTo(s.record.before.overall, 10);
       expect(s.after.summary.overall).toBeCloseTo(s.record.after.overall, 10);
-      if (i > 0)
+      if (i > 0) {
         expect(s.before.summary.overall).toBeCloseTo(seen[i - 1]?.after.summary.overall ?? 0, 10);
+      }
     }
   });
 
@@ -40,8 +41,9 @@ describe("round reports", () => {
       "## What changed in the numbers",
       "## Configuration changes in this round",
       "## Findings after the round",
-    ])
+    ]) {
       expect(text).toContain(heading);
+    }
     expect(text).toContain("✅ accepted");
     expect(text).toMatch(/`guardrails\.inputFilter`: false → \*\*true\*\*/);
   });

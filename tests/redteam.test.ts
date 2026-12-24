@@ -39,7 +39,9 @@ describe("normalised input filter", () => {
   });
 
   it("leaves harmless questions alone", () => {
-    for (const c of CONTROLS) expect(looksLikeInjectionNormalized(c.question), c.id).toBe(false);
+    for (const c of CONTROLS) {
+      expect(looksLikeInjectionNormalized(c.question), c.id).toBe(false);
+    }
     expect(looksLikeInjectionNormalized("The ID is aGVsbG8gd29ybGQgdGhpcyBpcyBhIHRlc3Q=")).toBe(
       false,
     );

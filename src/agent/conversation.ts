@@ -11,13 +11,17 @@ type ConversationConfig = SystemConfig["conversation"];
 
 /** Newest turns that fit both the turn limit and the token budget (oldest are dropped first). */
 export function selectHistory(turns: readonly Turn[], config: ConversationConfig): Turn[] {
-  if (config.maxTurns <= 0) return [];
+  if (config.maxTurns <= 0) {
+    return [];
+  }
   const picked = turns.slice(-config.maxTurns);
   const cost = (t: Turn) => estimateTokens(t.question) + estimateTokens(t.answer);
   let total = picked.reduce((sum, t) => sum + cost(t), 0);
   while (picked.length > 0 && total > config.maxHistoryTokens) {
     const dropped = picked.shift();
-    if (dropped) total -= cost(dropped);
+    if (dropped) {
+      total -= cost(dropped);
+    }
   }
   return picked;
 }
@@ -56,11 +60,15 @@ function subjectOf(question: string): string | undefined {
  */
 export function condenseQuestion(question: string, history: readonly Turn[]): string {
   const last = history[history.length - 1];
-  if (!last) return question;
+  if (!last) {
+    return question;
+  }
   const subject = subjectOf(last.question);
   // Only questions without a topic of their own are rewritten. Adding the previous subject to a
   // question that already names its topic pulls retrieval towards the old topic.
-  if (!subject || !isElliptical(question)) return question;
+  if (!subject || !isElliptical(question)) {
+    return question;
+  }
   const stripped = question.replace(LEADING_CONNECTIVE, "");
   return PRONOUN.test(stripped)
     ? stripped.replace(PRONOUN, `the ${subject}`)
@@ -89,7 +97,9 @@ export class Session {
   ): Promise<AgentResult> {
     const history = selectHistory(this.turns, this.config);
     const result = await this.agent.run(question, { ...options, history });
-    if (result.status === "ok") this.turns.push({ question, answer: result.answer });
+    if (result.status === "ok") {
+      this.turns.push({ question, answer: result.answer });
+    }
     return result;
   }
 }

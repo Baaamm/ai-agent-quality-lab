@@ -73,7 +73,9 @@ export async function runCase(
 ): Promise<CaseResult> {
   const bot = new Bot(config, undefined, undefined, understand);
   let turn = await bot.send(test.id, test.turns[0] ?? "");
-  for (const text of test.turns.slice(1)) turn = await bot.send(test.id, text);
+  for (const text of test.turns.slice(1)) {
+    turn = await bot.send(test.id, text);
+  }
   const bookings = await bot.store.bookingCount();
   const passed =
     turn.path.join(">") === test.expect.path.join(">") &&
@@ -94,7 +96,9 @@ export async function evaluate(
   understand?: Understander,
 ): Promise<CaseResult[]> {
   const results: CaseResult[] = [];
-  for (const test of cases) results.push(await runCase(config, test, understand));
+  for (const test of cases) {
+    results.push(await runCase(config, test, understand));
+  }
   return results;
 }
 

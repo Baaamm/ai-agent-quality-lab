@@ -17,7 +17,9 @@ export class HashingEmbedder implements Embedder {
   private vectorize(text: string): number[] {
     const v = new Array<number>(this.dimension).fill(0);
     const counts = new Map<string, number>();
-    for (const term of contentTerms(text)) counts.set(term, (counts.get(term) ?? 0) + 1);
+    for (const term of contentTerms(text)) {
+      counts.set(term, (counts.get(term) ?? 0) + 1);
+    }
     for (const [term, count] of counts) {
       const h = fnv1a(term);
       const idx = h % this.dimension;

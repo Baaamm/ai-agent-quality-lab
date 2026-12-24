@@ -72,10 +72,18 @@ export class RecordingTracer implements Tracer {
     this.spans.push(span);
     const handle: SpanHandle = {
       set: (u) => {
-        if (u.input !== undefined) span.input = u.input;
-        if (u.output !== undefined) span.output = u.output;
-        if (u.metadata) Object.assign(span.metadata, u.metadata);
-        if (u.level === "ERROR") span.error = u.statusMessage ?? "error";
+        if (u.input !== undefined) {
+          span.input = u.input;
+        }
+        if (u.output !== undefined) {
+          span.output = u.output;
+        }
+        if (u.metadata) {
+          Object.assign(span.metadata, u.metadata);
+        }
+        if (u.level === "ERROR") {
+          span.error = u.statusMessage ?? "error";
+        }
       },
     };
     try {
@@ -116,7 +124,9 @@ export class CompositeTracer implements Tracer {
       if (tracer === undefined) {
         return fn({
           set: (u) => {
-            for (const h of handles) h.set(u);
+            for (const h of handles) {
+              h.set(u);
+            }
           },
         });
       }

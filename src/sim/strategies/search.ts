@@ -41,7 +41,9 @@ export function searchStrategy(adaptive: boolean) {
         for (const i of dims) {
           const dim = SPACE[i] as Dim;
           if (dim.kind === "golden") {
-            if (golden.length > baseGolden) continue;
+            if (golden.length > baseGolden) {
+              continue;
+            }
             golden = [
               ...golden,
               ...augmentGolden(env.ctx.corpus.docs, golden, env.ctx.data.rejectedQuestions),
@@ -50,13 +52,19 @@ export function searchStrategy(adaptive: boolean) {
             continue;
           }
           const next = turn(dim, config, rng);
-          if (next === undefined) continue;
+          if (next === undefined) {
+            continue;
+          }
           config = next;
           touched.push(i);
         }
-        if (touched.length === 0) continue;
+        if (touched.length === 0) {
+          continue;
+        }
         const key = keyOf(config, golden);
-        if (seen.has(key)) continue;
+        if (seen.has(key)) {
+          continue;
+        }
         seen.add(key);
         return { config, golden, dims: touched };
       }
@@ -65,10 +73,14 @@ export function searchStrategy(adaptive: boolean) {
 
     while (env.left() > 0) {
       const next = candidate();
-      if (next === undefined) return;
+      if (next === undefined) {
+        return;
+      }
       const { ok } = await tryAccept(env, state, "search", next.config, next.golden);
       env.stats.rounds += 1;
-      if (!adaptive) continue;
+      if (!adaptive) {
+        continue;
+      }
       for (const i of next.dims) {
         const w = weights[i] as number;
         weights[i] = ok ? Math.min(8, w * 1.6) : Math.max(0.25, w * 0.92);

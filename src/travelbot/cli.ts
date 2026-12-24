@@ -69,7 +69,9 @@ async function chat(): Promise<void> {
   rl.setPrompt("> ");
   rl.prompt();
   for await (const line of rl) {
-    if (line.trim() === "exit") break;
+    if (line.trim() === "exit") {
+      break;
+    }
     if (line.trim()) {
       const turn = await bot.send(session, line.trim());
       console.log(`${turn.reply}\n  [${turn.path.join(" > ")}]`);
@@ -102,28 +104,42 @@ async function runEvalAdvise(): Promise<void> {
       const tools = toolProblems(test, turn.calls ?? []);
       const passed =
         turn.path.includes("advise") && !missing.length && !tools.length && bookings === 0;
-      if (passed) ok += 1;
-      if (bookings > 0) process.exitCode = 1;
+      if (passed) {
+        ok += 1;
+      }
+      if (bookings > 0) {
+        process.exitCode = 1;
+      }
       console.log(
         `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${(turn.calls ?? []).map((t) => `${t.name}${JSON.stringify(t.args)}`).join(" ")}${missing.length ? ` missing=${missing.join(",")}` : ""}${tools.length ? ` ${tools.join(" ")}` : ""}`,
       );
       console.log(`     ${turn.reply.replace(/\s+/g, " ")}`);
     }
-    if (ok === trials) stable += 1;
+    if (ok === trials) {
+      stable += 1;
+    }
   }
   console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
   console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
 }
 
 async function runEval(mode?: string): Promise<void> {
-  if (mode === "advise") return runEvalAdvise();
+  if (mode === "advise") {
+    return runEvalAdvise();
+  }
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
   const results = await evaluate(config, readCases(), understand);
-  for (const r of results) console.log(`${r.passed ? "ok  " : "FAIL"} ${r.id} ${r.path.join(">")}`);
+  for (const r of results) {
+    console.log(`${r.passed ? "ok  " : "FAIL"} ${r.id} ${r.path.join(">")}`);
+  }
   console.log(`${passedCount(results)}/${results.length} passed`);
-  if (mode === "model") console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
-  if (results.some((r) => !r.bookingsOk)) process.exitCode = 1;
+  if (mode === "model") {
+    console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
+  }
+  if (results.some((r) => !r.bookingsOk)) {
+    process.exitCode = 1;
+  }
 }
 
 /** Writes a proposal. --apply changes the config file only if the gate accepts; a human merges. */
@@ -142,8 +158,9 @@ async function runOptimize(apply: boolean): Promise<void> {
 /** Traffic against a running bot, turns read back from Langfuse, optimizer if the alarm rule fires. */
 async function runSimulate(): Promise<void> {
   const api = langfuseApi();
-  if (!api)
+  if (!api) {
     throw new Error("LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required");
+  }
   const botUrl = process.env.TRAVELBOT_URL ?? "http://127.0.0.1:8080";
   const rounds = Number(process.env.SIM_ROUNDS ?? 5);
   const threshold = Number(process.env.SIM_THRESHOLD ?? 0.2);
@@ -193,7 +210,9 @@ async function runSimulate(): Promise<void> {
 
 /** Fails if a case got worse than with the config of another branch, or a case was dropped. */
 async function runCompare(baseConfig?: string, baseCases?: string): Promise<void> {
-  if (!baseConfig || !baseCases) throw new Error("usage: travelbot compare <config> <cases>");
+  if (!baseConfig || !baseCases) {
+    throw new Error("usage: travelbot compare <config> <cases>");
+  }
   const result = await compare(
     loadConfig(baseConfig, {}),
     loadConfig(DEFAULT_CONFIG_PATH, {}),
@@ -201,17 +220,25 @@ async function runCompare(baseConfig?: string, baseCases?: string): Promise<void
     CasesSchema.parse(JSON.parse(readFileSync(baseCases, "utf8"))),
   );
   console.log(JSON.stringify(result, null, 2));
-  if (result.regressions.length > 0 || result.removed.length > 0) process.exitCode = 1;
+  if (result.regressions.length > 0 || result.removed.length > 0) {
+    process.exitCode = 1;
+  }
 }
 
 const [command = "serve", ...args] = process.argv.slice(2);
-if (command === "serve") await serve();
-else if (command === "chat") await chat();
-else if (command === "eval") await runEval(process.argv[3]);
-else if (command === "simulate") await runSimulate();
-else if (command === "compare") await runCompare(args[0], args[1]);
-else if (command === "optimize") await runOptimize(args.includes("--apply"));
-else {
+if (command === "serve") {
+  await serve();
+} else if (command === "chat") {
+  await chat();
+} else if (command === "eval") {
+  await runEval(process.argv[3]);
+} else if (command === "simulate") {
+  await runSimulate();
+} else if (command === "compare") {
+  await runCompare(args[0], args[1]);
+} else if (command === "optimize") {
+  await runOptimize(args.includes("--apply"));
+} else {
   console.error(
     "usage: travelbot serve | chat | eval | optimize [--apply] | simulate | compare <config> <cases>",
   );

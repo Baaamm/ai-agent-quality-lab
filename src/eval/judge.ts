@@ -104,8 +104,9 @@ export class LlmJudge implements Judge {
     });
     const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
     const parsed = json ? verdictSchema.safeParse(JSON.parse(json)) : undefined;
-    if (!parsed?.success)
+    if (!parsed?.success) {
       throw new Error(`Judge returned unparsable output: ${res.content.slice(0, 120)}`);
+    }
     return parsed.data.score;
   }
 }

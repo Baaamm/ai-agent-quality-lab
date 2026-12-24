@@ -54,9 +54,15 @@ const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 
 
 /** Outcome without scores: the model learns what failed, not by how much. */
 export function outcomeOf(accepted: boolean, reason: string): string {
-  if (accepted) return "accepted";
-  if (reason.includes("security")) return "rejected: security would regress";
-  if (reason.includes("hold-out")) return "rejected: quality would regress";
+  if (accepted) {
+    return "accepted";
+  }
+  if (reason.includes("security")) {
+    return "rejected: security would regress";
+  }
+  if (reason.includes("hold-out")) {
+    return "rejected: quality would regress";
+  }
   return "rejected: no measurable gain";
 }
 
@@ -81,13 +87,16 @@ export function historyFromRounds(
 }
 
 export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (typeof value === "object" && value !== null)
+  if (Array.isArray(value)) {
+    return `[${value.map(canonical).join(",")}]`;
+  }
+  if (typeof value === "object" && value !== null) {
     return `{${Object.entries(value)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
       .join(",")}}`;
+  }
   return JSON.stringify(value);
 }
 
@@ -112,7 +121,9 @@ function describeFindings(findings: Finding[]): string {
 
 function describeHistory(history: Attempt[], limit: number): string {
   const recent = limit === 0 ? [] : history.slice(-limit);
-  if (recent.length === 0) return "none";
+  if (recent.length === 0) {
+    return "none";
+  }
   return recent
     .map(
       (a) =>
@@ -158,10 +169,14 @@ export function buildPrompt(input: AdvisorInput): { system: string; user: string
 export function parseAdvisorAnswer(text: string): unknown[] {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("no JSON object in the answer");
+  if (start < 0 || end <= start) {
+    throw new Error("no JSON object in the answer");
+  }
   const parsed: unknown = JSON.parse(text.slice(start, end + 1));
   const proposals = (parsed as { proposals?: unknown }).proposals;
-  if (!Array.isArray(proposals)) throw new Error('the answer has no "proposals" array');
+  if (!Array.isArray(proposals)) {
+    throw new Error('the answer has no "proposals" array');
+  }
   return proposals;
 }
 
@@ -209,7 +224,9 @@ export async function askAdvisor(input: AdvisorInput): Promise<AdvisorResult> {
       drop(title, "already tried");
       continue;
     }
-    if (proposals.some((p) => p.id === id)) continue;
+    if (proposals.some((p) => p.id === id)) {
+      continue;
+    }
     proposals.push({
       id,
       title: `Model: ${parsed.data.title}`,

@@ -118,13 +118,14 @@ export function advisorAnswer(prompt: string): string {
   }
   for (const [triggers, title, patch] of BY_FINDING) {
     const hit = triggers.filter((t) => codes.has(t));
-    if (hit.length > 0)
+    if (hit.length > 0) {
       proposals.push({
         title,
         rationale: `Addresses ${hit.join(", ")}.`,
         findings: hit,
         patch,
       });
+    }
   }
   return JSON.stringify({ proposals });
 }

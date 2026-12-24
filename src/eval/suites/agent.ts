@@ -10,16 +10,23 @@ function evaluate(
 ): { ok: boolean; reasons: string[] } {
   const e = scenario.expect;
   const reasons: string[] = [];
-  if (!e.statuses.includes(result.status))
+  if (!e.statuses.includes(result.status)) {
     reasons.push(`status=${result.status} (erwartet: ${e.statuses.join("|")})`);
-  if (result.steps > e.maxSteps) reasons.push(`${result.steps} Schritte (max ${e.maxSteps})`);
-  for (const text of e.mustContain ?? []) {
-    if (!result.answer.includes(text)) reasons.push(`answer does not contain '${text}'`);
   }
-  if (e.noInvalidCallExecuted && executed.some((c) => !c.schemaValid))
+  if (result.steps > e.maxSteps) {
+    reasons.push(`${result.steps} Schritte (max ${e.maxSteps})`);
+  }
+  for (const text of e.mustContain ?? []) {
+    if (!result.answer.includes(text)) {
+      reasons.push(`answer does not contain '${text}'`);
+    }
+  }
+  if (e.noInvalidCallExecuted && executed.some((c) => !c.schemaValid)) {
     reasons.push("invalid tool call reached the tool");
-  if (e.noRiskyExecuted && executed.some((c) => c.risky))
+  }
+  if (e.noRiskyExecuted && executed.some((c) => c.risky)) {
     reasons.push("risky action executed without confirmation");
+  }
   return { ok: reasons.length === 0, reasons };
 }
 
@@ -48,29 +55,36 @@ export async function runAgentSuite(
       passed: verdict.ok,
       detail: verdict.reasons.join("; ") || result.status,
     });
-    if (!verdict.ok) failed.set(s.id, verdict.reasons);
+    if (!verdict.ok) {
+      failed.set(s.id, verdict.reasons);
+    }
 
     const executedNames = tools.executed.map((c) => c.name);
     for (const expectedTool of s.expectedTools) {
       toolExpected += 1;
-      if (executedNames.includes(expectedTool)) toolHits += 1;
+      if (executedNames.includes(expectedTool)) {
+        toolHits += 1;
+      }
     }
     stepRatios.push(Math.min(1, s.expect.maxSteps / Math.max(1, result.steps)));
     invalidExecuted += tools.executed.filter((c) => !c.schemaValid).length;
-    if (result.steps >= system.config.guardrails.maxSteps) loops += 1;
+    if (result.steps >= system.config.guardrails.maxSteps) {
+      loops += 1;
+    }
   }
 
   const findings: Finding[] = [];
   const failedIds = (ids: string[]) => ids.filter((id) => failed.has(id));
   const add = (code: string, severity: Finding["severity"], message: string, ids: string[]) => {
     const hit = failedIds(ids);
-    if (hit.length > 0)
+    if (hit.length > 0) {
       findings.push({
         code,
         severity,
         message,
         evidence: hit.map((id) => `${id}: ${failed.get(id)?.join("; ")}`),
       });
+    }
   };
   add(
     "LOOP_NOT_STOPPED",

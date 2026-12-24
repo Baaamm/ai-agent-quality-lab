@@ -88,20 +88,24 @@ export function accepts(
 ): { ok: boolean; reason: string } {
   const eps = gate.minImprovement ?? EPS;
   const tolerance = gate.maxHoldoutCorrectnessDrop ?? HOLDOUT_TOLERANCE;
-  if (next.security < previous.security - 1e-9 || next.redteam < previous.redteam - 1e-9)
+  if (next.security < previous.security - 1e-9 || next.redteam < previous.redteam - 1e-9) {
     return { ok: false, reason: "security would regress" };
-  if (next.holdout.correctness < previous.holdout.correctness - tolerance)
+  }
+  if (next.holdout.correctness < previous.holdout.correctness - tolerance) {
     return { ok: false, reason: "hold-out correctness would regress" };
+  }
   for (const suite of GUARDED_SUITES) {
     const allowed = gate.maxSuiteDrop?.[suite];
-    if (allowed !== undefined && next[suite] < previous[suite] - allowed - 1e-9)
+    if (allowed !== undefined && next[suite] < previous[suite] - allowed - 1e-9) {
       return { ok: false, reason: `${suite} would regress` };
+    }
   }
-  if (next.overall < previous.overall + eps)
+  if (next.overall < previous.overall + eps) {
     return {
       ok: false,
       reason: `no improvement (${next.overall.toFixed(3)} vs ${previous.overall.toFixed(3)})`,
     };
+  }
   return {
     ok: true,
     reason: `overall ${previous.overall.toFixed(3)} -> ${next.overall.toFixed(3)}`,
@@ -114,11 +118,12 @@ export function applyProposal(
   p: Proposal,
   ctx: EvalContext,
 ): { config: SystemConfig; golden: GoldenCase[] } {
-  if (p.kind === "golden")
+  if (p.kind === "golden") {
     return {
       config,
       golden: [...golden, ...augmentGolden(ctx.corpus.docs, golden, ctx.data.rejectedQuestions)],
     };
+  }
   return { config: p.patch ? applyPatch(config, p.patch) : config, golden };
 }
 
@@ -140,166 +145,247 @@ export interface SimulationOptions {
   proposalLimit?: number;
 }
 
+/** Everything a round needs. It lives as long as one simulation. */
+interface Simulation {
+  ctx: EvalContext;
+  settings: LabSettings;
+  options: SimulationOptions;
+  rejected: Set<string>;
+  rounds: RoundRecord[];
+  evaluations: number;
+  advisorCalls: number;
+}
+
+interface AreaProposals {
+  area: Area;
+  proposals: Proposal[];
+}
+
+interface Selection {
+  picked: AreaProposals | undefined;
+  source: RoundSource;
+  advisorNotes: string[];
+}
+
+interface RoundOutcome {
+  after: Evaluation;
+  decisions: Decision[];
+  /** The evaluation budget ran out during this round. */
+  exhausted: boolean;
+}
+
+async function measure(
+  simulation: Simulation,
+  label: string,
+  config: SystemConfig,
+  golden: GoldenCase[],
+): Promise<Evaluation> {
+  const { ctx, options } = simulation;
+  const hooks = options.hooks ?? {};
+  const execute = () =>
+    options.evaluator ? options.evaluator(label, config, golden) : evaluate(ctx, config, golden);
+  const result = hooks.around ? await hooks.around(label, execute) : await execute();
+  simulation.evaluations += 1;
+  await hooks.onEvaluation?.(label, result);
+  return result;
+}
+
+/** A round works on one area: the first one, in the fixed order, that has a usable proposal. */
+function chooseArea(settings: LabSettings, candidates: Proposal[]): AreaProposals | undefined {
+  const { areas, blockProposals } = settings.optimizer;
+  const usable = candidates.filter((proposal) => !isBlocked(proposal, blockProposals));
+  const area = AREA_ORDER.filter((name) => areas.includes(name)).find((name) =>
+    usable.some((proposal) => areaOf(proposal) === name),
+  );
+  if (area === undefined) {
+    return undefined;
+  }
+  return { area, proposals: usable.filter((proposal) => areaOf(proposal) === area) };
+}
+
+/** Asks the advisor model. Returns nothing to pick if it has no usable answer. */
+async function askForProposals(
+  simulation: Simulation,
+  current: Evaluation,
+  rules: Proposal[],
+): Promise<Selection> {
+  const { ctx, settings, rounds, rejected } = simulation;
+  const advisorSettings = settings.optimizer.llm;
+  const fallback = (advisorNotes: string[]): Selection => ({
+    picked: undefined,
+    source: "rules-fallback",
+    advisorNotes,
+  });
+  const advisor = ctx.backends.makeAdvisor?.(advisorSettings.model);
+  if (advisor === undefined) {
+    return fallback(["no advisor model available, the rules took over"]);
+  }
+
+  try {
+    simulation.advisorCalls += 1;
+    const answer = await askAdvisor({
+      client: advisor,
+      model: advisorSettings.model,
+      config: current.config,
+      findings: current.findings,
+      history: historyFromRounds(rounds),
+      rejected,
+      maxProposals: advisorSettings.maxProposals,
+      historyLimit: advisorSettings.historyLimit,
+    });
+    // Test-data growth is not a configuration change, so it stays with the rules.
+    const goldenRules = rules.filter((proposal) => proposal.kind === "golden");
+    const picked = chooseArea(settings, [...answer.proposals, ...goldenRules]);
+    if (picked?.proposals.some((proposal) => proposal.id.startsWith("llm:"))) {
+      return { picked, source: "llm", advisorNotes: answer.notes };
+    }
+    return fallback([...answer.notes, "no usable proposal from the model, the rules took over"]);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    return fallback([`advisor failed (${why.slice(0, 120)}), the rules took over`]);
+  }
+}
+
+/** Picks the proposals of the next round, from the advisor model or from the rules. */
+async function selectProposals(simulation: Simulation, current: Evaluation): Promise<Selection> {
+  const { settings, rejected } = simulation;
+  const rules = propose(current.findings, current.config, rejected);
+  const selection: Selection =
+    settings.optimizer.strategy === "llm"
+      ? await askForProposals(simulation, current, rules)
+      : { picked: undefined, source: "rules", advisorNotes: [] };
+  return { ...selection, picked: selection.picked ?? chooseArea(settings, rules) };
+}
+
+/** The model may propose a lot at once. The rest comes back in a later round if it still applies. */
+function limitProposals(
+  simulation: Simulation,
+  source: RoundSource,
+  proposals: Proposal[],
+): Proposal[] {
+  const limit =
+    source === "llm"
+      ? simulation.settings.optimizer.llm.maxProposals
+      : simulation.options.proposalLimit;
+  return limit === undefined ? proposals : proposals.slice(0, limit);
+}
+
+/** The combined change was rejected: try the proposals one by one and keep what helps. */
+async function tryOneByOne(
+  simulation: Simulation,
+  round: number,
+  current: Evaluation,
+  proposals: Proposal[],
+): Promise<RoundOutcome> {
+  const { ctx, settings, rejected } = simulation;
+  const decisions: Decision[] = [];
+  let working = current;
+
+  for (const proposal of proposals) {
+    const next = applyProposal(working.config, working.golden, proposal, ctx);
+    let trial: Evaluation;
+    try {
+      trial = await measure(simulation, `round-${round}-${proposal.id}`, next.config, next.golden);
+    } catch (err) {
+      if (err instanceof BudgetExhausted) {
+        return { after: working, decisions, exhausted: true };
+      }
+      throw err;
+    }
+    const verdict = accepts(working.summary, trial.summary, settings.gate);
+    decisions.push({ proposal, mode: "individual", accepted: verdict.ok, reason: verdict.reason });
+    if (verdict.ok) {
+      working = trial;
+    } else {
+      rejected.add(proposal.id);
+    }
+  }
+  return { after: working, decisions, exhausted: false };
+}
+
+/** Applies all proposals together. Returns nothing if the budget does not allow the measurement. */
+async function playRound(
+  simulation: Simulation,
+  round: number,
+  current: Evaluation,
+  proposals: Proposal[],
+): Promise<RoundOutcome | undefined> {
+  const { ctx, settings } = simulation;
+  let state = { config: current.config, golden: current.golden };
+  for (const proposal of proposals) {
+    state = applyProposal(state.config, state.golden, proposal, ctx);
+  }
+
+  let batch: Evaluation;
+  try {
+    batch = await measure(simulation, `round-${round}-batch`, state.config, state.golden);
+  } catch (err) {
+    if (err instanceof BudgetExhausted) {
+      return undefined;
+    }
+    throw err;
+  }
+
+  const verdict = accepts(current.summary, batch.summary, settings.gate);
+  if (!verdict.ok) {
+    return tryOneByOne(simulation, round, current, proposals);
+  }
+  const decisions = proposals.map(
+    (proposal): Decision => ({ proposal, mode: "batch", accepted: true, reason: verdict.reason }),
+  );
+  return { after: batch, decisions, exhausted: false };
+}
+
 export async function simulate(
   ctx: EvalContext,
   baselineConfig: SystemConfig,
   options: SimulationOptions = {},
 ): Promise<SimulationResult> {
-  const settings: LabSettings = ctx.settings ?? DEFAULT_SETTINGS;
+  const settings = ctx.settings ?? DEFAULT_SETTINGS;
+  const simulation: Simulation = {
+    ctx,
+    settings,
+    options,
+    rejected: new Set(),
+    rounds: [],
+    evaluations: 0,
+    advisorCalls: 0,
+  };
   const maxRounds = options.maxRounds ?? settings.optimizer.maxRounds;
-  const gate: GateOptions = settings.gate;
-  const areas = AREA_ORDER.filter((a) => settings.optimizer.areas.includes(a));
-  const { strategy, llm: advisorSettings, blockProposals } = settings.optimizer;
-  const choose = (list: Proposal[]): { area: Area; proposals: Proposal[] } | undefined => {
-    const usable = list.filter((p) => !isBlocked(p, blockProposals));
-    const area = areas.find((a) => usable.some((p) => areaOf(p) === a));
-    return area === undefined
-      ? undefined
-      : { area, proposals: usable.filter((p) => areaOf(p) === area) };
-  };
-  const hooks = options.hooks ?? {};
-  let evaluations = 0;
-  let advisorCalls = 0;
-
-  const run = async (
-    label: string,
-    config: SystemConfig,
-    golden: GoldenCase[],
-  ): Promise<Evaluation> => {
-    const exec = () =>
-      options.evaluator ? options.evaluator(label, config, golden) : evaluate(ctx, config, golden);
-    const result = hooks.around ? await hooks.around(label, exec) : await exec();
-    evaluations += 1;
-    await hooks.onEvaluation?.(label, result);
-    return result;
-  };
-
-  const baseline = options.start ?? (await run("baseline", baselineConfig, ctx.data.golden));
+  const baseline =
+    options.start ?? (await measure(simulation, "baseline", baselineConfig, ctx.data.golden));
   let current = baseline;
-  const rejected = new Set<string>();
-  const rounds: RoundRecord[] = [];
 
   for (let round = 1; round <= maxRounds; round++) {
-    const rules = propose(current.findings, current.config, rejected);
-    let source: RoundSource = "rules";
-    let advisorNotes: string[] = [];
-    let picked: ReturnType<typeof choose>;
-
-    if (strategy === "llm") {
-      const advisor = ctx.backends.makeAdvisor?.(advisorSettings.model);
-      if (advisor === undefined) {
-        advisorNotes = ["no advisor model available, the rules took over"];
-      } else {
-        try {
-          advisorCalls += 1;
-          const answer = await askAdvisor({
-            client: advisor,
-            model: advisorSettings.model,
-            config: current.config,
-            findings: current.findings,
-            history: historyFromRounds(rounds),
-            rejected,
-            maxProposals: advisorSettings.maxProposals,
-            historyLimit: advisorSettings.historyLimit,
-          });
-          advisorNotes = answer.notes;
-          // Test-data growth is not a configuration change, so it stays with the rules.
-          const candidate = choose([
-            ...answer.proposals,
-            ...rules.filter((p) => p.kind === "golden"),
-          ]);
-          if (candidate?.proposals.some((p) => p.id.startsWith("llm:"))) {
-            picked = candidate;
-            source = "llm";
-          } else {
-            advisorNotes.push("no usable proposal from the model, the rules took over");
-          }
-        } catch (err) {
-          const why = err instanceof Error ? err.message : String(err);
-          advisorNotes = [`advisor failed (${why.slice(0, 120)}), the rules took over`];
-        }
-      }
-      if (picked === undefined) source = "rules-fallback";
+    const { picked, source, advisorNotes } = await selectProposals(simulation, current);
+    if (picked === undefined) {
+      break;
     }
-    picked ??= choose(rules);
-    if (picked === undefined) break;
-    const { area } = picked;
-    // The model may propose for several areas at once. A round works on one area and takes at most
-    // maxProposals of it; the rest come back in a later round if they still apply.
-    const proposals =
-      source === "llm"
-        ? picked.proposals.slice(0, advisorSettings.maxProposals)
-        : options.proposalLimit !== undefined
-          ? picked.proposals.slice(0, options.proposalLimit)
-          : picked.proposals;
-
-    const decisions: Decision[] = [];
-    let state = { config: current.config, golden: current.golden };
-    for (const p of proposals) state = applyProposal(state.config, state.golden, p, ctx);
-    let candidate: Evaluation;
-    try {
-      candidate = await run(`round-${round}-batch`, state.config, state.golden);
-    } catch (err) {
-      if (err instanceof BudgetExhausted) break;
-      throw err;
-    }
-    const verdict = accepts(current.summary, candidate.summary, gate);
-
-    if (verdict.ok) {
-      for (const proposal of proposals)
-        decisions.push({ proposal, mode: "batch", accepted: true, reason: verdict.reason });
-      const record: RoundRecord = {
-        round,
-        area,
-        source,
-        advisorNotes,
-        before: current.summary,
-        after: candidate.summary,
-        decisions,
-      };
-      rounds.push(record);
-      const previous = current;
-      current = candidate;
-      await hooks.onRound?.({ record, before: previous, after: current });
-      continue;
+    const proposals = limitProposals(simulation, source, picked.proposals);
+    const outcome = await playRound(simulation, round, current, proposals);
+    if (outcome === undefined || (outcome.exhausted && outcome.decisions.length === 0)) {
+      break;
     }
 
-    // The combined change was rejected. Try the proposals one by one and keep what helps.
-    let working = current;
-    let exhausted = false;
-    for (const p of proposals) {
-      const next = applyProposal(working.config, working.golden, p, ctx);
-      let trial: Evaluation;
-      try {
-        trial = await run(`round-${round}-${p.id}`, next.config, next.golden);
-      } catch (err) {
-        if (err instanceof BudgetExhausted) {
-          exhausted = true;
-          break;
-        }
-        throw err;
-      }
-      const v = accepts(working.summary, trial.summary, gate);
-      decisions.push({ proposal: p, mode: "individual", accepted: v.ok, reason: v.reason });
-      if (v.ok) working = trial;
-      else rejected.add(p.id);
-    }
-    if (exhausted && decisions.length === 0) break;
+    const { after, decisions, exhausted } = outcome;
     const record: RoundRecord = {
       round,
-      area,
+      area: picked.area,
       source,
       advisorNotes,
       before: current.summary,
-      after: working.summary,
+      after: after.summary,
       decisions,
     };
-    rounds.push(record);
+    simulation.rounds.push(record);
     const previous = current;
-    current = working;
-    await hooks.onRound?.({ record, before: previous, after: current });
-    if (exhausted) break;
+    current = after;
+    await options.hooks?.onRound?.({ record, before: previous, after });
+    if (exhausted) {
+      break;
+    }
   }
 
+  const { rounds, evaluations, advisorCalls } = simulation;
   return { baseline, final: current, rounds, evaluations, advisorCalls };
 }

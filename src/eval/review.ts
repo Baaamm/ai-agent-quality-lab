@@ -71,15 +71,26 @@ export function applyReview(
     }
 
     const problems: string[] = [];
-    if (c.question.trim() === "") problems.push("question is empty");
-    if (c.expectedAnswer.trim() === "") problems.push("expectedAnswer is empty, write it first");
+    if (c.question.trim() === "") {
+      problems.push("question is empty");
+    }
+    if (c.expectedAnswer.trim() === "") {
+      problems.push("expectedAnswer is empty, write it first");
+    }
     const unknown = c.expectedDocs.filter((d) => !knownDocIds.has(d));
-    if (unknown.length > 0) problems.push(`unknown documents: ${unknown.join(", ")}`);
-    if (out.golden.some((g) => g.id === c.id)) problems.push(`id '${c.id}' already exists`);
+    if (unknown.length > 0) {
+      problems.push(`unknown documents: ${unknown.join(", ")}`);
+    }
+    if (out.golden.some((g) => g.id === c.id)) {
+      problems.push(`id '${c.id}' already exists`);
+    }
     const dup = duplicateOf(c.question, out.golden);
-    if (dup) problems.push(`duplicates ${dup.id}`);
-    if (c.split === "holdout" && !(c.source === "production" && cand.promoteToHoldout === true))
+    if (dup) {
+      problems.push(`duplicates ${dup.id}`);
+    }
+    if (c.split === "holdout" && !(c.source === "production" && cand.promoteToHoldout === true)) {
       problems.push("only production cases with promoteToHoldout may enter the hold-out set");
+    }
     if (problems.length > 0) {
       out.errors.push(`${c.id}: ${problems.join("; ")}`);
       out.pending.push(cand);

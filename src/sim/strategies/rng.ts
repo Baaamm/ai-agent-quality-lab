@@ -30,7 +30,9 @@ export function createRng(seed: number): Rng {
       return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * next());
     },
     pick: (items) => {
-      if (items.length === 0) throw new Error("pick from an empty list");
+      if (items.length === 0) {
+        throw new Error("pick from an empty list");
+      }
       return items[Math.floor(next() * items.length)] as (typeof items)[number];
     },
     weighted: (weights) => {
@@ -38,7 +40,9 @@ export function createRng(seed: number): Rng {
       let r = next() * total;
       for (let i = 0; i < weights.length; i++) {
         r -= weights[i] as number;
-        if (r < 0) return i;
+        if (r < 0) {
+          return i;
+        }
       }
       return weights.length - 1;
     },

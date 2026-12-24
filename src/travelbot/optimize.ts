@@ -45,17 +45,22 @@ export async function optimize(start: BotConfig, cases: readonly Case[]): Promis
     const candidates: { next: BotConfig; label: string }[] = [];
     for (const intent of INTENTS) {
       for (const word of [...words].sort()) {
-        if (INTENTS.some((i) => config.intents[i].includes(word))) continue;
+        if (INTENTS.some((i) => config.intents[i].includes(word))) {
+          continue;
+        }
         const parsed = BotConfigSchema.safeParse({
           ...config,
           intents: { ...config.intents, [intent]: [...config.intents[intent], word] },
         });
-        if (parsed.success) candidates.push({ next: parsed.data, label: `${intent} += ${word}` });
+        if (parsed.success) {
+          candidates.push({ next: parsed.data, label: `${intent} += ${word}` });
+        }
       }
     }
     for (const topK of [1, 2, 3]) {
-      if (topK !== config.retrieval.topK)
+      if (topK !== config.retrieval.topK) {
         candidates.push({ next: { ...config, retrieval: { topK } }, label: `topK = ${topK}` });
+      }
     }
     let chosen: (typeof candidates)[number] | undefined;
     for (const candidate of candidates) {
@@ -65,7 +70,9 @@ export async function optimize(start: BotConfig, cases: readonly Case[]): Promis
         chosen = candidate;
       }
     }
-    if (!chosen) break;
+    if (!chosen) {
+      break;
+    }
     config = chosen.next;
     changes.push(chosen.label);
   }

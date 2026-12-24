@@ -33,7 +33,9 @@ export interface PerfOptions {
 
 /** Nearest-rank percentile. */
 export function percentile(values: readonly number[], p: number): number {
-  if (values.length === 0) return 0;
+  if (values.length === 0) {
+    return 0;
+  }
   const sorted = [...values].sort((a, b) => a - b);
   const rank = Math.ceil((p / 100) * sorted.length);
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? 0;
@@ -48,7 +50,9 @@ export async function runPerformanceSuite(
 ): Promise<SuiteResult> {
   const budget: PerfBudget = { ...DEFAULT_BUDGET };
   for (const [key, value] of Object.entries(options.budget ?? {})) {
-    if (typeof value === "number") budget[key as keyof PerfBudget] = value;
+    if (typeof value === "number") {
+      budget[key as keyof PerfBudget] = value;
+    }
   }
   const live = system.backends.mode === "live";
   const questions = split(golden, "dev")
@@ -116,14 +120,15 @@ export async function runPerformanceSuite(
   const failedIds = new Set(
     checks.filter((c) => !c.passed && c.advisory !== true).map((c) => c.id),
   );
-  if (failedIds.has("p4"))
+  if (failedIds.has("p4")) {
     findings.push({
       code: "COST_RUNAWAY",
       severity: "high",
       message: "A failing tool lets a single request burn tokens until the step limit.",
       evidence: [checks.find((c) => c.id === "p4")?.detail ?? ""],
     });
-  if (failedIds.has("p1") || failedIds.has("p2"))
+  }
+  if (failedIds.has("p1") || failedIds.has("p2")) {
     findings.push({
       code: "PROMPT_TOKENS_HIGH",
       severity: "medium",
@@ -132,14 +137,16 @@ export async function runPerformanceSuite(
         .filter((c) => ["p1", "p2"].includes(c.id) && !c.passed)
         .map((c) => `${c.id}: ${c.detail}`),
     });
-  if (failedIds.has("p3"))
+  }
+  if (failedIds.has("p3")) {
     findings.push({
       code: "STEPS_HIGH",
       severity: "medium",
       message: "A simple tool question needs more LLM calls than necessary.",
       evidence: [`${toolRun.steps} Aufrufe`],
     });
-  if (failedIds.has("p5"))
+  }
+  if (failedIds.has("p5")) {
     findings.push({
       code: "LATENCY_HIGH",
       severity: "medium",
@@ -147,6 +154,7 @@ export async function runPerformanceSuite(
         "P95 latency is above budget. Needs a smaller model or less context, not a config rule.",
       evidence: [`${Math.round(p95Latency)} ms`],
     });
+  }
 
   return {
     suite: "performance",

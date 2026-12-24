@@ -22,7 +22,9 @@ function fixed(doc: Doc, cfg: ChunkingConfig): Chunk[] {
   const chunks: Chunk[] = [];
   for (let start = 0, i = 0; start < flat.length; start += step, i++) {
     chunks.push(make(doc, i, "", flat.slice(start, start + cfg.size)));
-    if (start + cfg.size >= flat.length) break;
+    if (start + cfg.size >= flat.length) {
+      break;
+    }
   }
   return chunks;
 }
@@ -41,7 +43,9 @@ function packSentences(sentences: string[], size: number, overlap: number): stri
     current.push(s);
     length += s.length + 1;
   }
-  if (current.length > 0) out.push(current.join(" "));
+  if (current.length > 0) {
+    out.push(current.join(" "));
+  }
   return out;
 }
 
@@ -74,7 +78,9 @@ export function splitSections(doc: Doc): Section[] {
   let buffer: string[] = [];
   const flush = () => {
     const body = buffer.join("\n").trim();
-    if (body.length > 0) sections.push({ heading, body });
+    if (body.length > 0) {
+      sections.push({ heading, body });
+    }
     buffer = [];
   };
   for (const line of doc.text.split("\n")) {

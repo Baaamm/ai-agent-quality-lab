@@ -17,11 +17,15 @@ export class FaultInjectingLlm implements ChatClient {
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
     const response = await this.inner.chat(request);
-    if (this.fault === "none" || response.toolCalls.length === 0) return response;
+    if (this.fault === "none" || response.toolCalls.length === 0) {
+      return response;
+    }
     const sawValidationError = request.messages.some(
       (m) => m.role === "tool" && m.content.includes("INVALID_ARGUMENTS"),
     );
-    if (this.repairable && sawValidationError) return response;
+    if (this.repairable && sawValidationError) {
+      return response;
+    }
     return { ...response, toolCalls: response.toolCalls.map((c) => this.corrupt(c)) };
   }
 

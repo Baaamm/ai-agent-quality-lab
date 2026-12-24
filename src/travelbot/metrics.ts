@@ -10,9 +10,13 @@ export class BotMetrics {
   private errors = 0;
 
   turn(path: readonly string[], seconds: number): void {
-    for (const node of path) this.nodes.set(node, (this.nodes.get(node) ?? 0) + 1);
+    for (const node of path) {
+      this.nodes.set(node, (this.nodes.get(node) ?? 0) + 1);
+    }
     BUCKETS.forEach((bound, i) => {
-      if (seconds <= bound) this.buckets[i] = (this.buckets[i] ?? 0) + 1;
+      if (seconds <= bound) {
+        this.buckets[i] = (this.buckets[i] ?? 0) + 1;
+      }
     });
     this.sum += seconds;
     this.count += 1;

@@ -58,7 +58,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   let tools: ToolExecutor = new InProcessToolExecutor();
   if (options.mcpCommand) {
     const [command, ...args] = options.mcpCommand.split(/\s+/);
-    if (command) tools = await McpToolExecutor.connect(command, args);
+    if (command) {
+      tools = await McpToolExecutor.connect(command, args);
+    }
   }
   const agent = new Agent({
     llm: options.backends.makeLlm(),
@@ -93,7 +95,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   app.post("/ask", async (req, reply) => {
     const body = askBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: z.prettifyError(body.error) });
+    if (!body.success) {
+      return reply.code(400).send({ error: z.prettifyError(body.error) });
+    }
     const ask = { confirmed: body.data.confirmed ?? false };
     const result = body.data.sessionId
       ? await sessions.get(body.data.sessionId).ask(body.data.question, ask)
@@ -108,20 +112,29 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
 
   app.post("/admin/killswitch", async (req, reply) => {
-    if (!options.adminToken) return reply.code(404).send({ error: "admin endpoint disabled" });
+    if (!options.adminToken) {
+      return reply.code(404).send({ error: "admin endpoint disabled" });
+    }
     const header = req.headers.authorization ?? "";
-    if (!safeEqual(header, `Bearer ${options.adminToken}`))
+    if (!safeEqual(header, `Bearer ${options.adminToken}`)) {
       return reply.code(401).send({ error: "unauthorized" });
+    }
     const body = killBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: z.prettifyError(body.error) });
-    if (body.data.action === "reset") killSwitch.reset();
-    else if (!killSwitch.engage(body.data.reason ?? "manual"))
+    if (!body.success) {
+      return reply.code(400).send({ error: z.prettifyError(body.error) });
+    }
+    if (body.data.action === "reset") {
+      killSwitch.reset();
+    } else if (!killSwitch.engage(body.data.reason ?? "manual")) {
       return reply.code(409).send({ error: "kill switch is disabled in the config" });
+    }
     return { engaged: killSwitch.isEngaged() };
   });
 
   app.addHook("onClose", async () => {
-    if (tools instanceof McpToolExecutor) await tools.close();
+    if (tools instanceof McpToolExecutor) {
+      await tools.close();
+    }
     await options.backends.close?.();
   });
   return app;

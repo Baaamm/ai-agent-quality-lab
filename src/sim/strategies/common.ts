@@ -31,7 +31,9 @@ export const keyOf = (config: SystemConfig, golden: GoldenCase[]): string =>
 /** Mean of repeated noisy measurements of one configuration. Pass rates are identical anyway. */
 export function meanOf(samples: Evaluation[]): Evaluation {
   const last = samples[samples.length - 1] as Evaluation;
-  if (samples.length === 1) return last;
+  if (samples.length === 1) {
+    return last;
+  }
   const avg = (pick: (e: Evaluation) => number): number =>
     samples.reduce((s, e) => s + pick(e), 0) / samples.length;
   return {
@@ -48,7 +50,9 @@ export function meanOf(samples: Evaluation[]): Evaluation {
 }
 
 export function stdev(values: number[]): number {
-  if (values.length < 2) return 0;
+  if (values.length < 2) {
+    return 0;
+  }
   const m = values.reduce((s, v) => s + v, 0) / values.length;
   return Math.sqrt(values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1));
 }

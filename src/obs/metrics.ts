@@ -40,7 +40,9 @@ export class Metrics {
       this.latency.set(histKey, hist);
     }
     BUCKETS_SECONDS.forEach((bound, i) => {
-      if (seconds <= bound) hist.buckets[i] = (hist.buckets[i] ?? 0) + 1;
+      if (seconds <= bound) {
+        hist.buckets[i] = (hist.buckets[i] ?? 0) + 1;
+      }
     });
     hist.sum += seconds;
     hist.count += 1;

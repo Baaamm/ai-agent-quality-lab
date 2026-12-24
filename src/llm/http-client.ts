@@ -51,7 +51,9 @@ const embeddingResponseSchema = z.object({
 });
 
 function parseArguments(raw: string | Record<string, unknown>): { parsed: unknown; raw: string } {
-  if (typeof raw !== "string") return { parsed: raw, raw: JSON.stringify(raw) };
+  if (typeof raw !== "string") {
+    return { parsed: raw, raw: JSON.stringify(raw) };
+  }
   try {
     return { parsed: JSON.parse(raw) as unknown, raw };
   } catch {
@@ -106,10 +108,13 @@ export class HttpLlmClient implements ChatClient, Embedder {
     };
     const json = await this.post("/chat/completions", body, request.signal);
     const parsed = chatResponseSchema.safeParse(json);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new LlmError(`Unexpected chat response: ${parsed.error.message}`, false);
+    }
     const choice = parsed.data.choices[0];
-    if (choice === undefined) throw new LlmError("Empty choices", false);
+    if (choice === undefined) {
+      throw new LlmError("Empty choices", false);
+    }
     const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map((c, i) => {
       const args = parseArguments(c.function.arguments);
       return {
@@ -136,8 +141,9 @@ export class HttpLlmClient implements ChatClient, Embedder {
       input: texts,
     });
     const parsed = embeddingResponseSchema.safeParse(json);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new LlmError(`Unexpected embeddings response: ${parsed.error.message}`, false);
+    }
     return [...parsed.data.data]
       .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
       .map((d) => d.embedding);
@@ -168,11 +174,15 @@ export class HttpLlmClient implements ChatClient, Embedder {
       } catch (err) {
         lastError = err;
         const retryable = err instanceof LlmError ? err.retryable : !(signal?.aborted ?? false);
-        if (!retryable || attempt === this.maxRetries) break;
+        if (!retryable || attempt === this.maxRetries) {
+          break;
+        }
         await sleep(200 * 2 ** attempt);
       }
     }
-    if (lastError instanceof LlmError) throw lastError;
+    if (lastError instanceof LlmError) {
+      throw lastError;
+    }
     throw new LlmError(`Request to ${url} failed: ${String(lastError)}`, true);
   }
 }

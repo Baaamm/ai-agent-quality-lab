@@ -9,8 +9,12 @@ import type {
 } from "./types.js";
 
 function matches(chunk: Chunk, filter?: SearchFilter): boolean {
-  if (filter?.status !== undefined && chunk.status !== filter.status) return false;
-  if (filter?.docIds !== undefined && !filter.docIds.includes(chunk.docId)) return false;
+  if (filter?.status !== undefined && chunk.status !== filter.status) {
+    return false;
+  }
+  if (filter?.docIds !== undefined && !filter.docIds.includes(chunk.docId)) {
+    return false;
+  }
   return true;
 }
 
@@ -42,10 +46,18 @@ export class InMemoryGraphStore implements GraphStore {
   }
 
   async load(docIds: string[], edges: GraphEdge[]): Promise<void> {
-    for (const id of docIds) if (!this.adjacency.has(id)) this.adjacency.set(id, new Set());
+    for (const id of docIds) {
+      if (!this.adjacency.has(id)) {
+        this.adjacency.set(id, new Set());
+      }
+    }
     for (const e of edges) {
-      if (!this.adjacency.has(e.from)) this.adjacency.set(e.from, new Set());
-      if (!this.adjacency.has(e.to)) this.adjacency.set(e.to, new Set());
+      if (!this.adjacency.has(e.from)) {
+        this.adjacency.set(e.from, new Set());
+      }
+      if (!this.adjacency.has(e.to)) {
+        this.adjacency.set(e.to, new Set());
+      }
       this.adjacency.get(e.from)?.add(e.to);
       this.adjacency.get(e.to)?.add(e.from);
     }
@@ -53,8 +65,14 @@ export class InMemoryGraphStore implements GraphStore {
 
   async neighbors(docIds: string[]): Promise<string[]> {
     const out = new Set<string>();
-    for (const id of docIds) for (const n of this.adjacency.get(id) ?? []) out.add(n);
-    for (const id of docIds) out.delete(id);
+    for (const id of docIds) {
+      for (const n of this.adjacency.get(id) ?? []) {
+        out.add(n);
+      }
+    }
+    for (const id of docIds) {
+      out.delete(id);
+    }
     return [...out].sort();
   }
 }

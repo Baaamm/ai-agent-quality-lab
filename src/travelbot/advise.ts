@@ -115,7 +115,9 @@ const WeatherArgs = z.object({
 });
 
 export async function runTool(store: Store, { name, args }: ToolUse): Promise<string> {
-  if (name === "read_terms") return JSON.stringify(await store.rules());
+  if (name === "read_terms") {
+    return JSON.stringify(await store.rules());
+  }
   if (name === "search_trips") {
     const wanted = String(args.destination ?? "").toLowerCase();
     const trips = await store.trips();
@@ -123,24 +125,34 @@ export async function runTool(store: Store, { name, args }: ToolUse): Promise<st
   }
   if (name === "cancellation_fee") {
     const input = CancelArgs.safeParse(args);
-    if (!input.success) return "Invalid input: trip, date (YYYY-MM-DD), persons.";
+    if (!input.success) {
+      return "Invalid input: trip, date (YYYY-MM-DD), persons.";
+    }
     const { trip: number, date, persons } = input.data;
     const trip = (await store.trips()).find((t) => t.id.toLowerCase() === number.toLowerCase());
-    if (!trip) return "Unknown trip.";
+    if (!trip) {
+      return "Unknown trip.";
+    }
     const days = Math.round((Date.parse(trip.date) - Date.parse(date)) / 86_400_000);
-    if (days < 0) return "The trip has already started on that day.";
+    if (days < 0) {
+      return "The trip has already started on that day.";
+    }
     const free = days >= CANCELLATION.freeDays;
     const fee = free ? 0 : (trip.pricePerPerson * persons * CANCELLATION.feePercent) / 100;
     return JSON.stringify({ daysBeforeDeparture: days, feeEuro: fee });
   }
   if (name === "wetter") {
     const input = WeatherArgs.safeParse(args);
-    if (!input.success) return "Invalid input: destination, month (1 to 12).";
+    if (!input.success) {
+      return "Invalid input: destination, month (1 to 12).";
+    }
     const { destination, month } = input.data;
     const place = Object.keys(WEATHER).find(
       (key) => key.toLowerCase() === destination.toLowerCase(),
     );
-    if (!place) return "There is no weather data for this destination.";
+    if (!place) {
+      return "There is no weather data for this destination.";
+    }
     return JSON.stringify({ destination: place, month, degrees: WEATHER[place]?.[month - 1] });
   }
   return "Unknown tool.";
@@ -176,7 +188,9 @@ export function groqAdvisor(
         await wait(Math.min(seconds, 20) * 1000);
         continue;
       }
-      if (!res.ok) throw new Error(`Groq ${res.status}`);
+      if (!res.ok) {
+        throw new Error(`Groq ${res.status}`);
+      }
       const data = (await res.json()) as { choices?: { message?: unknown }[] };
       return Answer.parse(data.choices?.[0]?.message);
     }

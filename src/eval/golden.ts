@@ -77,7 +77,9 @@ export async function loadTestData(dir: string): Promise<TestData> {
     try {
       return await read(file, schema);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return [];
+      }
       throw err;
     }
   };

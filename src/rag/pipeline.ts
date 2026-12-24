@@ -114,7 +114,9 @@ export class RagPipeline {
               docIds: [docId],
               ...filter,
             });
-            if (best) added.push({ ...best, viaGraph: true });
+            if (best) {
+              added.push({ ...best, viaGraph: true });
+            }
           }
           span.set({ output: { neighbors, added: added.map((a) => a.chunk.id) } });
           return [...contexts, ...added];

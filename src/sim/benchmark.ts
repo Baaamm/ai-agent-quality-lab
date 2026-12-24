@@ -122,9 +122,12 @@ export async function runBenchmark(
         const run = await runSpec(spec, env, start);
         const final = await env.exact(run.best.config, run.best.golden);
         const curve: number[] = [];
-        for (const incumbent of env.trace)
+        for (const incumbent of env.trace) {
           curve.push((await env.exact(incumbent.config, incumbent.golden)).summary.overall);
-        while (curve.length <= options.budget) curve.push(final.summary.overall);
+        }
+        while (curve.length <= options.budget) {
+          curve.push(final.summary.overall);
+        }
         // The last point is the final answer, whatever the strategy had at its last measurement.
         curve[Math.min(env.used(), options.budget)] = final.summary.overall;
         const record: RunRecord = {
@@ -151,7 +154,9 @@ export async function runBenchmark(
   for (const noise of options.noise) {
     for (const strategy of options.strategies) {
       const mine = rows.filter((r) => r.strategy === strategy && r.noise === noise);
-      if (mine.length === 0) continue;
+      if (mine.length === 0) {
+        continue;
+      }
       const reached = mine
         .map((r) => r.curve.findIndex((v) => v >= options.target))
         .filter((i) => i >= 0);

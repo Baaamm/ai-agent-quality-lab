@@ -7,7 +7,9 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const SAFE_REL = /^[A-Za-z0-9_]+$/;
 
 function assertSafe(value: string, pattern: RegExp, what: string): string {
-  if (!pattern.test(value)) throw new Error(`Unsafe ${what} for graph query: ${value}`);
+  if (!pattern.test(value)) {
+    throw new Error(`Unsafe ${what} for graph query: ${value}`);
+  }
   return value;
 }
 
@@ -41,7 +43,9 @@ export class AgeGraphStore implements GraphStore {
   async reset(): Promise<void> {
     await this.withClient(async (c) => {
       const exists = await c.query("SELECT 1 FROM ag_catalog.ag_graph WHERE name = $1", [GRAPH]);
-      if (exists.rowCount) await c.query("SELECT drop_graph($1, true)", [GRAPH]);
+      if (exists.rowCount) {
+        await c.query("SELECT drop_graph($1, true)", [GRAPH]);
+      }
       await c.query("SELECT create_graph($1)", [GRAPH]);
     });
   }
@@ -69,7 +73,9 @@ export class AgeGraphStore implements GraphStore {
   }
 
   async neighbors(docIds: string[]): Promise<string[]> {
-    if (docIds.length === 0) return [];
+    if (docIds.length === 0) {
+      return [];
+    }
     const list = docIds.map((id) => `'${assertSafe(id, SAFE_ID, "doc id")}'`).join(", ");
     return this.withClient(async (c) => {
       const res = await c.query<{ id: string }>(

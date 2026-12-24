@@ -28,7 +28,9 @@ export class SessionStore {
     const max = this.options.maxSessions ?? 500;
     while (this.sessions.size > max) {
       const oldest = this.sessions.keys().next().value;
-      if (oldest === undefined) break;
+      if (oldest === undefined) {
+        break;
+      }
       this.sessions.delete(oldest);
     }
     return entry.session;
@@ -37,8 +39,11 @@ export class SessionStore {
   private expire(now: number): void {
     const idle = this.options.idleMs ?? 30 * 60_000;
     for (const [id, entry] of this.sessions) {
-      if (now - entry.lastUsed > idle) this.sessions.delete(id);
-      else break;
+      if (now - entry.lastUsed > idle) {
+        this.sessions.delete(id);
+      } else {
+        break;
+      }
     }
   }
 }

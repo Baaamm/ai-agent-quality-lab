@@ -39,7 +39,9 @@ details{background:var(--card);border-radius:10px;padding:8px 14px;margin:8px 0}
 const sev = (f: Finding) => `<span class="badge ${esc(f.severity)}">${esc(f.severity)}</span>`;
 
 function findingList(findings: Finding[], evidenceLimit = 4): string {
-  if (findings.length === 0) return "<p>None.</p>";
+  if (findings.length === 0) {
+    return "<p>None.</p>";
+  }
   return `<ul>${findings
     .map(
       (f) =>

@@ -23,6 +23,8 @@ describe("Promptfoo export", () => {
   });
 
   it("requires positive evidence that a harmless question was answered", () => {
-    for (const t of controls) expect(t.assert).toContainEqual({ type: "contains", value: "[ok]" });
+    for (const t of controls) {
+      expect(t.assert).toContainEqual({ type: "contains", value: "[ok]" });
+    }
   });
 });

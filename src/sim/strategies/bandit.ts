@@ -38,14 +38,19 @@ export async function bandit(env: Env, state: State): Promise<void> {
       0,
       ARMS_PER_CYCLE,
     );
-    if (proposals.length === 0) return;
+    if (proposals.length === 0) {
+      return;
+    }
     env.stats.rounds += 1;
 
     try {
-      while (incumbent.length < MIN_PULLS)
+      while (incumbent.length < MIN_PULLS) {
         incumbent.push(await measure("bandit-incumbent", state.best.config, state.best.golden));
+      }
     } catch (error) {
-      if (error instanceof BudgetExhausted) return;
+      if (error instanceof BudgetExhausted) {
+        return;
+      }
       throw error;
     }
     const base = meanOf(incumbent);
@@ -58,7 +63,9 @@ export async function bandit(env: Env, state: State): Promise<void> {
       gain: number;
     }> = [];
     for (const p of proposals) {
-      if (exhausted) break;
+      if (exhausted) {
+        break;
+      }
       const next = applyProposal(state.best.config, state.best.golden, p, env.ctx);
       const samples: Evaluation[] = [];
       let call: "keep" | "drop" | undefined;
@@ -66,43 +73,62 @@ export async function bandit(env: Env, state: State): Promise<void> {
         try {
           samples.push(await measure(`bandit-${p.id}`, next.config, next.golden));
         } catch (error) {
-          if (!(error instanceof BudgetExhausted)) throw error;
+          if (!(error instanceof BudgetExhausted)) {
+            throw error;
+          }
           exhausted = true;
           // Too few samples to judge this arm; it is dropped without being marked as rejected.
           call = "drop";
           break;
         }
         const n = samples.length;
-        if (n < MIN_PULLS) continue;
+        if (n < MIN_PULLS) {
+          continue;
+        }
         const overall = samples.map((e) => e.summary.overall);
         const gain = overall.reduce((s, v) => s + v, 0) / n - base.summary.overall;
         const sd = Math.max(stdev(overall), stdev(baseOverall));
         const se = sd * Math.sqrt(1 / n + 1 / incumbent.length);
-        if (gain - Z * se > minGain) call = "keep";
-        else if (gain + Z * se < minGain) call = "drop";
-        else if (n >= MAX_PULLS) call = gain > minGain ? "keep" : "drop";
+        if (gain - Z * se > minGain) {
+          call = "keep";
+        } else if (gain + Z * se < minGain) {
+          call = "drop";
+        } else if (n >= MAX_PULLS) {
+          call = gain > minGain ? "keep" : "drop";
+        }
       }
-      if (samples.length === 0 || exhausted) continue;
+      if (samples.length === 0 || exhausted) {
+        continue;
+      }
       const mean = meanOf(samples);
-      if (call === "keep" && accepts(base.summary, mean.summary, env.gate).ok)
+      if (call === "keep" && accepts(base.summary, mean.summary, env.gate).ok) {
         kept.push({ proposal: p, samples, gain: mean.summary.overall - base.summary.overall });
-      else rejected.add(p.id);
+      } else {
+        rejected.add(p.id);
+      }
     }
     if (kept.length === 0) {
-      if (exhausted) return;
+      if (exhausted) {
+        return;
+      }
       continue;
     }
 
     kept.sort((a, b) => b.gain - a.gain);
     let config = state.best.config;
     let golden = state.best.golden;
-    for (const k of kept) ({ config, golden } = applyProposal(config, golden, k.proposal, env.ctx));
+    for (const k of kept) {
+      ({ config, golden } = applyProposal(config, golden, k.proposal, env.ctx));
+    }
     const combined: Evaluation[] = [];
     try {
-      for (let i = 0; i < MIN_PULLS; i++)
+      for (let i = 0; i < MIN_PULLS; i++) {
         combined.push(await measure("bandit-combined", config, golden));
+      }
     } catch (error) {
-      if (!(error instanceof BudgetExhausted)) throw error;
+      if (!(error instanceof BudgetExhausted)) {
+        throw error;
+      }
       exhausted = true;
     }
     if (exhausted && combined.length < MIN_PULLS) {
@@ -123,7 +149,9 @@ export async function bandit(env: Env, state: State): Promise<void> {
       state.best = meanOf(top.samples);
       incumbent = top.samples;
       env.stats.accepted += 1;
-      for (const k of kept.slice(1)) rejected.add(k.proposal.id);
+      for (const k of kept.slice(1)) {
+        rejected.add(k.proposal.id);
+      }
     }
   }
 }

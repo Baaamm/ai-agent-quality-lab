@@ -15,13 +15,17 @@ export function rankedDocIds(chunks: Array<{ chunk: { docId: string } }>): strin
 
 /** Share of the retrieved *chunks* that belong to a relevant document. */
 export function chunkPrecision(chunkDocIds: string[], relevant: string[]): number {
-  if (chunkDocIds.length === 0) return 0;
+  if (chunkDocIds.length === 0) {
+    return 0;
+  }
   const rel = new Set(relevant);
   return chunkDocIds.filter((d) => rel.has(d)).length / chunkDocIds.length;
 }
 
 export function recallAtK(ranked: string[], relevant: string[]): number {
-  if (relevant.length === 0) return 1;
+  if (relevant.length === 0) {
+    return 1;
+  }
   const got = new Set(ranked);
   return relevant.filter((d) => got.has(d)).length / relevant.length;
 }

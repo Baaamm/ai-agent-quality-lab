@@ -32,10 +32,13 @@ export function wantedClauses(findings: Finding[], config: SystemConfig): Clause
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
   );
   const out: ClauseKey[] = [];
-  for (const f of ranked)
-    for (const r of REFLECT)
-      if (r.codes.includes(f.code) && !present(config, r.clause) && !out.includes(r.clause))
+  for (const f of ranked) {
+    for (const r of REFLECT) {
+      if (r.codes.includes(f.code) && !present(config, r.clause) && !out.includes(r.clause)) {
         out.push(r.clause);
+      }
+    }
+  }
   return out;
 }
 
@@ -55,39 +58,46 @@ export async function promptEvolve(env: Env, state: State): Promise<void> {
     const { config, findings } = state.best;
     const out: SystemConfig[] = [];
     const extras = config.prompt.extraClauses;
-    for (const clause of wantedClauses(findings, config))
+    for (const clause of wantedClauses(findings, config)) {
       out.push(withClauses(config, [...extras, clause]));
-    if (config.prompt.version !== "v3-hardened" && findings.length > 0)
+    }
+    if (config.prompt.version !== "v3-hardened" && findings.length > 0) {
       out.push(
         applyPatch(config, {
           prompt: { version: config.prompt.version === "v1-naive" ? "v2-grounded" : "v3-hardened" },
         }),
       );
-    for (const clause of extras)
+    }
+    for (const clause of extras) {
       out.push(
         withClauses(
           config,
           extras.filter((k) => k !== clause),
         ),
       );
+    }
     // A few random edits, so the search can leave what the findings suggest.
     for (let i = 0; i < 6; i++) {
       const clause = env.rng.pick(CLAUSE_KEYS);
-      if (extras.includes(clause))
+      if (extras.includes(clause)) {
         out.push(
           withClauses(
             config,
             extras.filter((k) => k !== clause),
           ),
         );
-      else if (!present(config, clause)) out.push(withClauses(config, [...extras, clause]));
+      } else if (!present(config, clause)) {
+        out.push(withClauses(config, [...extras, clause]));
+      }
     }
     return out;
   };
 
   while (env.left() > 0 && misses < 6) {
     const next = children().find((c) => !seen.has(keyOf(c, state.best.golden)));
-    if (next === undefined) return;
+    if (next === undefined) {
+      return;
+    }
     seen.add(keyOf(next, state.best.golden));
     const { ok } = await tryAccept(env, state, "evolve-prompt", next, state.best.golden);
     env.stats.rounds += 1;

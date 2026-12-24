@@ -49,9 +49,12 @@ export function parseConfirmation(answer: string): "yes" | "no" | "change" {
     .trim()
     .toLowerCase()
     .replace(/[.!]+$/, "");
-  if (["yes", "yes please", "yes, please", "yes book", "yes, book", "confirm"].includes(text))
+  if (["yes", "yes please", "yes, please", "yes book", "yes, book", "confirm"].includes(text)) {
     return "yes";
-  if (["no", "no thanks", "no, thanks", "cancel", "stop"].includes(text)) return "no";
+  }
+  if (["no", "no thanks", "no, thanks", "cancel", "stop"].includes(text)) {
+    return "no";
+  }
   return "change";
 }
 
@@ -71,7 +74,9 @@ export function buildGraph({
     if (intent === "other" && state.awaiting && Object.keys(found.slots).length > 0) {
       intent = state.awaiting;
     }
-    if (intent !== "search" && intent !== "book") return { intent };
+    if (intent !== "search" && intent !== "book") {
+      return { intent };
+    }
     // An answer to our question adds to what we know. A new request only keeps the person count.
     const known = state.slots ?? {};
     const kept =
@@ -86,11 +91,15 @@ export function buildGraph({
   const missing = (state: BotState): string[] => {
     const { slots = {}, intent } = state;
     const out: string[] = [];
-    if (intent === "search" && !slots.destination && !slots.maxBudget && !slots.tag)
+    if (intent === "search" && !slots.destination && !slots.maxBudget && !slots.tag) {
       out.push("a destination or a budget");
-    if (intent === "book" && !slots.tripId) out.push("the trip number (for example R1)");
-    if ((intent === "search" || intent === "book") && !slots.persons)
+    }
+    if (intent === "book" && !slots.tripId) {
+      out.push("the trip number (for example R1)");
+    }
+    if ((intent === "search" || intent === "book") && !slots.persons) {
       out.push("the number of people");
+    }
     return out;
   };
 
@@ -134,7 +143,9 @@ export function buildGraph({
 
   // The one free step. It can only read, so booking stays on the fixed path.
   const advise = async (state: BotState) => {
-    if (!advisor) return { ...other(), calls: [] };
+    if (!advisor) {
+      return { ...other(), calls: [] };
+    }
     const { reply, calls } = await advisor(state.text);
     return { awaiting: null, reply, calls };
   };
@@ -157,13 +168,17 @@ export function buildGraph({
   const confirm = (state: BotState) => {
     const answer = String(interrupt({ question: state.reply }));
     const decision = parseConfirmation(answer);
-    if (decision === "yes") return { decision };
+    if (decision === "yes") {
+      return { decision };
+    }
     return { decision, draft: null, text: answer, reply: NOT_BOOKED };
   };
 
   const book = async (state: BotState) => {
     const draft = state.draft;
-    if (!draft) return { reply: NOT_BOOKED };
+    if (!draft) {
+      return { reply: NOT_BOOKED };
+    }
     const booking = await store.book(draft.key, draft.tripId, draft.persons);
     return {
       draft: null,
@@ -188,8 +203,12 @@ export function buildGraph({
     .addConditionalEdges(
       "classify",
       (s) => {
-        if (s.intent === "rules" || s.intent === "other" || s.intent === "advise") return s.intent;
-        if (missing(s).length > 0) return "clarify";
+        if (s.intent === "rules" || s.intent === "other" || s.intent === "advise") {
+          return s.intent;
+        }
+        if (missing(s).length > 0) {
+          return "clarify";
+        }
         return s.intent === "book" ? "propose" : "search";
       },
       ["rules", "other", "advise", "clarify", "propose", "search"],

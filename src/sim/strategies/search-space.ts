@@ -67,7 +67,9 @@ export const SPACE: readonly Dim[] = [
 
 export function readPath(config: SystemConfig, path: readonly string[]): unknown {
   let node: unknown = config;
-  for (const key of path) node = (node as Record<string, unknown>)[key];
+  for (const key of path) {
+    node = (node as Record<string, unknown>)[key];
+  }
   return node;
 }
 
@@ -75,8 +77,9 @@ function patchOf(path: readonly string[], value: unknown): DeepPartial<SystemCon
   let node: Record<string, unknown> = {};
   const root = node;
   path.forEach((key, i) => {
-    if (i === path.length - 1) node[key] = value;
-    else {
+    if (i === path.length - 1) {
+      node[key] = value;
+    } else {
       const next: Record<string, unknown> = {};
       node[key] = next;
       node = next;
@@ -103,7 +106,9 @@ export function neighbour(dim: Dim, config: SystemConfig, rng: Rng): unknown {
       const moved = dim.log
         ? clampInt(current * Math.exp(0.7 * rng.gauss()), dim.min, max)
         : clampInt(current + rng.gauss() * Math.max(1, (max - dim.min) * 0.2), dim.min, max);
-      if (moved !== current) return moved;
+      if (moved !== current) {
+        return moved;
+      }
       const step = clampInt(current + (rng.chance(0.5) ? 1 : -1), dim.min, max);
       return step === current ? undefined : step;
     }
@@ -134,7 +139,9 @@ export function turn(dim: Dim, config: SystemConfig, rng: Rng): SystemConfig | u
         : [...config.prompt.extraClauses, dim.key];
       return applyPatch(config, { prompt: { extraClauses } });
     }
-    if (dim.kind === "golden") return undefined;
+    if (dim.kind === "golden") {
+      return undefined;
+    }
     const value = neighbour(dim, config, rng);
     return value === undefined ? undefined : applyPatch(config, patchOf(dim.path, value));
   } catch {

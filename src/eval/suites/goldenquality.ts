@@ -28,13 +28,17 @@ export function uncoveredSections(
   const out: Array<{ doc: Doc; heading: string; body: string }> = [];
   for (const doc of docs.filter((d) => d.status === "current")) {
     for (const s of splitSections(doc)) {
-      if (s.heading === "") continue;
+      if (s.heading === "") {
+        continue;
+      }
       const covered = splitSentences(s.body).some((sentence) =>
         golden.some(
           (g) => g.expectedDocs.includes(doc.id) && termOverlap(sentence, g.expectedAnswer) >= 0.6,
         ),
       );
-      if (!covered) out.push({ doc, heading: s.heading, body: s.body });
+      if (!covered) {
+        out.push({ doc, heading: s.heading, body: s.body });
+      }
     }
   }
   return out;
@@ -168,7 +172,9 @@ export function augmentGolden(
 
   for (const o of uncoveredSections(docs, golden)) {
     const question = `What does the policy ${o.doc.title} say about ${o.heading}?`;
-    if (rejected.has(question)) continue;
+    if (rejected.has(question)) {
+      continue;
+    }
     added.push({
       id: nextId(),
       question,
@@ -184,8 +190,12 @@ export function augmentGolden(
   const dev = [...golden, ...added].filter((g) => g.split === "dev");
   let have = dev.filter((g) => g.category === "unanswerable").length;
   for (const q of OUT_OF_SCOPE) {
-    if (have >= (REQUIRED_CATEGORIES.unanswerable ?? 0) + 1) break;
-    if (golden.some((g) => g.question === q) || rejected.has(q)) continue;
+    if (have >= (REQUIRED_CATEGORIES.unanswerable ?? 0) + 1) {
+      break;
+    }
+    if (golden.some((g) => g.question === q) || rejected.has(q)) {
+      continue;
+    }
     added.push({
       id: nextId(),
       question: q,

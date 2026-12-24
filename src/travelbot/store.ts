@@ -26,9 +26,13 @@ export class MemoryStore implements Store {
 
   async book(key: string, tripId: string, persons: number): Promise<Booking | undefined> {
     const existing = this.bookings.get(key);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     const trip = this.data.find((t) => t.id === tripId);
-    if (!trip || persons < 1 || trip.seats < persons) return undefined;
+    if (!trip || persons < 1 || trip.seats < persons) {
+      return undefined;
+    }
     trip.seats -= persons;
     const booking = { id: randomUUID(), tripId, persons, total: trip.pricePerPerson * persons };
     this.bookings.set(key, booking);

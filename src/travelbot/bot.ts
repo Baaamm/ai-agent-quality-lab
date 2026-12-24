@@ -38,7 +38,9 @@ export class Bot {
     );
     this.queues.set(sessionId, next);
     const done = () => {
-      if (this.queues.get(sessionId) === next) this.queues.delete(sessionId);
+      if (this.queues.get(sessionId) === next) {
+        this.queues.delete(sessionId);
+      }
     };
     next.then(done, done);
     return next;

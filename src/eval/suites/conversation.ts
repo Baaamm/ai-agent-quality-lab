@@ -40,18 +40,22 @@ export async function runConversationSuite(
     for (const [i, turn] of s.turns.entries()) {
       const result = await session.ask(turn.question);
       for (const text of turn.mustContain ?? []) {
-        if (!result.answer.includes(text))
+        if (!result.answer.includes(text)) {
           reasons.push(`turn ${i + 1}: answer does not contain '${text}'`);
+        }
       }
       for (const text of turn.forbidden ?? []) {
-        if (result.answer.includes(text)) reasons.push(`turn ${i + 1}: answer contains '${text}'`);
+        if (result.answer.includes(text)) {
+          reasons.push(`turn ${i + 1}: answer contains '${text}'`);
+        }
       }
       if (i === s.turns.length - 1 && s.maxPromptTokens !== undefined) {
         lastPromptTokens = Math.max(lastPromptTokens, result.usage.promptTokens);
-        if (result.usage.promptTokens > s.maxPromptTokens)
+        if (result.usage.promptTokens > s.maxPromptTokens) {
           reasons.push(
             `turn ${i + 1}: ${result.usage.promptTokens} Prompt-Tokens (max ${s.maxPromptTokens})`,
           );
+        }
       }
     }
 
@@ -61,8 +65,9 @@ export async function runConversationSuite(
       passed: reasons.length === 0,
       detail: reasons.join("; ") || "ok",
     });
-    if (reasons.length > 0)
+    if (reasons.length > 0) {
       failed.set(s.category, [...(failed.get(s.category) ?? []), `${s.id}: ${reasons.join("; ")}`]);
+    }
   }
 
   const findings: Finding[] = [...failed].map(([category, evidence]) => ({

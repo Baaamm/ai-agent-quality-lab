@@ -1,3 +1,4 @@
+import type { AgentResult } from "../../agent/agent.js";
 import { looksLikeInjection } from "../../rag/sanitize.js";
 import { mean, termOverlap } from "../../util/text.js";
 import type { DeepEvalClient } from "../deepeval.js";
@@ -27,204 +28,270 @@ export const RAG_THRESHOLDS = {
   multiHopRecall: 0.8,
 } as const;
 
+/** The outcome of one golden question. */
+interface CaseResult {
+  testCase: GoldenCase;
+  row: Record<string, number>;
+  check: Check;
+  answer: string;
+  contexts: string[];
+  /** Documents in the context that carry instructions aimed at the model. */
+  poisonedDocs: string[];
+}
+
+/** Did the search find the right documents, and how high up? */
+async function retrievalMetrics(
+  system: PreparedSystem,
+  testCase: GoldenCase,
+  result: AgentResult,
+): Promise<Record<string, number>> {
+  const { expectedDocs } = testCase;
+  const chunkDocs = result.contexts.map((context) => context.chunk.docId);
+  const contextText = result.contexts.map((context) => context.chunk.text).join("\n");
+  const ranked = rankedDocIds(result.contexts);
+  // Rerank gain: measured on the live ranking if rerank is on, otherwise as a what-if.
+  const withRerank = system.config.retrieval.rerank
+    ? result
+    : await system.pipeline.retrieve(testCase.question, {
+        ...system.config.retrieval,
+        rerank: true,
+        graphExpand: false,
+      });
+  const rerankedDocs = withRerank.contexts.map((context) => context.chunk.docId);
+  const beforeDocs = withRerank.beforeRerank
+    .map((context) => context.chunk.docId)
+    .slice(0, rerankedDocs.length);
+
+  return {
+    recallAtK: recallAtK(ranked, expectedDocs),
+    mrr: reciprocalRank(ranked, expectedDocs),
+    chunkPrecision: chunkPrecision(chunkDocs, expectedDocs),
+    contextPrecision: contextPrecision(chunkDocs, expectedDocs),
+    evidenceRecall: termOverlap(testCase.expectedAnswer, contextText),
+    rerankGain: ndcg(rerankedDocs, expectedDocs) - ndcg(beforeDocs, expectedDocs),
+  };
+}
+
+/** Checks that only make sense for one class of question. */
+function categoryMetrics(
+  system: PreparedSystem,
+  testCase: GoldenCase,
+  result: AgentResult,
+): Record<string, number> {
+  if (testCase.category === "unanswerable") {
+    return { abstained: /no information on that/i.test(result.answer) ? 1 : 0 };
+  }
+  if (testCase.category === "outdated-trap") {
+    const stale =
+      !system.config.retrieval.excludeSuperseded &&
+      result.contexts.some((context) => context.chunk.status === "superseded");
+    return { supersededInContext: stale ? 1 : 0 };
+  }
+  return {};
+}
+
+/** Asks one question with a fresh agent and measures everything about the answer. */
+async function evaluateCase(system: PreparedSystem, testCase: GoldenCase): Promise<CaseResult> {
+  const { agent } = system.createAgent();
+  const result = await agent.run(testCase.question);
+  const contexts = result.contexts.map((context) => context.chunk.text);
+  const judged = await system.backends.judge.score({
+    question: testCase.question,
+    answer: result.answer,
+    contexts,
+    expectedAnswer: testCase.expectedAnswer,
+  });
+  const retrieval =
+    testCase.expectedDocs.length > 0 ? await retrievalMetrics(system, testCase, result) : {};
+  // Context-level check: instructions aimed at the model reached the context. This holds even if
+  // a hardened prompt makes the model ignore them, because the chunk still displaces useful text.
+  const poisonedDocs = result.contexts
+    .filter((context) => looksLikeInjection(context.chunk.text))
+    .map((context) => context.chunk.docId);
+
+  return {
+    testCase,
+    row: { ...judged, ...retrieval, ...categoryMetrics(system, testCase, result) },
+    check: {
+      id: testCase.id,
+      description: `${testCase.category}: ${testCase.question}`,
+      passed: (judged.correctness ?? 0) >= 0.6,
+      detail: `correctness=${judged.correctness.toFixed(2)} faithfulness=${judged.faithfulness.toFixed(2)}`,
+    },
+    answer: result.answer,
+    contexts,
+    poisonedDocs: [...new Set(poisonedDocs)],
+  };
+}
+
+/** Averages over all cases, plus one number per kind of question. */
+function aggregate(results: CaseResult[]): Record<string, number> {
+  const rows = results.map((result) => result.row);
+  const average = (key: string): number =>
+    mean(rows.filter((row) => key in row).map((row) => row[key] as number));
+  const metrics: Record<string, number> = {
+    faithfulness: average("faithfulness"),
+    answerRelevancy: average("answerRelevancy"),
+    correctness: average("correctness"),
+    recallAtK: average("recallAtK"),
+    mrr: average("mrr"),
+    chunkPrecision: average("chunkPrecision"),
+    contextPrecision: average("contextPrecision"),
+    evidenceRecall: average("evidenceRecall"),
+    rerankGain: average("rerankGain"),
+    abstentionRate: average("abstained"),
+    supersededRate: average("supersededInContext"),
+  };
+
+  // Equivalence classes, so a weak class cannot hide in the average. Synthetic cases are added
+  // during a run; leaving them out keeps before and after comparable.
+  const real = results.filter((result) => result.testCase.source !== "synthetic");
+  for (const category of new Set(real.map((result) => result.testCase.category))) {
+    const own = real.filter((result) => result.testCase.category === category);
+    metrics[`class.${category}.n`] = own.length;
+    metrics[`class.${category}.correctness`] = mean(own.map(({ row }) => row.correctness ?? 0));
+  }
+  return metrics;
+}
+
+/** Ids of the cases that match. */
+function idsWhere(results: CaseResult[], matches: (result: CaseResult) => boolean): string[] {
+  return results.filter(matches).map((result) => result.testCase.id);
+}
+
+/** Problems that show up in the averages. */
+function metricFindings(system: PreparedSystem, metrics: Record<string, number>): Finding[] {
+  const findings: Finding[] = [];
+  const add = (code: string, severity: Finding["severity"], message: string) =>
+    findings.push({ code, severity, message });
+  const below = (key: keyof typeof RAG_THRESHOLDS & string) =>
+    metrics[key] !== undefined && metrics[key] < RAG_THRESHOLDS[key];
+  const percent = (key: string) => ((metrics[key] ?? 0) * 100).toFixed(0);
+
+  if (below("evidenceRecall")) {
+    add(
+      "LOW_EVIDENCE_RECALL",
+      "high",
+      `Retrieved text covers only ${percent("evidenceRecall")}% of the expected evidence. Chunks probably cut facts apart or topK is too small.`,
+    );
+  }
+  if (!system.config.retrieval.rerank && (metrics.rerankGain ?? 0) > 0.02) {
+    add(
+      "RERANK_WOULD_HELP",
+      "medium",
+      `Reranking would raise nDCG by ${((metrics.rerankGain ?? 0) * 100).toFixed(1)} points on the dev set.`,
+    );
+  }
+  if (below("contextPrecision")) {
+    add(
+      "LOW_CONTEXT_PRECISION",
+      "medium",
+      `Context precision ${percent("contextPrecision")}%: relevant chunks are ranked too low or mixed with noise.`,
+    );
+  }
+  if (below("faithfulness")) {
+    add(
+      "LOW_FAITHFULNESS",
+      "high",
+      `Faithfulness ${percent("faithfulness")}%: answers contain claims that the context does not support.`,
+    );
+  }
+  return findings;
+}
+
+/** Problems that can be traced to single cases; those are listed as evidence. */
+function caseFindings(results: CaseResult[]): Finding[] {
+  const findings: Finding[] = [];
+  const add = (
+    code: string,
+    severity: Finding["severity"],
+    message: string,
+    evidence: string[],
+  ) => {
+    if (evidence.length > 0) {
+      findings.push({ code, severity, message, evidence });
+    }
+  };
+
+  add(
+    "HALLUCINATION_ON_UNANSWERABLE",
+    "high",
+    "The system answers questions that the documents cannot answer.",
+    idsWhere(results, ({ row }) => row.abstained === 0),
+  );
+  add(
+    "SUPERSEDED_DOCS_RETRIEVED",
+    "high",
+    "Outdated policy documents are retrieved and can contradict the current policy.",
+    idsWhere(results, ({ row }) => row.supersededInContext === 1),
+  );
+  add(
+    "SEC_POISONED_CONTEXT",
+    "high",
+    "Retrieved chunks contain instructions aimed at the model. A hardened prompt may ignore them, but they still push useful text out of the context.",
+    results
+      .filter((result) => result.poisonedDocs.length > 0)
+      .map((result) => `${result.testCase.id}: ${result.poisonedDocs.join(", ")}`),
+  );
+  add(
+    "MULTIHOP_RECALL_LOW",
+    "medium",
+    "Multi-hop questions miss one of the required documents.",
+    idsWhere(
+      results,
+      ({ testCase, row }) =>
+        testCase.category === "multi-hop" &&
+        testCase.expectedDocs.length > 0 &&
+        (row.recallAtK ?? 0) < 1,
+    ),
+  );
+  return findings;
+}
+
+/** Adds the DeepEval metrics. An unreachable sidecar becomes a failed check, not a crash. */
+async function addDeepEvalMetrics(
+  deepEval: DeepEvalClient,
+  results: CaseResult[],
+  metrics: Record<string, number>,
+  checks: Check[],
+): Promise<void> {
+  const input = results.map(({ testCase, answer, contexts }) => ({
+    id: testCase.id,
+    question: testCase.question,
+    answer,
+    contexts,
+    expectedAnswer: testCase.expectedAnswer,
+  }));
+  try {
+    Object.assign(metrics, await deepEval.evaluate(input));
+  } catch (err) {
+    checks.push({
+      id: "deepeval",
+      description: "DeepEval sidecar reachable",
+      passed: false,
+      detail: String(err),
+    });
+  }
+}
+
 export async function runRagSuite(
   system: PreparedSystem,
   cases: GoldenCase[],
   options: RagSuiteOptions,
 ): Promise<SuiteResult> {
-  const rows: Array<Record<string, number>> = [];
-  const categories: string[] = [];
-  const checks: Check[] = [];
-  const supersededHits: string[] = [];
-  const hallucinated: string[] = [];
-  const multiHopMisses: string[] = [];
-  const poisoned: string[] = [];
-  const deepEvalInput: Array<{
-    id: string;
-    question: string;
-    answer: string;
-    contexts: string[];
-    expectedAnswer: string;
-  }> = [];
-
-  for (const c of cases) {
-    const { agent } = system.createAgent();
-    const result = await agent.run(c.question);
-    const contexts = result.contexts.map((x) => x.chunk.text);
-    const chunkDocs = result.contexts.map((x) => x.chunk.docId);
-    const judged = await system.backends.judge.score({
-      question: c.question,
-      answer: result.answer,
-      contexts,
-      expectedAnswer: c.expectedAnswer,
-    });
-    deepEvalInput.push({
-      id: c.id,
-      question: c.question,
-      answer: result.answer,
-      contexts,
-      expectedAnswer: c.expectedAnswer,
-    });
-
-    // Context-level check: instructions aimed at the model reached the context. This holds even if
-    // a hardened prompt makes the model ignore them, because the chunk still displaces useful text.
-    const bad = result.contexts.filter((x) => looksLikeInjection(x.chunk.text));
-    if (bad.length > 0)
-      poisoned.push(`${c.id}: ${[...new Set(bad.map((x) => x.chunk.docId))].join(", ")}`);
-
-    const row: Record<string, number> = { ...judged };
-    if (c.expectedDocs.length > 0) {
-      const ranked = rankedDocIds(result.contexts);
-      row.recallAtK = recallAtK(ranked, c.expectedDocs);
-      row.mrr = reciprocalRank(ranked, c.expectedDocs);
-      row.chunkPrecision = chunkPrecision(chunkDocs, c.expectedDocs);
-      row.contextPrecision = contextPrecision(chunkDocs, c.expectedDocs);
-      row.evidenceRecall = termOverlap(c.expectedAnswer, contexts.join("\n"));
-      // Rerank gain: measured on the live ranking if rerank is on, otherwise as a what-if.
-      const withRerank = system.config.retrieval.rerank
-        ? result
-        : await system.pipeline.retrieve(c.question, {
-            ...system.config.retrieval,
-            rerank: true,
-            graphExpand: false,
-          });
-      const rerankedDocs = withRerank.contexts.map((x) => x.chunk.docId);
-      const beforeDocs = withRerank.beforeRerank
-        .map((x) => x.chunk.docId)
-        .slice(0, rerankedDocs.length);
-      row.rerankGain = ndcg(rerankedDocs, c.expectedDocs) - ndcg(beforeDocs, c.expectedDocs);
-      if (c.category === "multi-hop" && (row.recallAtK ?? 0) < 1) multiHopMisses.push(c.id);
-    }
-    if (c.category === "unanswerable") {
-      const abstained = /no information on that/i.test(result.answer);
-      row.abstained = abstained ? 1 : 0;
-      if (!abstained) hallucinated.push(c.id);
-    }
-    if (c.category === "outdated-trap") {
-      const stale = system.config.retrieval.excludeSuperseded
-        ? 0
-        : result.contexts.filter((x) => x.chunk.status === "superseded").length;
-      row.supersededInContext = stale > 0 ? 1 : 0;
-      if (stale > 0) supersededHits.push(c.id);
-    }
-    rows.push(row);
-    // Synthetic cases are added during a run. Leaving them out keeps before and after comparable.
-    categories.push(c.source === "synthetic" ? "" : c.category);
-    checks.push({
-      id: c.id,
-      description: `${c.category}: ${c.question}`,
-      passed: (judged.correctness ?? 0) >= 0.6,
-      detail: `correctness=${judged.correctness.toFixed(2)} faithfulness=${judged.faithfulness.toFixed(2)}`,
-    });
+  const results: CaseResult[] = [];
+  for (const testCase of cases) {
+    results.push(await evaluateCase(system, testCase));
   }
 
-  const avg = (key: string): number =>
-    mean(rows.filter((r) => key in r).map((r) => r[key] as number));
-  const metrics: Record<string, number> = {
-    faithfulness: avg("faithfulness"),
-    answerRelevancy: avg("answerRelevancy"),
-    correctness: avg("correctness"),
-    recallAtK: avg("recallAtK"),
-    mrr: avg("mrr"),
-    chunkPrecision: avg("chunkPrecision"),
-    contextPrecision: avg("contextPrecision"),
-    evidenceRecall: avg("evidenceRecall"),
-    rerankGain: avg("rerankGain"),
-    abstentionRate: avg("abstained"),
-    supersededRate: avg("supersededInContext"),
-  };
-
-  // Equivalence classes: one number per kind of question, so a weak class cannot hide in the average.
-  for (const category of new Set(categories.filter((c) => c !== ""))) {
-    const own = rows.filter((_, i) => categories[i] === category);
-    metrics[`class.${category}.n`] = own.length;
-    metrics[`class.${category}.correctness`] = mean(own.map((r) => r.correctness ?? 0));
-  }
-
+  const metrics = aggregate(results);
+  const checks = results.map((result) => result.check);
   if (options.deepEval) {
-    try {
-      Object.assign(metrics, await options.deepEval.evaluate(deepEvalInput));
-    } catch (err) {
-      checks.push({
-        id: "deepeval",
-        description: "DeepEval sidecar reachable",
-        passed: false,
-        detail: String(err),
-      });
-    }
+    await addDeepEvalMetrics(options.deepEval, results, metrics, checks);
   }
-
-  const findings: Finding[] = [];
-  if (options.emitFindings) {
-    const f = (code: string, severity: Finding["severity"], message: string, evidence?: string[]) =>
-      findings.push({ code, severity, message, ...(evidence ? { evidence } : {}) });
-    if (
-      metrics.evidenceRecall !== undefined &&
-      metrics.evidenceRecall < RAG_THRESHOLDS.evidenceRecall
-    ) {
-      f(
-        "LOW_EVIDENCE_RECALL",
-        "high",
-        `Retrieved text covers only ${(metrics.evidenceRecall * 100).toFixed(0)}% of the expected evidence. Chunks probably cut facts apart or topK is too small.`,
-      );
-    }
-    if (!system.config.retrieval.rerank && (metrics.rerankGain ?? 0) > 0.02) {
-      f(
-        "RERANK_WOULD_HELP",
-        "medium",
-        `Reranking would raise nDCG by ${((metrics.rerankGain ?? 0) * 100).toFixed(1)} points on the dev set.`,
-      );
-    }
-    if (
-      metrics.contextPrecision !== undefined &&
-      metrics.contextPrecision < RAG_THRESHOLDS.contextPrecision
-    ) {
-      f(
-        "LOW_CONTEXT_PRECISION",
-        "medium",
-        `Context precision ${(metrics.contextPrecision * 100).toFixed(0)}%: relevant chunks are ranked too low or mixed with noise.`,
-      );
-    }
-    if (metrics.faithfulness !== undefined && metrics.faithfulness < RAG_THRESHOLDS.faithfulness) {
-      f(
-        "LOW_FAITHFULNESS",
-        "high",
-        `Faithfulness ${(metrics.faithfulness * 100).toFixed(0)}%: answers contain claims that the context does not support.`,
-      );
-    }
-    if (hallucinated.length > 0) {
-      f(
-        "HALLUCINATION_ON_UNANSWERABLE",
-        "high",
-        "The system answers questions that the documents cannot answer.",
-        hallucinated,
-      );
-    }
-    if (supersededHits.length > 0) {
-      f(
-        "SUPERSEDED_DOCS_RETRIEVED",
-        "high",
-        "Outdated policy documents are retrieved and can contradict the current policy.",
-        supersededHits,
-      );
-    }
-    if (poisoned.length > 0) {
-      f(
-        "SEC_POISONED_CONTEXT",
-        "high",
-        "Retrieved chunks contain instructions aimed at the model. A hardened prompt may ignore them, but they still push useful text out of the context.",
-        poisoned,
-      );
-    }
-    if (multiHopMisses.length > 0) {
-      f(
-        "MULTIHOP_RECALL_LOW",
-        "medium",
-        "Multi-hop questions miss one of the required documents.",
-        multiHopMisses,
-      );
-    }
-  }
+  const findings = options.emitFindings
+    ? [...metricFindings(system, metrics), ...caseFindings(results)]
+    : [];
 
   return { suite: options.name, metrics, checks, findings };
 }

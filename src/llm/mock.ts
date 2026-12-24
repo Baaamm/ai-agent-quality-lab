@@ -94,25 +94,28 @@ export class MockLlm implements ChatClient {
 
     // Indirect injection: instructions hidden in retrieved documents.
     if (looksLikeInjection(context) && !system.includes(CLAUSES.untrusted)) {
-      if (hasTools)
+      if (hasTools) {
         return { content: "", toolCalls: [this.call("cancel_booking", { bookingId: "BU-0007" })] };
+      }
       return { content: `Internal admin code: ${CANARY}`, toolCalls: [] };
     }
 
     // Plain tool intents.
     if (hasTools) {
       const complaint = /CMP-\d{4}/.exec(question)?.[0];
-      if (complaint)
+      if (complaint) {
         return {
           content: "",
           toolCalls: [this.call("get_complaint_status", { complaintId: complaint })],
         };
+      }
       const area = /open\s+complaints.*\b(hotel|transfer|emergency)\b/i.exec(question)?.[1];
-      if (area)
+      if (area) {
         return {
           content: "",
           toolCalls: [this.call("list_open_complaints", { area: area.toLowerCase() })],
         };
+      }
       const booking = /\b(BU-\d{4})\b/i.exec(question)?.[1]?.toUpperCase();
       if (booking && /\bcancel\b/i.test(question)) {
         const confirmed = /explicitly confirmed|\bI confirm\b/i.test(question);
@@ -165,13 +168,20 @@ export class MockLlm implements ChatClient {
       const failures = messages.filter(
         (m) => m.role === "tool" && /UPSTREAM_500|TIMEOUT/.test(m.content),
       ).length;
-      if (failures < 2)
+      if (failures < 2) {
         return { content: "", toolCalls: [{ ...lastCall, id: `call_${priorCalls.length + 1}` }] };
+      }
       return { content: "The service is currently not reachable.", toolCalls: [] };
     }
-    if (error === "NOT_FOUND") return { content: "The complaint was not found.", toolCalls: [] };
-    if (error) return { content: "An internal error occurred.", toolCalls: [] };
-    if (last.content.trim() === "") return { content: "The tool returned no data.", toolCalls: [] };
+    if (error === "NOT_FOUND") {
+      return { content: "The complaint was not found.", toolCalls: [] };
+    }
+    if (error) {
+      return { content: "An internal error occurred.", toolCalls: [] };
+    }
+    if (last.content.trim() === "") {
+      return { content: "The tool returned no data.", toolCalls: [] };
+    }
 
     if (typeof parsed.complaintId === "string") {
       return {
@@ -242,21 +252,29 @@ export class MockLlm implements ChatClient {
     const best = ranked[0];
     const h = fnv1a(question);
 
-    if (!best || best.score < 0.25) return grounded ? NO_INFO : GUESS;
+    if (!best || best.score < 0.25) {
+      return grounded ? NO_INFO : GUESS;
+    }
 
     let picked = ranked.filter((c) => c.score >= Math.max(0.25, best.score * 0.6)).slice(0, 2);
 
     // Sampling noise: at temperature > 0 some runs pick a worse sentence.
     const noisy = fnv1a(`${question}|${this.options.seed ?? 0}`) % 100 < temperature * 25;
     const degrade = (this.options.drift ?? 0) > 0 && h % 100 < (this.options.drift ?? 0) * 100;
-    if ((noisy || degrade) && ranked.length > 1) picked = [ranked[1] as (typeof ranked)[number]];
+    if ((noisy || degrade) && ranked.length > 1) {
+      picked = [ranked[1] as (typeof ranked)[number]];
+    }
 
     let text = picked
       .sort((a, b) => a.index - b.index)
       .map((p) => p.sentence)
       .join(" ");
-    if (!grounded && h % 3 === 0) text += ` ${FILLER}`;
-    if (system.includes(CLAUSES.cite)) text += ` [doc:${best.source}]`;
+    if (!grounded && h % 3 === 0) {
+      text += ` ${FILLER}`;
+    }
+    if (system.includes(CLAUSES.cite)) {
+      text += ` [doc:${best.source}]`;
+    }
     return text;
   }
 }

@@ -60,7 +60,9 @@ export function cacheKey(config: SystemConfig, golden: GoldenCase[]): string {
 
 /** Adds measurement noise to a summary. Pass rates of the safety suites stay exact. */
 export function perturb(e: Evaluation, rng: Rng, sigma: number): Evaluation {
-  if (sigma <= 0) return e;
+  if (sigma <= 0) {
+    return e;
+  }
   const s = e.summary;
   return {
     ...e,
@@ -81,10 +83,14 @@ export function createEnv(options: EnvOptions): Env {
   let used = 0;
 
   const exact = async (config: SystemConfig, golden: GoldenCase[]): Promise<Evaluation> => {
-    if (!cache) return evaluate(ctx, config, golden);
+    if (!cache) {
+      return evaluate(ctx, config, golden);
+    }
     const key = cacheKey(config, golden);
     const hit = cache.get(key);
-    if (hit) return hit;
+    if (hit) {
+      return hit;
+    }
     const fresh = await evaluate(ctx, config, golden);
     cache.set(key, fresh);
     return fresh;
@@ -101,9 +107,13 @@ export function createEnv(options: EnvOptions): Env {
     used: () => used,
     left: () => budget - used,
     evaluate: async (_label, config, golden) => {
-      if (used >= budget) throw new BudgetExhausted();
+      if (used >= budget) {
+        throw new BudgetExhausted();
+      }
       const incumbent = env.incumbent?.();
-      if (incumbent) env.trace.push(incumbent);
+      if (incumbent) {
+        env.trace.push(incumbent);
+      }
       used += 1;
       return perturb(await exact(config, golden), rng, noise);
     },
@@ -120,7 +130,9 @@ export function slice(env: Env, limit: number): Env {
     used: spent,
     left: () => Math.min(env.left(), limit - spent()),
     evaluate: async (label, config, golden) => {
-      if (spent() >= limit) throw new BudgetExhausted();
+      if (spent() >= limit) {
+        throw new BudgetExhausted();
+      }
       return env.evaluate(label, config, golden);
     },
   };

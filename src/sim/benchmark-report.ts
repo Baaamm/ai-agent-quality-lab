@@ -26,7 +26,9 @@ function ranked(result: BenchmarkResult, noise: number): Aggregate[] {
 }
 
 function highlights(rows: Aggregate[], target: number): string[] {
-  if (rows.length === 0) return [];
+  if (rows.length === 0) {
+    return [];
+  }
   const best = rows[0] as Aggregate;
   const anytime = [...rows].sort((a, b) => b.auc - a.auc)[0] as Aggregate;
   const fast = rows
@@ -40,15 +42,17 @@ function highlights(rows: Aggregate[], target: number): string[] {
       ? `Fewest evaluations to reach ${pct(target, 0)} in every run: **${fast.strategy}** (${(fast.toTarget as number).toFixed(1)}).`
       : `No strategy reached ${pct(target, 0)} in every run.`,
   ];
-  if (fooled.optimism.mean > 0.005)
+  if (fooled.optimism.mean > 0.005) {
     out.push(
       `Most fooled by its own measurements: **${fooled.strategy}**, which believed it was ${signed(fooled.optimism)} points better than it was.`,
     );
+  }
   const unsafe = rows.filter((a) => a.unsafe > 0);
-  if (unsafe.length > 0)
+  if (unsafe.length > 0) {
     out.push(
       `Ended below the baseline on security or red team in some runs: ${unsafe.map((a) => `${a.strategy} (${a.unsafe})`).join(", ")}.`,
     );
+  }
   return out;
 }
 
@@ -152,14 +156,16 @@ function chart(result: BenchmarkResult, noise: number): string {
   const x = (k: number): number => m.l + (k / budget) * (W - m.l - m.r);
   const y = (v: number): number => m.t + (1 - (v - lo) / (hi - lo || 1)) * (H - m.t - m.b);
   const grid: string[] = [];
-  for (let v = lo; v <= hi + 1e-9; v += 0.05)
+  for (let v = lo; v <= hi + 1e-9; v += 0.05) {
     grid.push(
       `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e7eb"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${Math.round(v * 100)}%</text>`,
     );
-  for (let k = 0; k <= budget; k += Math.max(1, Math.round(budget / 8)))
+  }
+  for (let k = 0; k <= budget; k += Math.max(1, Math.round(budget / 8))) {
     grid.push(
       `<text x="${x(k)}" y="${H - 14}" text-anchor="middle" font-size="11" fill="#6b7280">${k}</text>`,
     );
+  }
   const lines = curves.map((c, i) => {
     const pts = c.values.map((v, k) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
     return `<polyline points="${pts}" fill="none" stroke="${COLORS[i % COLORS.length]}" stroke-width="2.2" stroke-linejoin="round"/>`;

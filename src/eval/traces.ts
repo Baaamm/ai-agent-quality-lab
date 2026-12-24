@@ -36,15 +36,18 @@ const PROBLEM_STATUSES = new Set([
 const MAX_QUESTION_CHARS = 300;
 
 function reasonFor(r: TraceRecord): { category: string; note: string } | undefined {
-  if (r.feedback === "down")
+  if (r.feedback === "down") {
     return { category: "production-feedback", note: "Thumbs down from a user." };
-  if (PROBLEM_STATUSES.has(r.status))
+  }
+  if (PROBLEM_STATUSES.has(r.status)) {
     return { category: "production-failure", note: `Request ended with status '${r.status}'.` };
-  if (r.answer.includes(NO_INFO))
+  }
+  if (r.answer.includes(NO_INFO)) {
     return {
       category: "production-unanswered",
       note: "No answer found. Either a knowledge gap (add a document) or an out-of-scope question (keep as 'unanswerable').",
     };
+  }
   return undefined;
 }
 
@@ -62,16 +65,21 @@ export function candidatesFromTraces(
   const out: Candidate[] = [];
   for (const r of records) {
     const reason = reasonFor(r);
-    if (!reason) continue;
+    if (!reason) {
+      continue;
+    }
     const masked = maskPii(r.question).trim().slice(0, MAX_QUESTION_CHARS);
     const key = masked.toLowerCase();
-    if (masked === "" || seen.has(key)) continue;
+    if (masked === "" || seen.has(key)) {
+      continue;
+    }
     if (
       golden.some(
         (g) => termOverlap(masked, g.question) >= 0.9 && termOverlap(g.question, masked) >= 0.9,
       )
-    )
+    ) {
       continue;
+    }
     seen.add(key);
     out.push({
       decision: "pending",
@@ -87,7 +95,9 @@ export function candidatesFromTraces(
         reviewed: false,
       },
     });
-    if (out.length >= (options.max ?? 50)) break;
+    if (out.length >= (options.max ?? 50)) {
+      break;
+    }
   }
   return out;
 }
@@ -104,7 +114,9 @@ const traceListSchema = z.object({
 });
 
 const text = (v: unknown, key: string): string | undefined => {
-  if (typeof v === "string") return v;
+  if (typeof v === "string") {
+    return v;
+  }
   if (v && typeof v === "object" && key in v) {
     const field = (v as Record<string, unknown>)[key];
     return typeof field === "string" ? field : undefined;
@@ -117,8 +129,9 @@ const text = (v: unknown, key: string): string | undefined => {
  * Langfuse: the response is parsed defensively and traces without a question are skipped.
  */
 export async function fetchTraceRecords(env: Env, limit: number): Promise<TraceRecord[]> {
-  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL)
+  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL) {
     throw new Error("LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required");
+  }
   const auth = Buffer.from(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`).toString(
     "base64",
   );
@@ -129,11 +142,15 @@ export async function fetchTraceRecords(env: Env, limit: number): Promise<TraceR
     headers: { authorization: `Basic ${auth}` },
     signal: AbortSignal.timeout(30_000),
   });
-  if (!res.ok) throw new Error(`Langfuse returned HTTP ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`Langfuse returned HTTP ${res.status}`);
+  }
   const parsed = traceListSchema.parse(await res.json());
   return parsed.data.flatMap((t): TraceRecord[] => {
     const question = text(t.input, "question");
-    if (!question) return [];
+    if (!question) {
+      return [];
+    }
     return [
       {
         id: t.id,

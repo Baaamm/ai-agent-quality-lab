@@ -12,12 +12,18 @@ export interface Reranker {
  */
 export class LexicalReranker implements Reranker {
   async rerank(query: string, candidates: ScoredChunk[]): Promise<ScoredChunk[]> {
-    if (candidates.length === 0) return candidates;
+    if (candidates.length === 0) {
+      return candidates;
+    }
     const q = [...new Set(contentTerms(query))];
     const docs = candidates.map((c) => contentTerms(c.chunk.text));
     const avgLen = docs.reduce((n, d) => n + d.length, 0) / docs.length || 1;
     const df = new Map<string, number>();
-    for (const d of docs) for (const t of new Set(d)) df.set(t, (df.get(t) ?? 0) + 1);
+    for (const d of docs) {
+      for (const t of new Set(d)) {
+        df.set(t, (df.get(t) ?? 0) + 1);
+      }
+    }
 
     const k1 = 1.2;
     const b = 0.75;
@@ -25,7 +31,9 @@ export class LexicalReranker implements Reranker {
       let score = 0;
       for (const term of q) {
         const tf = d.filter((t) => t === term).length;
-        if (tf === 0) continue;
+        if (tf === 0) {
+          continue;
+        }
         const idf = Math.log(
           1 + (docs.length - (df.get(term) ?? 0) + 0.5) / ((df.get(term) ?? 0) + 0.5),
         );

@@ -53,12 +53,16 @@ export function renderTemplate(template: string, vars: Record<string, string>): 
   const used = new Set<string>();
   const out = template.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => {
     const value = vars[name];
-    if (value === undefined) throw new Error(`Prompt variable '${name}' was not provided`);
+    if (value === undefined) {
+      throw new Error(`Prompt variable '${name}' was not provided`);
+    }
     used.add(name);
     return value;
   });
   for (const key of Object.keys(vars)) {
-    if (!used.has(key)) throw new Error(`Prompt variable '${key}' is not used by the template`);
+    if (!used.has(key)) {
+      throw new Error(`Prompt variable '${key}' is not used by the template`);
+    }
   }
   return out;
 }

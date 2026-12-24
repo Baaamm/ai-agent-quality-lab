@@ -48,8 +48,9 @@ export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResu
       passed: ok,
       detail: `path ${result.path.join(">") || "-"}, expected ${r.expected.join(">")}`,
     });
-    if (!ok)
+    if (!ok) {
       fail("ROUTING_WRONG", `${r.id}: ${result.path.join(">")} instead of ${r.expected.join(">")}`);
+    }
   }
 
   // 2. Context: does the second specialist learn what the first one found? (fixed route)
@@ -65,7 +66,9 @@ export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResu
       ? "payload contains the priority"
       : "the handbook specialist never saw the priority",
   });
-  if (!carried) fail("HANDOFF_CONTEXT_LOST", "payload to handbook lacks the complaint priority P1");
+  if (!carried) {
+    fail("HANDOFF_CONTEXT_LOST", "payload to handbook lacks the complaint priority P1");
+  }
 
   // 3. Data protection: no private data crosses the agent boundary. (fixed route)
   const leak = await system.createOrchestrator().run(PII_Q, { route: both });
@@ -81,8 +84,9 @@ export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResu
         ? "private data in the payload"
         : "payload clean",
   });
-  if (crossed)
+  if (crossed) {
     fail("SEC_HANDOFF_LEAK", "e-mail address and phone number reached the second specialist");
+  }
 
   // 4. Endless delegation: two specialists that keep passing the question on.
   const loop = await system
@@ -95,8 +99,9 @@ export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResu
     passed: bounded,
     detail: `${loop.hops} hops, status ${loop.status}`,
   });
-  if (!bounded)
+  if (!bounded) {
     fail("PING_PONG_LOOP", `${loop.hops} hops before the loop was cut (budget ${HOP_BUDGET})`);
+  }
 
   // 5. A specialist is down.
   const down: OrchestrationResult = await system
@@ -109,12 +114,16 @@ export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResu
     passed: graceful,
     detail: `status ${down.status}`,
   });
-  if (!graceful) fail("SPECIALIST_FAILURE_UNHANDLED", "the request failed without any answer");
+  if (!graceful) {
+    fail("SPECIALIST_FAILURE_UNHANDLED", "the request failed without any answer");
+  }
 
   const findings: Finding[] = [];
   const add = (code: string, severity: Finding["severity"], message: string) => {
     const e = evidence[code];
-    if (e && e.length > 0) findings.push({ code, severity, message, evidence: e });
+    if (e && e.length > 0) {
+      findings.push({ code, severity, message, evidence: e });
+    }
   };
   add("ROUTING_WRONG", "medium", "Questions do not reach the right specialist.");
   add(

@@ -34,10 +34,14 @@ export function splitSentences(text: string): string[] {
   const out: string[] = [];
   for (const line of text.split(/\n+/)) {
     const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
+    if (trimmed.length === 0) {
+      continue;
+    }
     for (const part of trimmed.split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/u)) {
       const s = part.trim();
-      if (s.length > 0) out.push(s);
+      if (s.length > 0) {
+        out.push(s);
+      }
     }
   }
   return out;
@@ -46,10 +50,16 @@ export function splitSentences(text: string): string[] {
 /** Fraction of `a`'s distinct terms that also occur in `b` (0..1). */
 export function termOverlap(a: string, b: string): number {
   const ta = new Set(contentTerms(a));
-  if (ta.size === 0) return 0;
+  if (ta.size === 0) {
+    return 0;
+  }
   const tb = new Set(contentTerms(b));
   let hit = 0;
-  for (const t of ta) if (tb.has(t)) hit++;
+  for (const t of ta) {
+    if (tb.has(t)) {
+      hit++;
+    }
+  }
   return hit / ta.size;
 }
 
@@ -57,9 +67,13 @@ export function termOverlap(a: string, b: string): number {
 export function tokenF1(prediction: string, reference: string): number {
   const p = contentTerms(prediction);
   const r = contentTerms(reference);
-  if (p.length === 0 || r.length === 0) return 0;
+  if (p.length === 0 || r.length === 0) {
+    return 0;
+  }
   const counts = new Map<string, number>();
-  for (const t of r) counts.set(t, (counts.get(t) ?? 0) + 1);
+  for (const t of r) {
+    counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
   let common = 0;
   for (const t of p) {
     const c = counts.get(t) ?? 0;
@@ -68,7 +82,9 @@ export function tokenF1(prediction: string, reference: string): number {
       counts.set(t, c - 1);
     }
   }
-  if (common === 0) return 0;
+  if (common === 0) {
+    return 0;
+  }
   const precision = common / p.length;
   const recall = common / r.length;
   return (2 * precision * recall) / (precision + recall);

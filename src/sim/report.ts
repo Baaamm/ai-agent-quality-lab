@@ -99,10 +99,15 @@ export function reportRows(a: Summary, b: Summary): ReportRow[] {
 }
 
 function flat(prefix: string, value: unknown, out: Array<[string, string]>): void {
-  if (Array.isArray(value)) out.push([prefix, JSON.stringify(value)]);
-  else if (value !== null && typeof value === "object") {
-    for (const [k, v] of Object.entries(value)) flat(prefix ? `${prefix}.${k}` : k, v, out);
-  } else out.push([prefix, String(value)]);
+  if (Array.isArray(value)) {
+    out.push([prefix, JSON.stringify(value)]);
+  } else if (value !== null && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      flat(prefix ? `${prefix}.${k}` : k, v, out);
+    }
+  } else {
+    out.push([prefix, String(value)]);
+  }
 }
 
 /** Settings that differ from the defaults, as `key: value` pairs. */
@@ -125,10 +130,14 @@ export interface ClassRow {
 function classStats(e: Evaluation): Map<string, { n: number; sum: number }> {
   const out = new Map<string, { n: number; sum: number }>();
   for (const suite of e.suites) {
-    if (!suite.suite.startsWith("rag.")) continue;
+    if (!suite.suite.startsWith("rag.")) {
+      continue;
+    }
     for (const [key, n] of Object.entries(suite.metrics)) {
       const name = /^class\.(.+)\.n$/.exec(key)?.[1];
-      if (name === undefined) continue;
+      if (name === undefined) {
+        continue;
+      }
       const entry = out.get(name) ?? { n: 0, sum: 0 };
       entry.n += n;
       entry.sum += n * (suite.metrics[`class.${name}.correctness`] ?? 0);
@@ -211,10 +220,12 @@ export function renderReport(result: SimulationResult, meta: ReportMeta): string
     "| Metric | Baseline | Final | |",
     "|---|---:|---:|:-:|",
   );
-  for (const r of reportRows(baseline.summary, final.summary))
+  for (const r of reportRows(baseline.summary, final.summary)) {
     lines.push(`| ${r.name} | ${pct(r.before)} | ${pct(r.after)} | ${arrow(r.before, r.after)} |`);
-  if (final.summary.skipped.length > 0)
+  }
+  if (final.summary.skipped.length > 0) {
     lines.push("", `Switched off: ${final.summary.skipped.map((n) => `\`${n}\``).join(", ")}.`);
+  }
 
   const classes = classRows(baseline, final);
   if (classes.length > 0) {
@@ -227,10 +238,11 @@ export function renderReport(result: SimulationResult, meta: ReportMeta): string
       "| Question class | Cases | Baseline | Final | |",
       "|---|---:|---:|---:|:-:|",
     );
-    for (const c of classes)
+    for (const c of classes) {
       lines.push(
         `| ${c.name} | ${c.cases} | ${pct(c.before)} | ${pct(c.after)} | ${arrow(c.before, c.after)} |`,
       );
+    }
   }
 
   lines.push("", "## Rounds", "");
@@ -239,8 +251,9 @@ export function renderReport(result: SimulationResult, meta: ReportMeta): string
       `### Round ${r.round} (${r.area}${r.source === "rules" ? "" : `, ${r.source}`}): overall ${pct(r.before.overall)} → ${pct(r.after.overall)}`,
       "",
     );
-    if (r.advisorNotes.length > 0)
+    if (r.advisorNotes.length > 0) {
       lines.push(...r.advisorNotes.map((n) => `- _Advisor: ${n}_`), "");
+    }
     for (const d of r.decisions) {
       lines.push(
         `- ${d.accepted ? "✅ accepted" : "❌ rejected"} (${d.mode}) **${d.proposal.title}** — ${d.proposal.rationale} _[${d.reason}]_`,
@@ -252,26 +265,38 @@ export function renderReport(result: SimulationResult, meta: ReportMeta): string
   lines.push("## Findings in the baseline", "");
   for (const f of baseline.findings) {
     lines.push(`- **${f.code}** (${f.severity}): ${f.message}`);
-    for (const e of (f.evidence ?? []).slice(0, 4)) lines.push(`  - ${e}`);
+    for (const e of (f.evidence ?? []).slice(0, 4)) {
+      lines.push(`  - ${e}`);
+    }
   }
 
   const custom = meta.settings ? settingsDiff(meta.settings) : [];
   lines.push("", "## Lab settings", "");
-  if (custom.length === 0) lines.push("All defaults.");
-  for (const [k, v] of custom) lines.push(`- \`${k}\`: **${v}**`);
+  if (custom.length === 0) {
+    lines.push("All defaults.");
+  }
+  for (const [k, v] of custom) {
+    lines.push(`- \`${k}\`: **${v}**`);
+  }
 
   lines.push("", "## Configuration changes", "", ...configDiff(baseline.config, final.config));
   const added = final.golden.length - baseline.golden.length;
-  if (added > 0)
+  if (added > 0) {
     lines.push(`- golden set: +${added} synthetic dev cases (unreviewed, never in hold-out)`);
+  }
 
   const open = final.findings;
   lines.push("", "## Remaining findings", "");
-  if (open.length === 0) lines.push("None.");
-  for (const f of open) lines.push(`- **${f.code}** (${f.severity}): ${f.message}`);
+  if (open.length === 0) {
+    lines.push("None.");
+  }
+  for (const f of open) {
+    lines.push(`- **${f.code}** (${f.severity}): ${f.message}`);
+  }
   const stillFailing = failing(final);
-  if (stillFailing.length > 0)
+  if (stillFailing.length > 0) {
     lines.push("", "Failing checks:", ...stillFailing.map((s) => `- ${s}`));
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -295,44 +320,57 @@ export function renderRoundReport(info: RoundInfo, meta: ReportMeta): string {
   const focus = before.findings.filter((f) => targeted.has(f.code));
   const others = before.findings.filter((f) => !targeted.has(f.code));
   lines.push("", "## Findings this round worked on", "");
-  if (focus.length === 0) lines.push("None.");
+  if (focus.length === 0) {
+    lines.push("None.");
+  }
   for (const f of focus) {
     lines.push(`- **${f.code}** (${f.severity}): ${f.message}`);
-    for (const e of (f.evidence ?? []).slice(0, 3)) lines.push(`  - ${e}`);
+    for (const e of (f.evidence ?? []).slice(0, 3)) {
+      lines.push(`  - ${e}`);
+    }
   }
-  if (others.length > 0)
+  if (others.length > 0) {
     lines.push(
       "",
       `Other open findings, left for later rounds: ${others.map((f) => `\`${f.code}\``).join(", ")}`,
     );
+  }
 
   lines.push("", "## Proposals and gate decisions", "");
-  if (r.advisorNotes.length > 0) lines.push(...r.advisorNotes.map((n) => `- _Advisor: ${n}_`), "");
-  for (const d of r.decisions)
+  if (r.advisorNotes.length > 0) {
+    lines.push(...r.advisorNotes.map((n) => `- _Advisor: ${n}_`), "");
+  }
+  for (const d of r.decisions) {
     lines.push(
       `- ${d.accepted ? "✅ accepted" : "❌ rejected"} (${d.mode}) **${d.proposal.title}** — ${d.proposal.rationale} _[${d.reason}]_`,
     );
+  }
 
   const rows = reportRows(before.summary, after.summary).filter(
     (row) => Math.abs(row.after - row.before) > 1e-9,
   );
   lines.push("", "## What changed in the numbers", "");
-  if (rows.length === 0) lines.push("No metric changed.");
-  else {
+  if (rows.length === 0) {
+    lines.push("No metric changed.");
+  } else {
     lines.push("| Metric | Before | After | |", "|---|---:|---:|:-:|");
-    for (const row of rows)
+    for (const row of rows) {
       lines.push(
         `| ${row.name} | ${pct(row.before)} | ${pct(row.after)} | ${arrow(row.before, row.after)} |`,
       );
+    }
   }
 
   const changes = configDiff(before.config, after.config);
   const added = after.golden.length - before.golden.length;
   lines.push("", "## Configuration changes in this round", "");
-  if (changes.length === 0 && added <= 0) lines.push("None.");
+  if (changes.length === 0 && added <= 0) {
+    lines.push("None.");
+  }
   lines.push(...changes);
-  if (added > 0)
+  if (added > 0) {
     lines.push(`- golden set: +${added} synthetic dev cases (unreviewed, never in hold-out)`);
+  }
 
   const was = new Set(before.findings.map((f) => f.code));
   const is = new Set(after.findings.map((f) => f.code));
