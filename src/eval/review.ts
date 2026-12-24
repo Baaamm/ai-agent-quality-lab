@@ -19,10 +19,11 @@ export type Candidate = z.infer<typeof candidateSchema>;
 
 export const candidateFileSchema = z.array(candidateSchema);
 
-export const needsReview = (c: GoldenCase): boolean => c.source !== "manual" && !c.reviewed;
+export const needsReview = (testCase: GoldenCase): boolean =>
+  testCase.source !== "manual" && !testCase.reviewed;
 
 export function pendingCandidates(golden: readonly GoldenCase[]): Candidate[] {
-  return golden.filter(needsReview).map((c) => ({ decision: "pending", case: c }));
+  return golden.filter(needsReview).map((testCase) => ({ decision: "pending", case: testCase }));
 }
 
 export interface ReviewOutcome {
@@ -39,11 +40,43 @@ const DUPLICATE = 0.95;
 
 function duplicateOf(question: string, existing: readonly GoldenCase[]): GoldenCase | undefined {
   return existing.find(
-    (g) =>
-      g.question.trim().toLowerCase() === question.trim().toLowerCase() ||
-      (termOverlap(question, g.question) >= DUPLICATE &&
-        termOverlap(g.question, question) >= DUPLICATE),
+    (existing) =>
+      existing.question.trim().toLowerCase() === question.trim().toLowerCase() ||
+      (termOverlap(question, existing.question) >= DUPLICATE &&
+        termOverlap(existing.question, question) >= DUPLICATE),
   );
+}
+
+/** Why an approved candidate still cannot enter the golden set. Empty means it can. */
+function approvalProblems(
+  candidate: Candidate,
+  golden: readonly GoldenCase[],
+  knownDocIds: ReadonlySet<string>,
+): string[] {
+  const testCase = candidate.case;
+  const problems: string[] = [];
+  if (testCase.question.trim() === "") {
+    problems.push("question is empty");
+  }
+  if (testCase.expectedAnswer.trim() === "") {
+    problems.push("expectedAnswer is empty, write it first");
+  }
+  const unknown = testCase.expectedDocs.filter((id) => !knownDocIds.has(id));
+  if (unknown.length > 0) {
+    problems.push(`unknown documents: ${unknown.join(", ")}`);
+  }
+  if (golden.some((existing) => existing.id === testCase.id)) {
+    problems.push(`id '${testCase.id}' already exists`);
+  }
+  const duplicate = duplicateOf(testCase.question, golden);
+  if (duplicate) {
+    problems.push(`duplicates ${duplicate.id}`);
+  }
+  const promoted = testCase.source === "production" && candidate.promoteToHoldout === true;
+  if (testCase.split === "holdout" && !promoted) {
+    problems.push("only production cases with promoteToHoldout may enter the hold-out set");
+  }
+  return problems;
 }
 
 export function applyReview(
@@ -51,7 +84,7 @@ export function applyReview(
   candidates: readonly Candidate[],
   knownDocIds: ReadonlySet<string>,
 ): ReviewOutcome {
-  const out: ReviewOutcome = {
+  const outcome: ReviewOutcome = {
     golden: [...golden],
     approved: [],
     rejectedQuestions: [],
@@ -59,34 +92,24 @@ export function applyReview(
     errors: [],
   };
 
-  for (const cand of candidates) {
-    const c = cand.case;
-    if (cand.decision === "pending") {
-      out.pending.push(cand);
+  for (const candidate of candidates) {
+    const testCase = candidate.case;
+    if (candidate.decision === "pending") {
+      outcome.pending.push(candidate);
       continue;
     }
-    if (cand.decision === "reject") {
-      out.rejectedQuestions.push(c.question);
+    if (candidate.decision === "reject") {
+      outcome.rejectedQuestions.push(testCase.question);
       continue;
     }
-
-    const problems: string[] = [];
-    if (c.question.trim() === "") problems.push("question is empty");
-    if (c.expectedAnswer.trim() === "") problems.push("expectedAnswer is empty, write it first");
-    const unknown = c.expectedDocs.filter((d) => !knownDocIds.has(d));
-    if (unknown.length > 0) problems.push(`unknown documents: ${unknown.join(", ")}`);
-    if (out.golden.some((g) => g.id === c.id)) problems.push(`id '${c.id}' already exists`);
-    const dup = duplicateOf(c.question, out.golden);
-    if (dup) problems.push(`duplicates ${dup.id}`);
-    if (c.split === "holdout" && !(c.source === "production" && cand.promoteToHoldout === true))
-      problems.push("only production cases with promoteToHoldout may enter the hold-out set");
+    const problems = approvalProblems(candidate, outcome.golden, knownDocIds);
     if (problems.length > 0) {
-      out.errors.push(`${c.id}: ${problems.join("; ")}`);
-      out.pending.push(cand);
+      outcome.errors.push(`${testCase.id}: ${problems.join("; ")}`);
+      outcome.pending.push(candidate);
       continue;
     }
-    out.golden.push({ ...c, reviewed: true });
-    out.approved.push(c.id);
+    outcome.golden.push({ ...testCase, reviewed: true });
+    outcome.approved.push(testCase.id);
   }
-  return out;
+  return outcome;
 }

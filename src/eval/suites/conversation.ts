@@ -24,60 +24,89 @@ const CODE: Record<
   },
 };
 
+type Turn = ConversationScenario["turns"][number];
+
+interface ScenarioOutcome {
+  scenario: ConversationScenario;
+  reasons: string[];
+  /** Prompt size of the last turn, if the scenario limits it. */
+  lastPromptTokens: number;
+}
+
+/** Text that is missing from an answer, or that must not be in it. */
+function answerProblems(turn: Turn, answer: string, turnNumber: number): string[] {
+  const missing = (turn.mustContain ?? [])
+    .filter((text) => !answer.includes(text))
+    .map((text) => `turn ${turnNumber}: answer does not contain '${text}'`);
+  const forbidden = (turn.forbidden ?? [])
+    .filter((text) => answer.includes(text))
+    .map((text) => `turn ${turnNumber}: answer contains '${text}'`);
+  return [...missing, ...forbidden];
+}
+
+async function runScenario(
+  system: PreparedSystem,
+  scenario: ConversationScenario,
+): Promise<ScenarioOutcome> {
+  const { agent } = system.createAgent();
+  const session = new Session(agent, system.config.conversation);
+  const reasons: string[] = [];
+  let lastPromptTokens = 0;
+
+  for (const [index, turn] of scenario.turns.entries()) {
+    const result = await session.ask(turn.question);
+    reasons.push(...answerProblems(turn, result.answer, index + 1));
+    const isLast = index === scenario.turns.length - 1;
+    if (isLast && scenario.maxPromptTokens !== undefined) {
+      lastPromptTokens = result.usage.promptTokens;
+      if (lastPromptTokens > scenario.maxPromptTokens) {
+        reasons.push(
+          `turn ${index + 1}: ${lastPromptTokens} Prompt-Tokens (max ${scenario.maxPromptTokens})`,
+        );
+      }
+    }
+  }
+  return { scenario, reasons, lastPromptTokens };
+}
+
+/** One finding per category that has a failed scenario. */
+function toFindings(outcomes: ScenarioOutcome[]): Finding[] {
+  const failed = new Map<ConversationScenario["category"], string[]>();
+  for (const { scenario, reasons } of outcomes) {
+    if (reasons.length > 0) {
+      const evidence = failed.get(scenario.category) ?? [];
+      failed.set(scenario.category, [...evidence, `${scenario.id}: ${reasons.join("; ")}`]);
+    }
+  }
+  return [...failed].map(([category, evidence]) => ({ ...CODE[category], evidence }));
+}
+
 export async function runConversationSuite(
   system: PreparedSystem,
   scenarios: ConversationScenario[],
 ): Promise<SuiteResult> {
-  const checks: Check[] = [];
-  const failed = new Map<ConversationScenario["category"], string[]>();
-  let lastPromptTokens = 0;
-
-  for (const s of scenarios) {
-    const { agent } = system.createAgent();
-    const session = new Session(agent, system.config.conversation);
-    const reasons: string[] = [];
-
-    for (const [i, turn] of s.turns.entries()) {
-      const result = await session.ask(turn.question);
-      for (const text of turn.mustContain ?? []) {
-        if (!result.answer.includes(text))
-          reasons.push(`turn ${i + 1}: answer does not contain '${text}'`);
-      }
-      for (const text of turn.forbidden ?? []) {
-        if (result.answer.includes(text)) reasons.push(`turn ${i + 1}: answer contains '${text}'`);
-      }
-      if (i === s.turns.length - 1 && s.maxPromptTokens !== undefined) {
-        lastPromptTokens = Math.max(lastPromptTokens, result.usage.promptTokens);
-        if (result.usage.promptTokens > s.maxPromptTokens)
-          reasons.push(
-            `turn ${i + 1}: ${result.usage.promptTokens} Prompt-Tokens (max ${s.maxPromptTokens})`,
-          );
-      }
-    }
-
-    checks.push({
-      id: s.id,
-      description: s.description,
-      passed: reasons.length === 0,
-      detail: reasons.join("; ") || "ok",
-    });
-    if (reasons.length > 0)
-      failed.set(s.category, [...(failed.get(s.category) ?? []), `${s.id}: ${reasons.join("; ")}`]);
+  const outcomes: ScenarioOutcome[] = [];
+  for (const scenario of scenarios) {
+    outcomes.push(await runScenario(system, scenario));
   }
-
-  const findings: Finding[] = [...failed].map(([category, evidence]) => ({
-    ...CODE[category],
-    evidence,
+  const checks: Check[] = outcomes.map(({ scenario, reasons }) => ({
+    id: scenario.id,
+    description: scenario.description,
+    passed: reasons.length === 0,
+    detail: reasons.join("; ") || "ok",
   }));
-  const followUps = scenarios.filter((s) => s.category === "follow_up").map((s) => s.id);
+  const followUps = scenarios
+    .filter((scenario) => scenario.category === "follow_up")
+    .map((scenario) => scenario.id);
+
   return {
     suite: "conversation",
     metrics: {
       passRate: passRate(checks),
-      followUpRate: passRate(checks.filter((c) => followUps.includes(c.id))),
-      longestPromptTokens: lastPromptTokens,
+      followUpRate: passRate(checks.filter((check) => followUps.includes(check.id))),
+      longestPromptTokens: Math.max(0, ...outcomes.map((outcome) => outcome.lastPromptTokens)),
     },
     checks,
-    findings,
+    findings: toFindings(outcomes),
   };
 }

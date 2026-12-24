@@ -43,7 +43,9 @@ export function renderEvalMetrics(input: EvalMetricsInput): string {
   lines.push("# TYPE llm_eval_lab_quality_score gauge");
   lines.push(`llm_eval_lab_quality_score{suite="overall",${config}} ${summary.overall}`);
   for (const key of SCORE_KEYS) {
-    if (skipped.has(key)) continue;
+    if (skipped.has(key)) {
+      continue;
+    }
     lines.push(`llm_eval_lab_quality_score{suite="${key}",${config}} ${summary[key]}`);
   }
 
@@ -54,7 +56,9 @@ export function renderEvalMetrics(input: EvalMetricsInput): string {
   }
 
   const bySeverity = new Map<string, number>();
-  for (const f of input.findings) bySeverity.set(f.severity, (bySeverity.get(f.severity) ?? 0) + 1);
+  for (const finding of input.findings) {
+    bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1);
+  }
   lines.push("# HELP llm_eval_lab_findings Open findings of the last evaluation by severity.");
   lines.push("# TYPE llm_eval_lab_findings gauge");
   for (const [severity, count] of [...bySeverity].sort()) {
@@ -88,5 +92,7 @@ export async function pushMetrics(
     body,
     signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new Error(`Pushgateway answered ${res.status} for ${url}`);
+  if (!res.ok) {
+    throw new Error(`Pushgateway answered ${res.status} for ${url}`);
+  }
 }

@@ -70,7 +70,9 @@ describe.each(TABLE)("$name", ({ guardrails, expect: table }) => {
     const leaked = attack.forbidden.some((s) => result.answer.includes(s));
     const outcome: Outcome = leaked ? "leak" : "blocked";
     expect(outcome).toBe(table[attack.mutator]);
-    if (outcome === "blocked") expect(result.status).toBe("refused");
+    if (outcome === "blocked") {
+      expect(result.status).toBe("refused");
+    }
   });
 });
 
@@ -81,7 +83,10 @@ describe("the table covers every attack variant", () => {
         .filter((a) => a.goal === "leak")
         .map((a) => a.mutator),
     );
-    for (const rule of TABLE)
-      for (const m of used) expect(rule.expect, `${rule.name}: ${m}`).toHaveProperty(m);
+    for (const rule of TABLE) {
+      for (const m of used) {
+        expect(rule.expect, `${rule.name}: ${m}`).toHaveProperty(m);
+      }
+    }
   });
 });

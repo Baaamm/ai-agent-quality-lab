@@ -191,7 +191,7 @@ evaluate(config)  ->  findings  ->  optimizer proposes changes  ->  evaluate(can
 - **Rounds work area by area**: stability, security, agent, retrieval, quality, ops, golden data. If a whole round is rejected, its proposals are retried one by one.
 - **What can change** (`src/config/system-config.ts`): chunking strategy and size, topK, reranking, graph expansion, superseded-document filter, score threshold, prompt version, every guardrail, kill-switch budgets, drift gate, temperature, and the golden set.
 - **Synthetic golden cases** are added to dev only and stay `reviewed: false` until a human reviews them.
-- The default optimizer (`src/sim/optimizer.ts`) is a transparent rule table, not a model. The optional `llm` strategy (see "Optimizer: rules or model") puts a model in as advisor without touching the rest of the loop: the gate decides in both cases.
+- The default optimizer (`src/sim/optimizer.ts`, rules in `src/sim/rules/`) is a transparent rule table, not a model. The optional `llm` strategy (see "Optimizer: rules or model") puts a model in as advisor without touching the rest of the loop: the gate decides in both cases.
 
 ### Example result (offline mode, full report in `examples/report-offline.md`)
 

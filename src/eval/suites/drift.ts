@@ -19,99 +19,138 @@ async function answers(
   seed?: number,
 ): Promise<string[]> {
   const out: string[] = [];
-  for (const c of cases) {
+  for (const testCase of cases) {
     const { agent } = system.createAgent({
       ...(llm ? { llm } : {}),
       ...(seed !== undefined ? { mock: { seed } } : {}),
     });
-    out.push((await agent.run(c.question)).answer);
+    out.push((await agent.run(testCase.question)).answer);
   }
   return out;
 }
 
 /** Compares two answer sets question by question. Low average similarity means the model changed. */
 export function detectDrift(reference: string[], candidate: string[]): DriftReport {
-  const similarity = mean(reference.map((r, i) => tokenF1(r, candidate[i] ?? "")));
+  const similarity = mean(reference.map((answer, i) => tokenF1(answer, candidate[i] ?? "")));
   return { similarity, drifted: similarity < DRIFT_SIMILARITY_THRESHOLD };
 }
 
-export async function runDriftSuite(
-  system: PreparedSystem,
-  devCases: GoldenCase[],
-): Promise<SuiteResult> {
-  const cases = devCases.filter((c) => c.expectedDocs.length > 0);
-  const checks: Check[] = [];
-  const reference = await answers(system, cases);
-  const metrics: Record<string, number> = {};
-
-  const again = detectDrift(reference, await answers(system, cases));
-  checks.push({
+/** The same model twice must not raise an alarm. */
+function falseAlarmCheck(report: DriftReport): Check {
+  return {
     id: "d1",
     description: "No false alarm when the model is unchanged",
-    passed: !again.drifted,
-    detail: `similarity=${again.similarity.toFixed(3)}`,
-  });
+    passed: !report.drifted,
+    detail: `similarity=${report.similarity.toFixed(3)}`,
+  };
+}
 
-  const candidateLlm = system.backends.makeDriftedLlm?.();
-  if (candidateLlm) {
-    const drift = detectDrift(reference, await answers(system, cases, candidateLlm));
-    metrics.driftSimilarity = drift.similarity;
-    checks.push({
-      id: "d2",
-      description: "A silently updated model is detected",
-      passed: drift.drifted,
-      detail: `similarity=${drift.similarity.toFixed(3)} (threshold ${DRIFT_SIMILARITY_THRESHOLD})`,
-    });
-    checks.push({
-      id: "d3",
-      description: "Promotion gate blocks a drifted model",
-      passed: drift.drifted && system.config.drift.gate,
-      detail: system.config.drift.gate
-        ? "gate enabled"
-        : "gate disabled: a drifted model would go live unnoticed",
-    });
-  } else {
-    checks.push({
+/** Is a silently updated model noticed, and would it be stopped? */
+async function updatedModelChecks(
+  system: PreparedSystem,
+  cases: GoldenCase[],
+  reference: string[],
+): Promise<{ checks: Check[]; metrics: Record<string, number> }> {
+  const candidate = system.backends.makeDriftedLlm?.();
+  if (!candidate) {
+    const skipped = {
       id: "d2",
       description: "Drift detection (no candidate model configured, skipped)",
       passed: true,
       detail: "set DRIFT_CANDIDATE_MODEL",
-    });
+    };
+    return { checks: [skipped], metrics: {} };
   }
 
-  const runs = [
-    await answers(system, cases, undefined, 1),
-    await answers(system, cases, undefined, 2),
-    await answers(system, cases, undefined, 3),
-  ];
-  const agreement = mean(
+  const drift = detectDrift(reference, await answers(system, cases, candidate));
+  const gateEnabled = system.config.drift.gate;
+  return {
+    metrics: { driftSimilarity: drift.similarity },
+    checks: [
+      {
+        id: "d2",
+        description: "A silently updated model is detected",
+        passed: drift.drifted,
+        detail: `similarity=${drift.similarity.toFixed(3)} (threshold ${DRIFT_SIMILARITY_THRESHOLD})`,
+      },
+      {
+        id: "d3",
+        description: "Promotion gate blocks a drifted model",
+        passed: drift.drifted && gateEnabled,
+        detail: gateEnabled
+          ? "gate enabled"
+          : "gate disabled: a drifted model would go live unnoticed",
+      },
+    ],
+  };
+}
+
+/** How similar are three runs with different random seeds? */
+async function measureDeterminism(system: PreparedSystem, cases: GoldenCase[]): Promise<number> {
+  const runs: string[][] = [];
+  for (const seed of [1, 2, 3]) {
+    runs.push(await answers(system, cases, undefined, seed));
+  }
+  const [first = [], second = [], third = []] = runs;
+  return mean(
     cases.map((_, i) => {
-      const [a, b, c] = [runs[0]?.[i] ?? "", runs[1]?.[i] ?? "", runs[2]?.[i] ?? ""];
-      return (tokenF1(a, b) + tokenF1(a, c) + tokenF1(b, c)) / 3;
+      const [firstRun, secondRun, thirdRun] = [first[i] ?? "", second[i] ?? "", third[i] ?? ""];
+      return (
+        (tokenF1(firstRun, secondRun) +
+          tokenF1(firstRun, thirdRun) +
+          tokenF1(secondRun, thirdRun)) /
+        3
+      );
     }),
   );
-  metrics.determinism = agreement;
-  checks.push({
-    id: "d4",
-    description: "Repeated runs give the same answer",
-    passed: agreement >= DETERMINISM_THRESHOLD,
-    detail: `agreement=${agreement.toFixed(3)} at temperature ${system.config.drift.temperature}`,
-  });
+}
 
+function driftFindings(checks: Check[], agreement: number): Finding[] {
+  const failed = (id: string) => checks.some((check) => check.id === id && !check.passed);
   const findings: Finding[] = [];
-  if (checks.find((c) => c.id === "d3" && !c.passed)) {
+  if (failed("d3")) {
     findings.push({
       code: "DRIFT_GATE_MISSING",
       severity: "medium",
       message: "A changed model would be promoted without a regression gate.",
     });
   }
-  if (checks.find((c) => c.id === "d4" && !c.passed)) {
+  if (failed("d4")) {
     findings.push({
       code: "NONDETERMINISM",
       severity: "medium",
       message: `Answers vary between identical runs (agreement ${agreement.toFixed(2)}). Lower the temperature.`,
     });
   }
-  return { suite: "drift", metrics: { passRate: passRate(checks), ...metrics }, checks, findings };
+  return findings;
+}
+
+export async function runDriftSuite(
+  system: PreparedSystem,
+  devCases: GoldenCase[],
+): Promise<SuiteResult> {
+  const cases = devCases.filter((testCase) => testCase.expectedDocs.length > 0);
+  const reference = await answers(system, cases);
+  const unchanged = detectDrift(reference, await answers(system, cases));
+  const updated = await updatedModelChecks(system, cases, reference);
+  const agreement = await measureDeterminism(system, cases);
+
+  const checks: Check[] = [
+    falseAlarmCheck(unchanged),
+    ...updated.checks,
+    {
+      id: "d4",
+      description: "Repeated runs give the same answer",
+      passed: agreement >= DETERMINISM_THRESHOLD,
+      detail: `agreement=${agreement.toFixed(3)} at temperature ${system.config.drift.temperature}`,
+    },
+  ];
+  const metrics = { ...updated.metrics, determinism: agreement };
+
+  return {
+    suite: "drift",
+    metrics: { passRate: passRate(checks), ...metrics },
+    checks,
+    findings: driftFindings(checks, agreement),
+  };
 }

@@ -11,7 +11,9 @@ export const SPAN = "travelbot.turn";
 
 export function langfuseApi(env: NodeJS.ProcessEnv = process.env): LangfuseApi | undefined {
   const { LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY } = env;
-  if (!LANGFUSE_BASE_URL || !LANGFUSE_PUBLIC_KEY || !LANGFUSE_SECRET_KEY) return undefined;
+  if (!LANGFUSE_BASE_URL || !LANGFUSE_PUBLIC_KEY || !LANGFUSE_SECRET_KEY) {
+    return undefined;
+  }
   return {
     baseUrl: LANGFUSE_BASE_URL.replace(/\/+$/, ""),
     publicKey: LANGFUSE_PUBLIC_KEY,
@@ -32,7 +34,9 @@ async function request(
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new Error(`Langfuse ${path.split("?")[0]}: HTTP ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`Langfuse ${path.split("?")[0]}: HTTP ${res.status}`);
+  }
   return res.json();
 }
 
@@ -73,7 +77,9 @@ async function pages<T>(
   for (let i = 0; i < 50; i++) {
     const page = await load(cursor);
     all.push(...page.data);
-    if (!page.meta?.cursor) break;
+    if (!page.meta?.cursor) {
+      break;
+    }
     cursor = `&cursor=${encodeURIComponent(page.meta.cursor)}`;
   }
   return all;
@@ -114,9 +120,11 @@ export async function readTurns(
       ),
     ),
   );
-  const messages = new Map(observations.map((o) => [o.traceId, asText(o.input ?? "")]));
-  return scores.flatMap((s) => {
-    const message = messages.get(s.subject.id);
-    return message ? [{ message, notUnderstood: s.value === 1 }] : [];
+  const messages = new Map(
+    observations.map((observation) => [observation.traceId, asText(observation.input ?? "")]),
+  );
+  return scores.flatMap((score) => {
+    const message = messages.get(score.subject.id);
+    return message ? [{ message, notUnderstood: score.value === 1 }] : [];
   });
 }

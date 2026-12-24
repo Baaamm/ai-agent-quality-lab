@@ -22,7 +22,9 @@ function fixed(doc: Doc, cfg: ChunkingConfig): Chunk[] {
   const chunks: Chunk[] = [];
   for (let start = 0, i = 0; start < flat.length; start += step, i++) {
     chunks.push(make(doc, i, "", flat.slice(start, start + cfg.size)));
-    if (start + cfg.size >= flat.length) break;
+    if (start + cfg.size >= flat.length) {
+      break;
+    }
   }
   return chunks;
 }
@@ -32,16 +34,18 @@ function packSentences(sentences: string[], size: number, overlap: number): stri
   const out: string[] = [];
   let current: string[] = [];
   let length = 0;
-  for (const s of sentences) {
-    if (length + s.length + 1 > size && current.length > 0) {
+  for (const sentence of sentences) {
+    if (length + sentence.length + 1 > size && current.length > 0) {
       out.push(current.join(" "));
       current = overlap > 0 ? current.slice(-overlap) : [];
-      length = current.reduce((n, x) => n + x.length + 1, 0);
+      length = current.reduce((total, sentence) => total + sentence.length + 1, 0);
     }
-    current.push(s);
-    length += s.length + 1;
+    current.push(sentence);
+    length += sentence.length + 1;
   }
-  if (current.length > 0) out.push(current.join(" "));
+  if (current.length > 0) {
+    out.push(current.join(" "));
+  }
   return out;
 }
 
@@ -50,15 +54,15 @@ function plainText(doc: Doc): string {
   return doc.text
     .split("\n")
     .map((line) => {
-      const h = /^#{1,6}\s+(.*)$/.exec(line);
-      return h ? `${(h[1] ?? "").trim()}.` : line;
+      const heading = /^#{1,6}\s+(.*)$/.exec(line);
+      return heading ? `${(heading[1] ?? "").trim()}.` : line;
     })
     .join("\n");
 }
 
 function sentenceChunks(doc: Doc, cfg: ChunkingConfig): Chunk[] {
-  return packSentences(splitSentences(plainText(doc)), cfg.size, cfg.overlap).map((t, i) =>
-    make(doc, i, "", t),
+  return packSentences(splitSentences(plainText(doc)), cfg.size, cfg.overlap).map((text, i) =>
+    make(doc, i, "", text),
   );
 }
 
@@ -74,14 +78,16 @@ export function splitSections(doc: Doc): Section[] {
   let buffer: string[] = [];
   const flush = () => {
     const body = buffer.join("\n").trim();
-    if (body.length > 0) sections.push({ heading, body });
+    if (body.length > 0) {
+      sections.push({ heading, body });
+    }
     buffer = [];
   };
   for (const line of doc.text.split("\n")) {
-    const m = /^#{2,6}\s+(.*)$/.exec(line);
-    if (m) {
+    const match = /^#{2,6}\s+(.*)$/.exec(line);
+    if (match) {
       flush();
-      heading = m[1]?.trim() ?? "";
+      heading = match[1]?.trim() ?? "";
     } else if (!/^#\s+/.test(line)) {
       buffer.push(line);
     }
@@ -115,5 +121,5 @@ export function chunkDocument(doc: Doc, cfg: ChunkingConfig): Chunk[] {
 }
 
 export function chunkCorpus(docs: Doc[], cfg: ChunkingConfig): Chunk[] {
-  return docs.flatMap((d) => chunkDocument(d, cfg));
+  return docs.flatMap((doc) => chunkDocument(doc, cfg));
 }

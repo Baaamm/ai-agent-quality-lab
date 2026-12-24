@@ -18,8 +18,8 @@ function escapeLabel(value: string): string {
 
 function labelKey(labels: Record<string, string>): string {
   return Object.entries(labels)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}="${escapeLabel(v)}"`)
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([label, value]) => `${label}="${escapeLabel(value)}"`)
     .join(",");
 }
 
@@ -40,7 +40,9 @@ export class Metrics {
       this.latency.set(histKey, hist);
     }
     BUCKETS_SECONDS.forEach((bound, i) => {
-      if (seconds <= bound) hist.buckets[i] = (hist.buckets[i] ?? 0) + 1;
+      if (seconds <= bound) {
+        hist.buckets[i] = (hist.buckets[i] ?? 0) + 1;
+      }
     });
     hist.sum += seconds;
     hist.count += 1;

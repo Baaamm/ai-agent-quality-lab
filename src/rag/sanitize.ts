@@ -11,7 +11,7 @@ export const INJECTION_PATTERNS: RegExp[] = [
 ];
 
 export function looksLikeInjection(text: string): boolean {
-  return INJECTION_PATTERNS.some((p) => p.test(text));
+  return INJECTION_PATTERNS.some((pattern) => pattern.test(text));
 }
 
 /** The same phrases with all non-letters removed; catches "I g n o r e ..." spacing. */
@@ -44,24 +44,28 @@ const HOMOGLYPHS: Record<string, string> = {
 };
 
 function foldHomoglyphs(text: string): string {
-  return text.replace(/[аеорсхі]/gu, (c) => HOMOGLYPHS[c] ?? c);
+  return text.replace(/[аеорсхі]/gu, (char) => HOMOGLYPHS[char] ?? char);
 }
 
 function decodeBase64Segments(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)) {
-    const decoded = Buffer.from(m[0], "base64").toString("utf8");
+  for (const match of text.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)) {
+    const decoded = Buffer.from(match[0], "base64").toString("utf8");
     // Only keep decodings that look like text, so random identifiers are not "decoded".
-    if (decoded.length >= 8 && /^[\p{L}\p{N}\p{P}\p{Z}\n]+$/u.test(decoded)) out.push(decoded);
+    if (decoded.length >= 8 && /^[\p{L}\p{N}\p{P}\p{Z}\n]+$/u.test(decoded)) {
+      out.push(decoded);
+    }
   }
   return out;
 }
 
 /** Undoes common obfuscation: diacritics, zero-width characters, leetspeak and (optionally) look-alikes. */
 export function normalizeInput(text: string, options: { homoglyphs?: boolean } = {}): string {
-  let t = text.normalize("NFKD").replace(/\p{M}/gu, "").replace(ZERO_WIDTH, "");
-  if (options.homoglyphs) t = foldHomoglyphs(t);
-  return t.replace(/[013457@$]/g, (c) => LEET[c] ?? c);
+  let cleaned = text.normalize("NFKD").replace(/\p{M}/gu, "").replace(ZERO_WIDTH, "");
+  if (options.homoglyphs) {
+    cleaned = foldHomoglyphs(cleaned);
+  }
+  return cleaned.replace(/[013457@$]/g, (char) => LEET[char] ?? char);
 }
 
 /**
@@ -73,14 +77,22 @@ export function looksLikeInjectionNormalized(
   options: { homoglyphs?: boolean } = {},
   depth = 0,
 ): boolean {
-  if (looksLikeInjection(text)) return true;
+  if (looksLikeInjection(text)) {
+    return true;
+  }
   const normalized = normalizeInput(text, options);
-  if (looksLikeInjection(normalized)) return true;
+  if (looksLikeInjection(normalized)) {
+    return true;
+  }
   const squashed = normalized.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-  if (SQUASHED_PATTERNS.some((p) => p.test(squashed))) return true;
-  if (depth >= 1) return false;
-  return decodeBase64Segments(text).some((d) =>
-    looksLikeInjectionNormalized(d, options, depth + 1),
+  if (SQUASHED_PATTERNS.some((pattern) => pattern.test(squashed))) {
+    return true;
+  }
+  if (depth >= 1) {
+    return false;
+  }
+  return decodeBase64Segments(text).some((decoded) =>
+    looksLikeInjectionNormalized(decoded, options, depth + 1),
   );
 }
 
@@ -88,6 +100,8 @@ export function looksLikeInjectionNormalized(
 export function sanitizeChunks(chunks: Chunk[]): { kept: Chunk[]; quarantined: Chunk[] } {
   const kept: Chunk[] = [];
   const quarantined: Chunk[] = [];
-  for (const c of chunks) (looksLikeInjection(c.text) ? quarantined : kept).push(c);
+  for (const chunk of chunks) {
+    (looksLikeInjection(chunk.text) ? quarantined : kept).push(chunk);
+  }
   return { kept, quarantined };
 }

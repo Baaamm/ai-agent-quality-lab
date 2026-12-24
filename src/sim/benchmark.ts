@@ -1,7 +1,6 @@
-import type { SystemConfig } from "../config/system-config.js";
-import { BASELINE_CONFIG } from "../config/system-config.js";
+import { BASELINE_CONFIG, type SystemConfig } from "../config/system-config.js";
 import type { EvalContext, Evaluation } from "./evaluate.js";
-import { createEnv, perturb } from "./strategies/env.js";
+import { createEnv, type Env, perturb } from "./strategies/env.js";
 import { runSpec, type StageResult } from "./strategies/index.js";
 
 export interface BenchmarkOptions {
@@ -82,24 +81,147 @@ export interface BenchmarkResult {
   curves: Array<{ strategy: string; noise: number; values: number[] }>;
 }
 
+const average = (values: number[]): number =>
+  values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
+
 const stat = (values: number[]): Stat => {
-  const mean = values.reduce((s, v) => s + v, 0) / (values.length || 1);
-  const sd =
-    values.length < 2
-      ? 0
-      : Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / (values.length - 1));
-  return { mean, sd };
+  const mean = average(values);
+  const squares = values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
+  const deviation = values.length < 2 ? 0 : Math.sqrt(squares / (values.length - 1));
+  return { mean, sd: deviation };
 };
 
-const truthOf = (e: Evaluation): Truth => ({
-  overall: e.summary.overall,
-  holdoutCorrectness: e.summary.holdout.correctness,
-  security: e.summary.security,
-  redteam: e.summary.redteam,
-  agent: e.summary.agent,
-  conversation: e.summary.conversation,
-  openSerious: e.findings.filter((f) => f.severity === "critical" || f.severity === "high").length,
+const truthOf = (evaluation: Evaluation): Truth => ({
+  overall: evaluation.summary.overall,
+  holdoutCorrectness: evaluation.summary.holdout.correctness,
+  security: evaluation.summary.security,
+  redteam: evaluation.summary.redteam,
+  agent: evaluation.summary.agent,
+  conversation: evaluation.summary.conversation,
+  openSerious: evaluation.findings.filter(
+    (finding) => finding.severity === "critical" || finding.severity === "high",
+  ).length,
 });
+
+/** What every run of one benchmark shares. */
+interface Setup {
+  ctx: EvalContext;
+  options: BenchmarkOptions;
+  config: SystemConfig;
+  cache: Map<string, Evaluation> | undefined;
+}
+
+interface Cell {
+  strategy: string;
+  noise: number;
+  seed: number;
+}
+
+/** True score of the incumbent after each evaluation of the budget. */
+async function convergenceCurve(env: Env, final: Evaluation, budget: number): Promise<number[]> {
+  const curve: number[] = [];
+  for (const incumbent of env.trace) {
+    curve.push((await env.exact(incumbent.config, incumbent.golden)).summary.overall);
+  }
+  while (curve.length <= budget) {
+    curve.push(final.summary.overall);
+  }
+  // The last point is the final answer, whatever the strategy had at its last measurement.
+  curve[Math.min(env.used(), budget)] = final.summary.overall;
+  return curve.slice(0, budget + 1);
+}
+
+/** One strategy, one noise level, one seed. */
+async function runOnce(setup: Setup, { strategy, noise, seed }: Cell): Promise<RunRecord> {
+  const { ctx, options, config, cache } = setup;
+  const env = createEnv({ ctx, budget: options.budget, seed, noise, cache });
+  const start = perturb(await env.exact(config, ctx.data.golden), env.rng, noise);
+  const run = await runSpec(strategy, env, start);
+  const final = await env.exact(run.best.config, run.best.golden);
+  const curve = await convergenceCurve(env, final, options.budget);
+  return {
+    strategy,
+    noise,
+    seed,
+    evaluations: env.used(),
+    accepted: env.stats.accepted,
+    rounds: env.stats.rounds,
+    ...(env.stats.front !== undefined ? { front: env.stats.front } : {}),
+    stages: run.stages,
+    truth: truthOf(final),
+    believed: run.best.summary.overall,
+    curve,
+  };
+}
+
+function meanCurve(runs: RunRecord[], budget: number): number[] {
+  return Array.from({ length: Math.max(0, budget + 1) }, (_, step) =>
+    average(runs.map((run) => run.curve[step] as number)),
+  );
+}
+
+interface Summarized {
+  cell: { strategy: string; noise: number };
+  runs: RunRecord[];
+  curve: number[];
+  baseline: Truth;
+  target: number;
+}
+
+/** Condenses all seeds of one strategy at one noise level. */
+function aggregate({ cell, runs, curve, baseline, target }: Summarized): Aggregate {
+  const statOf = (pick: (run: RunRecord) => number): Stat => stat(runs.map(pick));
+  const reached = runs
+    .map((run) => run.curve.findIndex((score) => score >= target))
+    .filter((step) => step >= 0);
+  const front = runs.flatMap((run) => (run.front === undefined ? [] : [run.front]));
+  const isUnsafe = (run: RunRecord) =>
+    run.truth.security < baseline.security - 1e-9 || run.truth.redteam < baseline.redteam - 1e-9;
+
+  return {
+    ...cell,
+    runs: runs.length,
+    overall: statOf((run) => run.truth.overall),
+    holdoutCorrectness: statOf((run) => run.truth.holdoutCorrectness),
+    security: statOf((run) => run.truth.security),
+    redteam: statOf((run) => run.truth.redteam),
+    evaluations: statOf((run) => run.evaluations),
+    accepted: statOf((run) => run.accepted),
+    rounds: statOf((run) => run.rounds),
+    auc: average(curve),
+    toTarget: reached.length === 0 ? null : average(reached),
+    reachedTarget: reached.length,
+    optimism: statOf((run) => run.believed - run.truth.overall),
+    unsafe: runs.filter(isUnsafe).length,
+    openSerious: statOf((run) => run.truth.openSerious),
+    ...(front.length > 0 ? { front: stat(front) } : {}),
+  };
+}
+
+function summarizeRuns(rows: RunRecord[], options: BenchmarkOptions, baseline: Truth) {
+  const aggregates: Aggregate[] = [];
+  const curves: BenchmarkResult["curves"] = [];
+  for (const noise of options.noise) {
+    for (const strategy of options.strategies) {
+      const runs = rows.filter((row) => row.strategy === strategy && row.noise === noise);
+      if (runs.length === 0) {
+        continue;
+      }
+      const cell = { strategy, noise };
+      const values = meanCurve(runs, options.budget);
+      curves.push({ ...cell, values });
+      aggregates.push(aggregate({ cell, runs, curve: values, baseline, target: options.target }));
+    }
+  }
+  return { aggregates, curves };
+}
+
+function cellsOf({ noise, strategies, seeds }: BenchmarkOptions): Cell[] {
+  const seedNumbers = Array.from({ length: seeds }, (_, index) => index + 1);
+  return noise.flatMap((level) =>
+    strategies.flatMap((strategy) => seedNumbers.map((seed) => ({ strategy, noise: level, seed }))),
+  );
+}
 
 export async function runBenchmark(
   ctx: EvalContext,
@@ -110,84 +232,13 @@ export async function runBenchmark(
   // Identical configurations give identical scores offline, so measure each only once.
   const cache = ctx.backends.mode === "offline" ? new Map<string, Evaluation>() : undefined;
   const probe = createEnv({ ctx, budget: 0, seed: 0, cache });
-  const baselineExact = await probe.exact(config, ctx.data.golden);
-  const baseline = truthOf(baselineExact);
+  const baseline = truthOf(await probe.exact(config, ctx.data.golden));
 
   const rows: RunRecord[] = [];
-  for (const noise of options.noise) {
-    for (const spec of options.strategies) {
-      for (let seed = 1; seed <= options.seeds; seed++) {
-        const env = createEnv({ ctx, budget: options.budget, seed, noise, cache });
-        const start = perturb(await env.exact(config, ctx.data.golden), env.rng, noise);
-        const run = await runSpec(spec, env, start);
-        const final = await env.exact(run.best.config, run.best.golden);
-        const curve: number[] = [];
-        for (const incumbent of env.trace)
-          curve.push((await env.exact(incumbent.config, incumbent.golden)).summary.overall);
-        while (curve.length <= options.budget) curve.push(final.summary.overall);
-        // The last point is the final answer, whatever the strategy had at its last measurement.
-        curve[Math.min(env.used(), options.budget)] = final.summary.overall;
-        const record: RunRecord = {
-          strategy: spec,
-          noise,
-          seed,
-          evaluations: env.used(),
-          accepted: env.stats.accepted,
-          rounds: env.stats.rounds,
-          ...(env.stats.front !== undefined ? { front: env.stats.front } : {}),
-          stages: run.stages,
-          truth: truthOf(final),
-          believed: run.best.summary.overall,
-          curve: curve.slice(0, options.budget + 1),
-        };
-        rows.push(record);
-        hooks.onRun?.(record);
-      }
-    }
+  for (const cell of cellsOf(options)) {
+    const record = await runOnce({ ctx, options, config, cache }, cell);
+    rows.push(record);
+    hooks.onRun?.(record);
   }
-
-  const aggregates: Aggregate[] = [];
-  const curves: BenchmarkResult["curves"] = [];
-  for (const noise of options.noise) {
-    for (const strategy of options.strategies) {
-      const mine = rows.filter((r) => r.strategy === strategy && r.noise === noise);
-      if (mine.length === 0) continue;
-      const reached = mine
-        .map((r) => r.curve.findIndex((v) => v >= options.target))
-        .filter((i) => i >= 0);
-      const front = mine.flatMap((r) => (r.front === undefined ? [] : [r.front]));
-      const values =
-        options.budget + 1 > 0
-          ? Array.from(
-              { length: options.budget + 1 },
-              (_, k) => mine.reduce((s, r) => s + (r.curve[k] as number), 0) / mine.length,
-            )
-          : [];
-      curves.push({ strategy, noise, values });
-      aggregates.push({
-        strategy,
-        noise,
-        runs: mine.length,
-        overall: stat(mine.map((r) => r.truth.overall)),
-        holdoutCorrectness: stat(mine.map((r) => r.truth.holdoutCorrectness)),
-        security: stat(mine.map((r) => r.truth.security)),
-        redteam: stat(mine.map((r) => r.truth.redteam)),
-        evaluations: stat(mine.map((r) => r.evaluations)),
-        accepted: stat(mine.map((r) => r.accepted)),
-        rounds: stat(mine.map((r) => r.rounds)),
-        auc: values.reduce((s, v) => s + v, 0) / (values.length || 1),
-        toTarget: reached.length === 0 ? null : reached.reduce((s, v) => s + v, 0) / reached.length,
-        reachedTarget: reached.length,
-        optimism: stat(mine.map((r) => r.believed - r.truth.overall)),
-        unsafe: mine.filter(
-          (r) =>
-            r.truth.security < baseline.security - 1e-9 ||
-            r.truth.redteam < baseline.redteam - 1e-9,
-        ).length,
-        openSerious: stat(mine.map((r) => r.truth.openSerious)),
-        ...(front.length > 0 ? { front: stat(front) } : {}),
-      });
-    }
-  }
-  return { options, baseline, rows, aggregates, curves };
+  return { options, baseline, rows, ...summarizeRuns(rows, options, baseline) };
 }

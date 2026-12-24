@@ -11,8 +11,9 @@ export interface LangfuseHandle {
 
 /** Starts the OpenTelemetry SDK with the Langfuse span processor. Returns undefined if unconfigured. */
 export function createLangfuseTracer(env: Env): LangfuseHandle | undefined {
-  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL)
+  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL) {
     return undefined;
+  }
 
   const processor = new LangfuseSpanProcessor({
     publicKey: env.LANGFUSE_PUBLIC_KEY,
@@ -31,16 +32,18 @@ export function createLangfuseTracer(env: Env): LangfuseHandle | undefined {
     ): Promise<T> {
       // The SDK overloads are keyed on literal `asType` values; `kind` is validated by SpanKind.
       const start = startActiveObservation as unknown as (
-        n: string,
-        cb: (obs: { update(a: Record<string, unknown>): void }) => Promise<T>,
-        o: { asType: SpanKind },
+        name: string,
+        callback: (obs: { update(attributes: Record<string, unknown>): void }) => Promise<T>,
+        spanOptions: { asType: SpanKind },
       ) => Promise<T>;
       return start(
         name,
         async (obs) => {
-          if (input !== undefined) obs.update({ input });
+          if (input !== undefined) {
+            obs.update({ input });
+          }
           try {
-            return await fn({ set: (u) => obs.update({ ...u }) });
+            return await fn({ set: (update) => obs.update({ ...update }) });
           } catch (err) {
             obs.update({
               level: "ERROR",
@@ -71,7 +74,9 @@ export async function postScore(
   env: Env,
   score: { sessionId: string; name: string; value: number; comment?: string },
 ): Promise<void> {
-  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL) return;
+  if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL) {
+    return;
+  }
   try {
     const auth = Buffer.from(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`).toString(
       "base64",
@@ -82,7 +87,9 @@ export async function postScore(
       body: JSON.stringify({ ...score, dataType: "NUMERIC" }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) console.warn(`Langfuse score '${score.name}' rejected: HTTP ${res.status}`);
+    if (!res.ok) {
+      console.warn(`Langfuse score '${score.name}' rejected: HTTP ${res.status}`);
+    }
   } catch (err) {
     console.warn(`Langfuse score '${score.name}' failed: ${String(err)}`);
   }

@@ -54,23 +54,27 @@ export class QdrantVectorStore implements VectorStore {
 
   async search(vector: number[], limit: number, filter?: SearchFilter): Promise<ScoredChunk[]> {
     const must: unknown[] = [];
-    if (filter?.status) must.push({ key: "status", match: { value: filter.status } });
-    if (filter?.docIds) must.push({ key: "docId", match: { any: filter.docIds } });
+    if (filter?.status) {
+      must.push({ key: "status", match: { value: filter.status } });
+    }
+    if (filter?.docIds) {
+      must.push({ key: "docId", match: { any: filter.docIds } });
+    }
     const json = await this.request("POST", `/collections/${this.collection}/points/search`, {
       vector,
       limit,
       with_payload: true,
       ...(must.length > 0 ? { filter: { must } } : {}),
     });
-    return searchResponse.parse(json).result.map((r) => ({
-      score: r.score,
+    return searchResponse.parse(json).result.map((result) => ({
+      score: result.score,
       chunk: {
-        id: r.payload.chunkId,
-        docId: r.payload.docId,
-        ordinal: r.payload.ordinal,
-        heading: r.payload.heading,
-        text: r.payload.text,
-        status: r.payload.status,
+        id: result.payload.chunkId,
+        docId: result.payload.docId,
+        ordinal: result.payload.ordinal,
+        heading: result.payload.heading,
+        text: result.payload.text,
+        status: result.payload.status,
       },
     }));
   }

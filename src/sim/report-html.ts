@@ -36,18 +36,21 @@ ul{padding-left:20px;margin:6px 0}li{margin:4px 0}code{background:var(--card);pa
 details{background:var(--card);border-radius:10px;padding:8px 14px;margin:8px 0}summary{cursor:pointer}.note{background:var(--card);border-left:4px solid var(--warn);padding:10px 14px;border-radius:4px;margin:16px 0}
 `;
 
-const sev = (f: Finding) => `<span class="badge ${esc(f.severity)}">${esc(f.severity)}</span>`;
+const sev = (finding: Finding) =>
+  `<span class="badge ${esc(finding.severity)}">${esc(finding.severity)}</span>`;
 
 function findingList(findings: Finding[], evidenceLimit = 4): string {
-  if (findings.length === 0) return "<p>None.</p>";
+  if (findings.length === 0) {
+    return "<p>None.</p>";
+  }
   return `<ul>${findings
     .map(
-      (f) =>
-        `<li>${sev(f)}<b>${esc(f.code)}</b> ${esc(f.message)}${
-          f.evidence && f.evidence.length > 0
-            ? `<ul>${f.evidence
+      (finding) =>
+        `<li>${sev(finding)}<b>${esc(finding.code)}</b> ${esc(finding.message)}${
+          finding.evidence && finding.evidence.length > 0
+            ? `<ul>${finding.evidence
                 .slice(0, evidenceLimit)
-                .map((e) => `<li class="muted">${esc(e)}</li>`)
+                .map((entry) => `<li class="muted">${esc(entry)}</li>`)
                 .join("")}</ul>`
             : ""
         }</li>`,
@@ -55,51 +58,64 @@ function findingList(findings: Finding[], evidenceLimit = 4): string {
     .join("")}</ul>`;
 }
 
-export function renderHtmlReport(result: SimulationResult, meta: ReportMeta): string {
-  const { baseline, final, rounds } = result;
-  const rows = reportRows(baseline.summary, final.summary);
+type ReportRows = ReturnType<typeof reportRows>;
+
+function kpiCards(rows: ReportRows): string {
   const kpi = (label: string, before: number, after: number) =>
     `<div class="kpi"><b>${esc(pct(after))}</b><span>${esc(label)}<br>from ${esc(pct(before))}</span></div>`;
-  const pick = (name: string) => rows.find((r) => r.name.startsWith(name));
-  const kpis = ["Overall score", "Security probes", "Agent scenarios", "Red-team"]
-    .map((n) => pick(n))
-    .filter((r): r is NonNullable<typeof r> => r !== undefined)
-    .map((r) => kpi(r.name, r.before, r.after))
+  const pick = (name: string) => rows.find((row) => row.name.startsWith(name));
+  return ["Overall score", "Security probes", "Agent scenarios", "Red-team"]
+    .map((name) => pick(name))
+    .filter((row): row is NonNullable<typeof row> => row !== undefined)
+    .map((row) => kpi(row.name, row.before, row.after))
     .join("");
+}
 
-  const table = rows
-    .map((r) => {
-      const dir = arrow(r.before, r.after);
+function comparisonRows(rows: ReportRows): string {
+  return rows
+    .map((row) => {
+      const dir = arrow(row.before, row.after);
       const cls = dir === "▲" ? "up" : dir === "▼" ? "down" : "";
-      return `<tr><td>${esc(r.name)}</td><td class="n">${esc(pct(r.before))}</td><td class="n">${esc(pct(r.after))}</td><td class="${cls}">${dir}</td><td><div class="bar"><i style="width:${Math.max(0, Math.min(100, r.after * 100)).toFixed(1)}%"></i></div></td></tr>`;
+      return `<tr><td>${esc(row.name)}</td><td class="n">${esc(pct(row.before))}</td><td class="n">${esc(pct(row.after))}</td><td class="${cls}">${dir}</td><td><div class="bar"><i style="width:${Math.max(0, Math.min(100, row.after * 100)).toFixed(1)}%"></i></div></td></tr>`;
     })
     .join("");
+}
 
+function classTable({ baseline, final }: SimulationResult): string {
   const classes = classRows(baseline, final);
-  const classHtml =
-    classes.length === 0
-      ? ""
-      : `<h2>Results by question class</h2><p class="muted">Correctness per kind of question, reviewed cases only (dev and hold-out together). Synthetic cases added during the run are left out so that before and after use the same cases.</p><table><thead><tr><th>Question class</th><th class="n">Cases</th><th class="n">Baseline</th><th class="n">Final</th><th></th></tr></thead><tbody>${classes
-          .map(
-            (c) =>
-              `<tr><td>${esc(c.name)}</td><td class="n">${esc(c.cases)}</td><td class="n">${esc(pct(c.before))}</td><td class="n">${esc(pct(c.after))}</td><td>${esc(arrow(c.before, c.after))}</td></tr>`,
-          )
-          .join("")}</tbody></table>`;
-
-  const roundHtml = rounds
+  if (classes.length === 0) {
+    return "";
+  }
+  return `<h2>Results by question class</h2><p class="muted">Correctness per kind of question, reviewed cases only (dev and hold-out together). Synthetic cases added during the run are left out so that before and after use the same cases.</p><table><thead><tr><th>Question class</th><th class="n">Cases</th><th class="n">Baseline</th><th class="n">Final</th><th></th></tr></thead><tbody>${classes
     .map(
-      (r) =>
-        `<h3>Round ${esc(r.round)} · ${esc(r.area)}${r.source === "rules" ? "" : ` · ${esc(r.source)}`}: ${esc(pct(r.before.overall))} → ${esc(pct(r.after.overall))}</h3>${r.advisorNotes.length > 0 ? `<p class="muted">Advisor: ${r.advisorNotes.map(esc).join("; ")}</p>` : ""}<ul>${r.decisions
+      (row) =>
+        `<tr><td>${esc(row.name)}</td><td class="n">${esc(row.cases)}</td><td class="n">${esc(pct(row.before))}</td><td class="n">${esc(pct(row.after))}</td><td>${esc(arrow(row.before, row.after))}</td></tr>`,
+    )
+    .join("")}</tbody></table>`;
+}
+
+function roundsHtml({ rounds }: SimulationResult): string {
+  return rounds
+    .map(
+      (round) =>
+        `<h3>Round ${esc(round.round)} · ${esc(round.area)}${round.source === "rules" ? "" : ` · ${esc(round.source)}`}: ${esc(pct(round.before.overall))} → ${esc(pct(round.after.overall))}</h3>${round.advisorNotes.length > 0 ? `<p class="muted">Advisor: ${round.advisorNotes.map(esc).join("; ")}</p>` : ""}<ul>${round.decisions
           .map(
-            (d) =>
-              `<li><span class="badge ${d.accepted ? "accepted" : "rejected"}">${d.accepted ? "accepted" : "rejected"}</span><b>${esc(d.proposal.title)}</b><br><span class="muted">${esc(d.proposal.rationale)} (${esc(d.mode)}; ${esc(d.reason)})</span></li>`,
+            (decision) =>
+              `<li><span class="badge ${decision.accepted ? "accepted" : "rejected"}">${decision.accepted ? "accepted" : "rejected"}</span><b>${esc(decision.proposal.title)}</b><br><span class="muted">${esc(decision.proposal.rationale)} (${esc(decision.mode)}; ${esc(decision.reason)})</span></li>`,
           )
           .join("")}</ul>`,
     )
     .join("");
+}
 
+export function renderHtmlReport(result: SimulationResult, meta: ReportMeta): string {
+  const { baseline, final, rounds } = result;
+  const rows = reportRows(baseline.summary, final.summary);
   const changes = configChanges(baseline.config, final.config)
-    .map(([k, a, b]) => `<li><code>${esc(k)}</code>: ${esc(a)} → <b>${esc(b)}</b></li>`)
+    .map(
+      ([key, before, after]) =>
+        `<li><code>${esc(key)}</code>: ${esc(before)} → <b>${esc(after)}</b></li>`,
+    )
     .join("");
   const added = final.golden.length - baseline.golden.length;
   const custom = meta.settings ? settingsDiff(meta.settings) : [];
@@ -112,16 +128,16 @@ export function renderHtmlReport(result: SimulationResult, meta: ReportMeta): st
 <h1>Simulation report</h1>
 <p class="muted">Mode <b>${esc(meta.mode)}</b> · generator <code>${esc(meta.model)}</code> · judge <code>${esc(meta.judge)}</code> · started ${esc(meta.startedAt)} · ${esc(result.evaluations)} evaluations · ${esc(rounds.length)} rounds${result.advisorCalls > 0 ? ` · ${esc(result.advisorCalls)} advisor calls` : ""}</p>
 ${meta.mode === "offline" ? `<div class="note">Offline mode uses a deterministic mock model, a hashing embedder and a heuristic judge. It shows how the improvement loop reacts. It does not benchmark a real model.</div>` : ""}
-<div class="kpis">${kpis}</div>
-${final.summary.skipped.length > 0 ? `<p class="muted">Switched off: ${final.summary.skipped.map((n) => `<code>${esc(n)}</code>`).join(", ")}</p>` : ""}
+<div class="kpis">${kpiCards(rows)}</div>
+${final.summary.skipped.length > 0 ? `<p class="muted">Switched off: ${final.summary.skipped.map((name) => `<code>${esc(name)}</code>`).join(", ")}</p>` : ""}
 <h2>Before and after</h2>
-<table><thead><tr><th>Metric</th><th class="n">Baseline</th><th class="n">Final</th><th></th><th>Final</th></tr></thead><tbody>${table}</tbody></table>
-${classHtml}
-<h2>Rounds</h2>${roundHtml || "<p>No rounds were run.</p>"}
-<h2>Lab settings</h2>${custom.length === 0 ? "<p>All defaults.</p>" : `<ul>${custom.map(([k, v]) => `<li><code>${esc(k)}</code>: <b>${esc(v)}</b></li>`).join("")}</ul>`}
+<table><thead><tr><th>Metric</th><th class="n">Baseline</th><th class="n">Final</th><th></th><th>Final</th></tr></thead><tbody>${comparisonRows(rows)}</tbody></table>
+${classTable(result)}
+<h2>Rounds</h2>${roundsHtml(result) || "<p>No rounds were run.</p>"}
+<h2>Lab settings</h2>${custom.length === 0 ? "<p>All defaults.</p>" : `<ul>${custom.map(([key, value]) => `<li><code>${esc(key)}</code>: <b>${esc(value)}</b></li>`).join("")}</ul>`}
 <h2>Configuration changes</h2><ul>${changes || "<li>None.</li>"}${added > 0 ? `<li>golden set: +${esc(added)} synthetic dev cases (unreviewed, never in hold-out)</li>` : ""}</ul>
 <h2>Remaining findings</h2>${findingList(final.findings)}
-${stillFailing.length > 0 ? `<details><summary>Failing checks (${stillFailing.length})</summary><ul>${stillFailing.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></details>` : ""}
+${stillFailing.length > 0 ? `<details><summary>Failing checks (${stillFailing.length})</summary><ul>${stillFailing.map((check) => `<li>${esc(check)}</li>`).join("")}</ul></details>` : ""}
 <h2>Findings in the baseline</h2><details><summary>${baseline.findings.length} findings</summary>${findingList(baseline.findings)}</details>
 </main></body></html>
 `;

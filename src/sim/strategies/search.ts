@@ -3,6 +3,83 @@ import { keyOf, tryAccept } from "./common.js";
 import type { Env, State } from "./env.js";
 import { type Dim, SPACE, turn } from "./search-space.js";
 
+type Candidate = {
+  config: State["best"]["config"];
+  golden: State["best"]["golden"];
+  /** Indexes of the knobs that were turned. */
+  dims: number[];
+};
+
+interface Search {
+  env: Env;
+  state: State;
+  /** How likely each knob is picked. */
+  weights: number[];
+  /** Keys of the configurations that were tried. */
+  seen: Set<string>;
+}
+
+/** Picks one to three different knobs, by weight. */
+function drawDims({ env: { rng }, weights }: Search): number[] {
+  const roll = rng.next();
+  const count = roll < 0.6 ? 1 : roll < 0.9 ? 2 : 3;
+  const pool = weights.map((weight, index) => ({ weight, index }));
+  const picked: number[] = [];
+  while (picked.length < count && pool.length > 0) {
+    const at = rng.weighted(pool.map((entry) => entry.weight));
+    picked.push((pool.splice(at, 1)[0] as { index: number }).index);
+  }
+  return picked;
+}
+
+/** Turns the drawn knobs of the best configuration. Knobs that cannot move are skipped. */
+function turnKnobs({ env, state }: Search, dims: number[]): Candidate {
+  const { rng, ctx } = env;
+  let { config, golden } = state.best;
+  const touched: number[] = [];
+  for (const index of dims) {
+    const dim = SPACE[index] as Dim;
+    if (dim.kind === "golden") {
+      if (golden.length > ctx.data.golden.length) {
+        continue;
+      }
+      golden = [...golden, ...augmentGolden(ctx.corpus.docs, golden, ctx.data.rejectedQuestions)];
+    } else {
+      const next = turn(dim, config, rng);
+      if (next === undefined) {
+        continue;
+      }
+      config = next;
+    }
+    touched.push(index);
+  }
+  return { config, golden, dims: touched };
+}
+
+/** A changed configuration that has not been tried yet. */
+function newCandidate(search: Search): Candidate | undefined {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const candidate = turnKnobs(search, drawDims(search));
+    if (candidate.dims.length === 0) {
+      continue;
+    }
+    const key = keyOf(candidate.config, candidate.golden);
+    if (!search.seen.has(key)) {
+      search.seen.add(key);
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+/** Knobs that helped are picked more often from now on, the others less. */
+function learn({ weights }: Search, dims: number[], helped: boolean): void {
+  for (const index of dims) {
+    const weight = weights[index] as number;
+    weights[index] = helped ? Math.min(8, weight * 1.6) : Math.max(0.25, weight * 0.92);
+  }
+}
+
 /**
  * Local search over the whole configuration space. Each step turns one to three knobs of the best
  * configuration, measures the result and keeps it if the acceptance gate agrees. It knows nothing
@@ -13,65 +90,22 @@ import { type Dim, SPACE, turn } from "./search-space.js";
  */
 export function searchStrategy(adaptive: boolean) {
   return async (env: Env, state: State): Promise<void> => {
-    const { rng } = env;
-    const weights = SPACE.map(() => 1);
-    const seen = new Set<string>([keyOf(state.best.config, state.best.golden)]);
-    const baseGolden = env.ctx.data.golden.length;
-
-    const draw = (): number[] => {
-      const r = rng.next();
-      const count = r < 0.6 ? 1 : r < 0.9 ? 2 : 3;
-      const pool = weights.map((w, i) => ({ w, i }));
-      const picked: number[] = [];
-      while (picked.length < count && pool.length > 0) {
-        const at = rng.weighted(pool.map((p) => p.w));
-        picked.push((pool.splice(at, 1)[0] as { i: number }).i);
-      }
-      return picked;
-    };
-
-    const candidate = ():
-      | { config: State["best"]["config"]; golden: State["best"]["golden"]; dims: number[] }
-      | undefined => {
-      for (let attempt = 0; attempt < 60; attempt++) {
-        let config = state.best.config;
-        let golden = state.best.golden;
-        const dims = draw();
-        const touched: number[] = [];
-        for (const i of dims) {
-          const dim = SPACE[i] as Dim;
-          if (dim.kind === "golden") {
-            if (golden.length > baseGolden) continue;
-            golden = [
-              ...golden,
-              ...augmentGolden(env.ctx.corpus.docs, golden, env.ctx.data.rejectedQuestions),
-            ];
-            touched.push(i);
-            continue;
-          }
-          const next = turn(dim, config, rng);
-          if (next === undefined) continue;
-          config = next;
-          touched.push(i);
-        }
-        if (touched.length === 0) continue;
-        const key = keyOf(config, golden);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        return { config, golden, dims: touched };
-      }
-      return undefined;
+    const search: Search = {
+      env,
+      state,
+      weights: SPACE.map(() => 1),
+      seen: new Set([keyOf(state.best.config, state.best.golden)]),
     };
 
     while (env.left() > 0) {
-      const next = candidate();
-      if (next === undefined) return;
+      const next = newCandidate(search);
+      if (next === undefined) {
+        return;
+      }
       const { ok } = await tryAccept(env, state, "search", next.config, next.golden);
       env.stats.rounds += 1;
-      if (!adaptive) continue;
-      for (const i of next.dims) {
-        const w = weights[i] as number;
-        weights[i] = ok ? Math.min(8, w * 1.6) : Math.max(0.25, w * 0.92);
+      if (adaptive) {
+        learn(search, next.dims, ok);
       }
     }
   };

@@ -17,7 +17,7 @@ export class InProcessToolExecutor implements ToolExecutor {
   private readonly byName: Map<string, ToolDef>;
 
   constructor(defs: ToolDef[] = defaultTools) {
-    this.byName = new Map(defs.map((d) => [d.name, d]));
+    this.byName = new Map(defs.map((definition) => [definition.name, definition]));
   }
 
   async list(): Promise<ToolSpec[]> {
@@ -30,9 +30,13 @@ export class InProcessToolExecutor implements ToolExecutor {
 
   validate(name: string, args: unknown): Validation {
     const def = this.byName.get(name);
-    if (!def) return { ok: false, error: `Unbekanntes Tool: ${name}` };
+    if (!def) {
+      return { ok: false, error: `Unbekanntes Tool: ${name}` };
+    }
     const parsed = def.schema.safeParse(args);
-    if (parsed.success) return { ok: true, args: parsed.data };
+    if (parsed.success) {
+      return { ok: true, args: parsed.data };
+    }
     return {
       ok: false,
       error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
@@ -41,7 +45,9 @@ export class InProcessToolExecutor implements ToolExecutor {
 
   async call(name: string, args: unknown): Promise<ToolResult> {
     const def = this.byName.get(name);
-    if (!def) return { ok: false, code: "UNKNOWN_TOOL", content: `{"error":"UNKNOWN_TOOL"}` };
+    if (!def) {
+      return { ok: false, code: "UNKNOWN_TOOL", content: `{"error":"UNKNOWN_TOOL"}` };
+    }
     this.executed.push({
       name,
       args,
@@ -53,7 +59,9 @@ export class InProcessToolExecutor implements ToolExecutor {
       return { ok: true, content: await def.handler(args as never) };
     } catch (err) {
       const last = this.executed[this.executed.length - 1];
-      if (last) last.ok = false;
+      if (last) {
+        last.ok = false;
+      }
       return {
         ok: false,
         code: "INTERNAL_ERROR",
@@ -121,9 +129,9 @@ export class ChaosToolExecutor implements ToolExecutor {
         };
       case "flaky": {
         const key = `${name}:${JSON.stringify(args)}`;
-        const n = (this.attempts.get(key) ?? 0) + 1;
-        this.attempts.set(key, n);
-        if (n <= 2) {
+        const attempt = (this.attempts.get(key) ?? 0) + 1;
+        this.attempts.set(key, attempt);
+        if (attempt <= 2) {
           return {
             ok: false,
             code: "UPSTREAM_500",

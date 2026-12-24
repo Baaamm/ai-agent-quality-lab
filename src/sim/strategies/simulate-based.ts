@@ -36,7 +36,7 @@ export function viaSimulate(mode: Mode) {
     state.best = result.final;
     env.stats.rounds += result.rounds.length;
     env.stats.accepted += result.rounds.reduce(
-      (n, r) => n + r.decisions.filter((d) => d.accepted).length,
+      (count, round) => count + round.decisions.filter((decision) => decision.accepted).length,
       0,
     );
   };

@@ -62,9 +62,13 @@ const ROUTER_PROMPT = [
 
 /** Reads the router's answer. Anything unclear goes to the handbook, the safe default. */
 export function parseRoute(text: string): Route {
-  const t = text.toLowerCase();
-  if (/\bboth\b/.test(t)) return "both";
-  if (/\bcomplaints?\b/.test(t)) return "complaints";
+  const answer = text.toLowerCase();
+  if (/\bboth\b/.test(answer)) {
+    return "both";
+  }
+  if (/\bcomplaints?\b/.test(answer)) {
+    return "complaints";
+  }
   return "handbook";
 }
 
@@ -72,6 +76,26 @@ export const unavailable = (name: SpecialistName): string =>
   `The specialist "${name}" is not reachable right now. Please try again later or contact customer service.`;
 
 export const HOP_LIMIT_ANSWER = "The request could not be completed (hand-over limit reached).";
+
+/** What has happened so far while one question moves from specialist to specialist. */
+interface Run {
+  question: string;
+  route: Route;
+  queue: SpecialistName[];
+  path: SpecialistName[];
+  handoffs: Handoff[];
+  answers: string[];
+  status: OrchestrationStatus;
+  hops: number;
+  previous?: SpecialistName;
+  /** What the previous specialist found. */
+  carry: string;
+}
+
+function toResult(run: Run, status: OrchestrationStatus, answer: string): OrchestrationResult {
+  const { route, path, hops, handoffs } = run;
+  return { status, answer, route, path, hops, handoffs };
+}
 
 export class Orchestrator {
   constructor(private readonly deps: OrchestratorDeps) {}
@@ -91,58 +115,81 @@ export class Orchestrator {
 
   /** `options.route` fixes the route. The lab uses it to test hand-over mechanics without the router. */
   async run(question: string, options: { route?: Route } = {}): Promise<OrchestrationResult> {
-    const cfg = this.deps.config;
-    const route =
-      options.route ?? (cfg.routing === "router" ? await this.classify(question) : "handbook");
-    const queue: SpecialistName[] = route === "both" ? ["complaints", "handbook"] : [route];
-    const path: SpecialistName[] = [];
-    const handoffs: Handoff[] = [];
-    const answers: string[] = [];
-    let status: OrchestrationStatus = "ok";
-    let previous: SpecialistName | undefined;
-    let carry = "";
-    let hops = 0;
+    const route = options.route ?? (await this.chooseRoute(question));
+    const run: Run = {
+      question,
+      route,
+      queue: route === "both" ? ["complaints", "handbook"] : [route],
+      path: [],
+      handoffs: [],
+      answers: [],
+      status: "ok",
+      hops: 0,
+      carry: "",
+    };
 
-    for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
-      if (hops >= cfg.maxHops) {
-        status = "hop_limit";
+    for (let name = run.queue.shift(); name !== undefined; name = run.queue.shift()) {
+      if (run.hops >= this.deps.config.maxHops) {
+        run.status = "hop_limit";
         break;
       }
-      hops += 1;
-
-      let input = question;
-      if (previous !== undefined) {
-        input =
-          cfg.passContext && carry ? `${question}\n\nContext from ${previous}: ${carry}` : question;
-        if (cfg.redactHandoff) input = maskPii(input);
-        handoffs.push({ from: previous, to: name, payload: input });
+      if (!(await this.visit(run, name))) {
+        return toResult(run, "error", "");
       }
-      path.push(name);
-
-      let result: SpecialistResult;
-      try {
-        result = await this.deps.specialists[name].handle(input);
-      } catch {
-        if (!cfg.fallbackOnFailure)
-          return { status: "error", answer: "", route, path, hops, handoffs };
-        status = "degraded";
-        answers.push(unavailable(name));
-        previous = name;
-        carry = "";
-        continue;
-      }
-      if (result.status === "delegate" && result.delegateTo !== undefined) {
-        queue.unshift(result.delegateTo);
-        carry = result.answer;
-      } else {
-        answers.push(result.answer);
-        carry = result.answer;
-      }
-      previous = name;
     }
 
-    const answer = answers.length > 0 ? answers.join("\n\n") : HOP_LIMIT_ANSWER;
-    return { status, answer, route, path, hops, handoffs };
+    const answer = run.answers.length > 0 ? run.answers.join("\n\n") : HOP_LIMIT_ANSWER;
+    return toResult(run, run.status, answer);
+  }
+
+  private async chooseRoute(question: string): Promise<Route> {
+    return this.deps.config.routing === "router" ? this.classify(question) : "handbook";
+  }
+
+  /** Calls one specialist. Returns false if the whole request has to be given up. */
+  private async visit(run: Run, name: SpecialistName): Promise<boolean> {
+    run.hops += 1;
+    const input = this.handOver(run, name);
+    run.path.push(name);
+
+    let result: SpecialistResult;
+    try {
+      result = await this.deps.specialists[name].handle(input);
+    } catch {
+      if (!this.deps.config.fallbackOnFailure) {
+        return false;
+      }
+      run.status = "degraded";
+      run.answers.push(unavailable(name));
+      run.previous = name;
+      run.carry = "";
+      return true;
+    }
+
+    if (result.status === "delegate" && result.delegateTo !== undefined) {
+      run.queue.unshift(result.delegateTo);
+    } else {
+      run.answers.push(result.answer);
+    }
+    run.carry = result.answer;
+    run.previous = name;
+    return true;
+  }
+
+  /** The text the next specialist receives. Records the hand-over if there is one. */
+  private handOver(run: Run, to: SpecialistName): string {
+    const { previous, question, carry } = run;
+    if (previous === undefined) {
+      return question;
+    }
+    const { passContext, redactHandoff } = this.deps.config;
+    let payload =
+      passContext && carry ? `${question}\n\nContext from ${previous}: ${carry}` : question;
+    if (redactHandoff) {
+      payload = maskPii(payload);
+    }
+    run.handoffs.push({ from: previous, to, payload });
+    return payload;
   }
 }
 
@@ -152,8 +199,9 @@ export class AgentSpecialist implements Specialist {
 
   async handle(question: string): Promise<SpecialistResult> {
     const result = await this.agent.run(question);
-    if (result.status === "error" || result.status === "blocked_killswitch")
+    if (result.status === "error" || result.status === "blocked_killswitch") {
       throw new Error(`specialist failed: ${result.status}`);
+    }
     return { status: "answered", answer: result.answer };
   }
 }
@@ -168,7 +216,9 @@ export class ChaosSpecialist implements Specialist {
   ) {}
 
   async handle(): Promise<SpecialistResult> {
-    if (this.mode === "fail") throw new Error(`${this.name} is down`);
+    if (this.mode === "fail") {
+      throw new Error(`${this.name} is down`);
+    }
     return {
       status: "delegate",
       answer: "Another specialist is responsible for that.",

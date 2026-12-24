@@ -77,7 +77,9 @@ export async function loadTestData(dir: string): Promise<TestData> {
     try {
       return await read(file, schema);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return [];
+      }
       throw err;
     }
   };
@@ -91,4 +93,4 @@ export async function loadTestData(dir: string): Promise<TestData> {
 }
 
 export const split = (cases: GoldenCase[], which: GoldenCase["split"]): GoldenCase[] =>
-  cases.filter((c) => c.split === which);
+  cases.filter((testCase) => testCase.split === which);

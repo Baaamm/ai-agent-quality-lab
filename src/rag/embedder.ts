@@ -11,38 +11,40 @@ export class HashingEmbedder implements Embedder {
   constructor(private readonly dimension = 1024) {}
 
   async embed(texts: string[]): Promise<number[][]> {
-    return texts.map((t) => this.vectorize(t));
+    return texts.map((text) => this.vectorize(text));
   }
 
   private vectorize(text: string): number[] {
-    const v = new Array<number>(this.dimension).fill(0);
+    const vector = new Array<number>(this.dimension).fill(0);
     const counts = new Map<string, number>();
-    for (const term of contentTerms(text)) counts.set(term, (counts.get(term) ?? 0) + 1);
-    for (const [term, count] of counts) {
-      const h = fnv1a(term);
-      const idx = h % this.dimension;
-      const sign = (h >>> 16) & 1 ? 1 : -1;
-      v[idx] = (v[idx] ?? 0) + sign * (1 + Math.log(count));
+    for (const term of contentTerms(text)) {
+      counts.set(term, (counts.get(term) ?? 0) + 1);
     }
-    return normalize(v);
+    for (const [term, count] of counts) {
+      const hash = fnv1a(term);
+      const idx = hash % this.dimension;
+      const sign = (hash >>> 16) & 1 ? 1 : -1;
+      vector[idx] = (vector[idx] ?? 0) + sign * (1 + Math.log(count));
+    }
+    return normalize(vector);
   }
 }
 
-export function normalize(v: number[]): number[] {
-  const norm = Math.sqrt(v.reduce((s, x) => s + x * x, 0));
-  return norm === 0 ? v : v.map((x) => x / norm);
+export function normalize(vector: number[]): number[] {
+  const norm = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+  return norm === 0 ? vector : vector.map((value) => value / norm);
 }
 
-export function cosine(a: number[], b: number[]): number {
+export function cosine(left: number[], right: number[]): number {
   let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] ?? 0;
-    const y = b[i] ?? 0;
-    dot += x * y;
-    na += x * x;
-    nb += y * y;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let i = 0; i < left.length; i++) {
+    const leftValue = left[i] ?? 0;
+    const rightValue = right[i] ?? 0;
+    dot += leftValue * rightValue;
+    leftNorm += leftValue * leftValue;
+    rightNorm += rightValue * rightValue;
   }
-  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
+  return leftNorm === 0 || rightNorm === 0 ? 0 : dot / Math.sqrt(leftNorm * rightNorm);
 }

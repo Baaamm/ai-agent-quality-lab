@@ -12,7 +12,9 @@ export function parseDoc(fileName: string, raw: string): Doc {
   if (match?.[1]) {
     for (const line of match[1].split("\n")) {
       const idx = line.indexOf(":");
-      if (idx > 0) meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      if (idx > 0) {
+        meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+      }
     }
   }
   const body = match ? raw.slice(match[0].length) : raw;
@@ -22,8 +24,10 @@ export function parseDoc(fileName: string, raw: string): Doc {
 }
 
 export async function loadDocs(dir: string): Promise<Doc[]> {
-  const files = (await readdir(dir)).filter((f) => f.endsWith(".md")).sort();
-  return Promise.all(files.map(async (f) => parseDoc(f, await readFile(join(dir, f), "utf8"))));
+  const files = (await readdir(dir)).filter((fileName) => fileName.endsWith(".md")).sort();
+  return Promise.all(
+    files.map(async (fileName) => parseDoc(fileName, await readFile(join(dir, fileName), "utf8"))),
+  );
 }
 
 const edgesSchema = z.array(z.object({ from: z.string(), rel: z.string(), to: z.string() }));

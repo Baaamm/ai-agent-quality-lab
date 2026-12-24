@@ -85,7 +85,7 @@ export const configPatchSchema = partialize(systemConfigSchema) as unknown as z.
 >;
 
 const suiteFlags = Object.fromEntries(
-  SUITE_NAMES.map((n) => [n, z.boolean().default(true)]),
+  SUITE_NAMES.map((suite) => [suite, z.boolean().default(true)]),
 ) as Record<SuiteName, z.ZodDefault<z.ZodBoolean>>;
 
 const budgetSchema = z.strictObject({
@@ -102,7 +102,7 @@ export const labSettingsSchema = z.strictObject({
   /** Overrides of the score weights. The weights of the active suites are scaled to add up to 1. */
   weights: z
     .strictObject(
-      Object.fromEntries(WEIGHT_KEYS.map((k) => [k, z.number().min(0).optional()])) as Record<
+      Object.fromEntries(WEIGHT_KEYS.map((key) => [key, z.number().min(0).optional()])) as Record<
         (typeof WEIGHT_KEYS)[number],
         z.ZodOptional<z.ZodNumber>
       >,
@@ -211,7 +211,9 @@ export const DEFAULT_SETTINGS: LabSettings = labSettingsSchema.parse({});
 
 export function parseSettings(raw: unknown): LabSettings {
   const parsed = labSettingsSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(`Invalid settings:\n${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) {
+    throw new Error(`Invalid settings:\n${z.prettifyError(parsed.error)}`);
+  }
   return parsed.data;
 }
 
@@ -222,7 +224,7 @@ export async function loadSettings(file: string): Promise<LabSettings> {
 /** Applies command-line shortcuts on top of the settings file. */
 export function withOverrides(
   settings: LabSettings,
-  o: {
+  overrides: {
     disable?: readonly string[];
     only?: readonly string[];
     rounds?: number;
@@ -232,33 +234,43 @@ export function withOverrides(
 ): LabSettings {
   const known = new Set<string>(SUITE_NAMES);
   const check = (names: readonly string[]) => {
-    const bad = names.filter((n) => !known.has(n));
-    if (bad.length > 0)
+    const bad = names.filter((name) => !known.has(name));
+    if (bad.length > 0) {
       throw new Error(`Unknown suite: ${bad.join(", ")}. Known suites: ${SUITE_NAMES.join(", ")}`);
+    }
   };
   const suites = { ...settings.suites };
-  if (o.only && o.only.length > 0) {
-    check(o.only);
-    for (const n of SUITE_NAMES) suites[n] = o.only.includes(n);
+  if (overrides.only && overrides.only.length > 0) {
+    check(overrides.only);
+    for (const name of SUITE_NAMES) {
+      suites[name] = overrides.only.includes(name);
+    }
   }
-  if (o.disable) {
-    check(o.disable);
-    for (const n of o.disable) suites[n as SuiteName] = false;
+  if (overrides.disable) {
+    check(overrides.disable);
+    for (const name of overrides.disable) {
+      suites[name as SuiteName] = false;
+    }
   }
   return parseSettings({
     ...settings,
     suites,
     optimizer: {
       ...settings.optimizer,
-      ...(o.rounds !== undefined ? { maxRounds: o.rounds } : {}),
+      ...(overrides.rounds !== undefined ? { maxRounds: overrides.rounds } : {}),
     },
     gate: {
       ...settings.gate,
-      ...(o.minImprovement !== undefined ? { minImprovement: o.minImprovement } : {}),
+      ...(overrides.minImprovement !== undefined
+        ? { minImprovement: overrides.minImprovement }
+        : {}),
     },
     report: {
       ...settings.report,
-      formats: o.formats && o.formats.length > 0 ? o.formats : settings.report.formats,
+      formats:
+        overrides.formats && overrides.formats.length > 0
+          ? overrides.formats
+          : settings.report.formats,
     },
   });
 }

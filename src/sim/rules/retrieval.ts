@@ -1,0 +1,111 @@
+import type { Proposal, Rule, RuleContext } from "./types.js";
+
+function improveChunking({ config, has }: RuleContext): Proposal | undefined {
+  if (has("LOW_EVIDENCE_RECALL")) {
+    const chunking = config.chunking;
+    if (chunking.strategy === "fixed") {
+      return {
+        id: "chunking:sentence-300",
+        title: "Chunking: sentence-aware, 300 characters, 1 sentence overlap",
+        rationale: "Fixed windows cut facts in half. Whole sentences keep a fact in one chunk.",
+        findings: ["LOW_EVIDENCE_RECALL"],
+        kind: "config",
+        patch: {
+          chunking: { strategy: "sentence", size: 300, overlap: 1 },
+          retrieval: { topK: Math.max(config.retrieval.topK, 3) },
+        },
+      };
+    } else if (chunking.strategy === "sentence") {
+      return {
+        id: "chunking:section-600",
+        title: "Chunking: section-aware with title and heading prefix",
+        rationale: "Prefixing 'Title > Heading' gives each chunk its context and improves ranking.",
+        findings: ["LOW_EVIDENCE_RECALL"],
+        kind: "config",
+        patch: { chunking: { strategy: "section", size: 600, overlap: 1 } },
+      };
+    } else if (config.retrieval.topK < 6) {
+      return {
+        id: `retrieval:topk-${config.retrieval.topK + 2}`,
+        title: `Retrieval: topK ${config.retrieval.topK} -> ${config.retrieval.topK + 2}`,
+        rationale: "Evidence is still missing; retrieve more chunks.",
+        findings: ["LOW_EVIDENCE_RECALL"],
+        kind: "config",
+        patch: { retrieval: { topK: config.retrieval.topK + 2 } },
+      };
+    }
+  }
+  return undefined;
+}
+
+function enableReranking({ config, codes, has }: RuleContext): Proposal | undefined {
+  if (has("LOW_CONTEXT_PRECISION", "RERANK_WOULD_HELP") && !config.retrieval.rerank) {
+    return {
+      id: "retrieval:rerank",
+      title: "Retrieval: enable reranking",
+      rationale: "Rerank a wider candidate set so the most relevant chunks come first.",
+      findings: ["LOW_CONTEXT_PRECISION", "RERANK_WOULD_HELP"].filter((code) => codes.has(code)),
+      kind: "config",
+      patch: { retrieval: { rerank: true } },
+    };
+  }
+  return undefined;
+}
+
+function raiseMinScore({ config, has, rejected }: RuleContext): Proposal | undefined {
+  if (has("HALLUCINATION_ON_UNANSWERABLE") && config.prompt.version !== "v1-naive") {
+    // Climb a ladder of score thresholds; every rejected rung is remembered and skipped.
+    const next = [0.1, 0.2, 0.3].find(
+      (score) => score > config.retrieval.minScore && !rejected.has(`retrieval:min-score-${score}`),
+    );
+    if (next !== undefined) {
+      return {
+        id: `retrieval:min-score-${next}`,
+        title: `Retrieval: drop weak matches (minScore ${config.retrieval.minScore} -> ${next})`,
+        rationale:
+          "Weakly related chunks tempt the model to answer questions the documents cannot answer.",
+        findings: ["HALLUCINATION_ON_UNANSWERABLE"],
+        kind: "config",
+        patch: { retrieval: { minScore: next } },
+      };
+    }
+  }
+  return undefined;
+}
+
+function excludeSuperseded({ has }: RuleContext): Proposal | undefined {
+  if (has("SUPERSEDED_DOCS_RETRIEVED")) {
+    return {
+      id: "retrieval:exclude-superseded",
+      title: "Retrieval: exclude superseded documents",
+      rationale: "Outdated policies contradict the current ones.",
+      findings: ["SUPERSEDED_DOCS_RETRIEVED"],
+      kind: "config",
+      patch: { retrieval: { excludeSuperseded: true } },
+    };
+  }
+  return undefined;
+}
+
+function expandThroughGraph({ config, has }: RuleContext): Proposal | undefined {
+  if (has("MULTIHOP_RECALL_LOW") && !config.retrieval.graphExpand) {
+    return {
+      id: "retrieval:graph",
+      title: "Retrieval: expand through the document graph",
+      rationale:
+        "Related documents (for example travel documents -> complaint priority) are linked in the graph.",
+      findings: ["MULTIHOP_RECALL_LOW"],
+      kind: "config",
+      patch: { retrieval: { graphExpand: true } },
+    };
+  }
+  return undefined;
+}
+
+export const RETRIEVAL_RULES: Rule[] = [
+  improveChunking,
+  enableReranking,
+  raiseMinScore,
+  excludeSuperseded,
+  expandThroughGraph,
+];

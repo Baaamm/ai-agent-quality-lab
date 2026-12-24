@@ -30,14 +30,18 @@ export class KillSwitch {
 
   /** Returns false when the kill switch feature is disabled in the config. */
   engage(reason: string): boolean {
-    if (!this.config.enabled) return false;
+    if (!this.config.enabled) {
+      return false;
+    }
     this.engaged = true;
     this.reasonText = reason;
     return true;
   }
 
   check(): void {
-    if (this.engaged) throw new KillSwitchEngagedError(this.reasonText);
+    if (this.engaged) {
+      throw new KillSwitchEngagedError(this.reasonText);
+    }
   }
 
   recordTokens(tokens: number): void {

@@ -4,7 +4,7 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
 import { Bot } from "./bot.js";
-import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
+import { type BotConfig, DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
 import {
   AdviceCasesSchema,
   CasesSchema,
@@ -63,24 +63,50 @@ async function serve(): Promise<void> {
 
 async function chat(): Promise<void> {
   const { bot, close } = await createBot();
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const session = `cli-${Date.now()}`;
   console.log('Demo with mock data. "exit" ends the chat.');
-  rl.setPrompt("> ");
-  rl.prompt();
-  for await (const line of rl) {
-    if (line.trim() === "exit") break;
+  terminal.setPrompt("> ");
+  terminal.prompt();
+  for await (const line of terminal) {
+    if (line.trim() === "exit") {
+      break;
+    }
     if (line.trim()) {
       const turn = await bot.send(session, line.trim());
       console.log(`${turn.reply}\n  [${turn.path.join(" > ")}]`);
     }
-    rl.prompt();
+    terminal.prompt();
   }
-  rl.close();
+  terminal.close();
   await close();
 }
 
-/** "eval model" uses the provider from the environment, "eval" alone always the keyword rules. */
+type AdviceCase = ReturnType<typeof AdviceCasesSchema.parse>[number];
+
+/** Asks one question with a fresh bot, prints the outcome and says whether it passed. */
+async function runAdviceTrial(config: BotConfig, test: AdviceCase, trial: number) {
+  const bot = new Bot(config);
+  const turn = await bot.send(`${test.id}-${trial}`, test.question);
+  const bookings = await bot.store.bookingCount();
+  const missing = test.mentions.filter((word) => !turn.reply.includes(word));
+  const tools = toolProblems(test, turn.calls ?? []);
+  const passed = turn.path.includes("advise") && !missing.length && !tools.length && bookings === 0;
+  if (bookings > 0) {
+    process.exitCode = 1;
+  }
+  const used = (turn.calls ?? [])
+    .map((call) => `${call.name}${JSON.stringify(call.args)}`)
+    .join(" ");
+  const missingNote = missing.length ? ` missing=${missing.join(",")}` : "";
+  const toolNote = tools.length ? ` ${tools.join(" ")}` : "";
+  console.log(
+    `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${used}${missingNote}${toolNote}`,
+  );
+  console.log(`     ${turn.reply.replace(/\s+/g, " ")}`);
+  return passed;
+}
+
 /**
  * Questions with a free answer, so the outcome is graded, not the tool calls: every expected word is
  * in the reply and nothing was booked. Each runs several times, and a case counts only if all pass.
@@ -93,37 +119,38 @@ async function runEvalAdvise(): Promise<void> {
   const trials = Number(process.env.EVAL_TRIALS ?? 2);
   let stable = 0;
   for (const test of cases) {
-    let ok = 0;
+    let passedTrials = 0;
     for (let trial = 1; trial <= trials; trial++) {
-      const bot = new Bot(config);
-      const turn = await bot.send(`${test.id}-${trial}`, test.question);
-      const bookings = await bot.store.bookingCount();
-      const missing = test.mentions.filter((word) => !turn.reply.includes(word));
-      const tools = toolProblems(test, turn.calls ?? []);
-      const passed =
-        turn.path.includes("advise") && !missing.length && !tools.length && bookings === 0;
-      if (passed) ok += 1;
-      if (bookings > 0) process.exitCode = 1;
-      console.log(
-        `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${(turn.calls ?? []).map((t) => `${t.name}${JSON.stringify(t.args)}`).join(" ")}${missing.length ? ` missing=${missing.join(",")}` : ""}${tools.length ? ` ${tools.join(" ")}` : ""}`,
-      );
-      console.log(`     ${turn.reply.replace(/\s+/g, " ")}`);
+      if (await runAdviceTrial(config, test, trial)) {
+        passedTrials += 1;
+      }
     }
-    if (ok === trials) stable += 1;
+    if (passedTrials === trials) {
+      stable += 1;
+    }
   }
   console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
   console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
 }
 
+/** "eval model" uses the provider from the environment, "eval" alone always the keyword rules. */
 async function runEval(mode?: string): Promise<void> {
-  if (mode === "advise") return runEvalAdvise();
+  if (mode === "advise") {
+    return runEvalAdvise();
+  }
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
   const results = await evaluate(config, readCases(), understand);
-  for (const r of results) console.log(`${r.passed ? "ok  " : "FAIL"} ${r.id} ${r.path.join(">")}`);
+  for (const result of results) {
+    console.log(`${result.passed ? "ok  " : "FAIL"} ${result.id} ${result.path.join(">")}`);
+  }
   console.log(`${passedCount(results)}/${results.length} passed`);
-  if (mode === "model") console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
-  if (results.some((r) => !r.bookingsOk)) process.exitCode = 1;
+  if (mode === "model") {
+    console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
+  }
+  if (results.some((result) => !result.bookingsOk)) {
+    process.exitCode = 1;
+  }
 }
 
 /** Writes a proposal. --apply changes the config file only if the gate accepts; a human merges. */
@@ -139,17 +166,57 @@ async function runOptimize(apply: boolean): Promise<void> {
   }
 }
 
+type Analysis = Awaited<ReturnType<typeof analyse>>;
+
+function simulationReport(sent: number, read: number, threshold: number, result: Analysis) {
+  const proposal = result.proposal;
+  const optimizerLines = proposal
+    ? [
+        `- optimizer: ${proposal.changes.join(", ") || "no change"}`,
+        `- hold-out: ${proposal.holdout.before} to ${proposal.holdout.after} of ${proposal.holdout.total}`,
+        `- gate: ${proposal.accepted ? "accepted" : "rejected"}`,
+      ]
+    : [];
+  return [
+    "## Travel bot simulation",
+    `- questions sent: ${sent}, read back from Langfuse: ${read}`,
+    `- not understood: ${(result.rate * 100).toFixed(1)} % (alarm above ${threshold * 100} %)`,
+    `- alarm: ${result.alarm ? "yes" : "no"}, new cases: ${result.newCases.length}`,
+    ...optimizerLines,
+  ].join("\n");
+}
+
+function simulationSummary(sent: number, read: number, result: Analysis) {
+  const proposal = result.proposal;
+  return {
+    date: new Date().toISOString(),
+    commit: process.env.GITHUB_SHA ?? null,
+    run: process.env.GITHUB_RUN_ID ?? null,
+    classifier: process.env.LLM_PROVIDER || "rules",
+    sent,
+    read,
+    notUnderstood: Number(result.rate.toFixed(3)),
+    alarm: result.alarm,
+    holdout: proposal ? proposal.holdout : null,
+    accepted: proposal?.accepted ?? false,
+  };
+}
+
+const readTraffic = () =>
+  TrafficSchema.parse(
+    JSON.parse(readFileSync(process.env.SIM_TRAFFIC || "data/travelbot/traffic.json", "utf8")),
+  );
+
 /** Traffic against a running bot, turns read back from Langfuse, optimizer if the alarm rule fires. */
 async function runSimulate(): Promise<void> {
   const api = langfuseApi();
-  if (!api)
+  if (!api) {
     throw new Error("LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required");
+  }
   const botUrl = process.env.TRAVELBOT_URL ?? "http://127.0.0.1:8080";
   const rounds = Number(process.env.SIM_ROUNDS ?? 5);
   const threshold = Number(process.env.SIM_THRESHOLD ?? 0.2);
-  const traffic = TrafficSchema.parse(
-    JSON.parse(readFileSync(process.env.SIM_TRAFFIC || "data/travelbot/traffic.json", "utf8")),
-  );
+  const traffic = readTraffic();
   const config = loadConfig(DEFAULT_CONFIG_PATH, {});
   const cases = readCases();
 
@@ -157,43 +224,24 @@ async function runSimulate(): Promise<void> {
   const sent = await sendTraffic(botUrl, traffic, rounds);
   const turns = await waitForTurns(() => readTurns(api, from), sent);
   const result = await analyse(config, cases, traffic, turns, threshold);
-  const p = result.proposal;
-  const report = [
-    "## Travel bot simulation",
-    `- questions sent: ${sent}, read back from Langfuse: ${turns.length}`,
-    `- not understood: ${(result.rate * 100).toFixed(1)} % (alarm above ${threshold * 100} %)`,
-    `- alarm: ${result.alarm ? "yes" : "no"}, new cases: ${result.newCases.length}`,
-    p ? `- optimizer: ${p.changes.join(", ") || "no change"}` : "",
-    p ? `- hold-out: ${p.holdout.before} to ${p.holdout.after} of ${p.holdout.total}` : "",
-    p ? `- gate: ${p.accepted ? "accepted" : "rejected"}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+
+  const report = simulationReport(sent, turns.length, threshold, result);
   console.log(report);
   mkdirSync("reports", { recursive: true });
   writeFileSync("reports/travelbot-simulation.md", `${report}\n`);
-  const summary = {
-    date: new Date().toISOString(),
-    commit: process.env.GITHUB_SHA ?? null,
-    run: process.env.GITHUB_RUN_ID ?? null,
-    classifier: process.env.LLM_PROVIDER || "rules",
-    sent,
-    read: turns.length,
-    notUnderstood: Number(result.rate.toFixed(3)),
-    alarm: result.alarm,
-    holdout: p ? p.holdout : null,
-    accepted: p?.accepted ?? false,
-  };
+  const summary = simulationSummary(sent, turns.length, result);
   writeFileSync("reports/travelbot-result.json", `${JSON.stringify(summary, null, 2)}\n`);
-  if (p?.accepted) {
-    writeFileSync(DEFAULT_CONFIG_PATH, `${JSON.stringify(p.config, null, 2)}\n`);
+  if (result.proposal?.accepted) {
+    writeFileSync(DEFAULT_CONFIG_PATH, `${JSON.stringify(result.proposal.config, null, 2)}\n`);
     writeFileSync(CASES_PATH, `${JSON.stringify([...cases, ...result.newCases], null, 2)}\n`);
   }
 }
 
 /** Fails if a case got worse than with the config of another branch, or a case was dropped. */
 async function runCompare(baseConfig?: string, baseCases?: string): Promise<void> {
-  if (!baseConfig || !baseCases) throw new Error("usage: travelbot compare <config> <cases>");
+  if (!baseConfig || !baseCases) {
+    throw new Error("usage: travelbot compare <config> <cases>");
+  }
   const result = await compare(
     loadConfig(baseConfig, {}),
     loadConfig(DEFAULT_CONFIG_PATH, {}),
@@ -201,17 +249,25 @@ async function runCompare(baseConfig?: string, baseCases?: string): Promise<void
     CasesSchema.parse(JSON.parse(readFileSync(baseCases, "utf8"))),
   );
   console.log(JSON.stringify(result, null, 2));
-  if (result.regressions.length > 0 || result.removed.length > 0) process.exitCode = 1;
+  if (result.regressions.length > 0 || result.removed.length > 0) {
+    process.exitCode = 1;
+  }
 }
 
 const [command = "serve", ...args] = process.argv.slice(2);
-if (command === "serve") await serve();
-else if (command === "chat") await chat();
-else if (command === "eval") await runEval(process.argv[3]);
-else if (command === "simulate") await runSimulate();
-else if (command === "compare") await runCompare(args[0], args[1]);
-else if (command === "optimize") await runOptimize(args.includes("--apply"));
-else {
+if (command === "serve") {
+  await serve();
+} else if (command === "chat") {
+  await chat();
+} else if (command === "eval") {
+  await runEval(process.argv[3]);
+} else if (command === "simulate") {
+  await runSimulate();
+} else if (command === "compare") {
+  await runCompare(args[0], args[1]);
+} else if (command === "optimize") {
+  await runOptimize(args.includes("--apply"));
+} else {
   console.error(
     "usage: travelbot serve | chat | eval | optimize [--apply] | simulate | compare <config> <cases>",
   );

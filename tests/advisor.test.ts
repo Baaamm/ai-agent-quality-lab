@@ -304,7 +304,8 @@ describe("strategy llm in the simulation", () => {
       { ...ctx, settings: llmSettings({ maxRounds: 2, llm: { maxProposals: 1 } }) },
       BASELINE_CONFIG,
     );
-    for (const round of r.rounds)
+    for (const round of r.rounds) {
       expect(round.decisions.filter((d) => d.mode === "batch").length).toBeLessThanOrEqual(1);
+    }
   });
 });

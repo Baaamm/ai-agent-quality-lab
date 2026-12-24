@@ -39,7 +39,9 @@ describe("search space", () => {
     let changed = 0;
     for (let i = 0; i < 300; i++) {
       const next = turn(rng.pick(SPACE), config, rng);
-      if (!next) continue;
+      if (!next) {
+        continue;
+      }
       expect(systemConfigSchema.safeParse(next).success).toBe(true);
       config = next;
       changed += 1;
@@ -150,7 +152,9 @@ describe("benchmark", () => {
     const result = await runBenchmark(ctx, options, { onRun: (r) => seen.push(r.strategy) });
     expect(seen).toHaveLength(2 * 1 * 2);
     expect(result.rows).toHaveLength(4);
-    for (const row of result.rows) expect(row.evaluations).toBeLessThanOrEqual(12);
+    for (const row of result.rows) {
+      expect(row.evaluations).toBeLessThanOrEqual(12);
+    }
     const md = renderBenchmarkReport(result, {
       mode: "offline",
       startedAt: "2026-01-01T00:00:00Z",
@@ -174,7 +178,9 @@ describe("review queue", () => {
     expect(queue.items.length).toBeGreaterThan(1);
     expect(queue.items.every((i) => i.decision === "pending")).toBe(true);
     const first = queue.items[0];
-    if (!first) throw new Error("no proposal");
+    if (!first) {
+      throw new Error("no proposal");
+    }
     first.decision = "approve";
     const { config, applied, skipped } = applyApproved(BASELINE_CONFIG, queue);
     expect(applied).toEqual([first.id]);

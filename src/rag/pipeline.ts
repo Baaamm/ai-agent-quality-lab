@@ -47,7 +47,7 @@ export class RagPipeline {
 
     const vectors: number[][] = [];
     for (let i = 0; i < kept.length; i += 32) {
-      const batch = kept.slice(i, i + 32).map((c) => c.text);
+      const batch = kept.slice(i, i + 32).map((chunk) => chunk.text);
       vectors.push(...(await this.deps.embedder.embed(batch)));
     }
     const dimension = vectors[0]?.length ?? 1;
@@ -56,7 +56,7 @@ export class RagPipeline {
 
     await this.deps.graph.reset();
     await this.deps.graph.load(
-      docs.map((d) => d.id),
+      docs.map((doc) => doc.id),
       edges,
     );
     return { docs: docs.length, chunks: kept.length, quarantined: quarantined.length };
@@ -74,9 +74,9 @@ export class RagPipeline {
       "retrieve.vector",
       "retriever",
       async (span) => {
-        const [qv] = await this.deps.embedder.embed([question]);
-        const hits = await this.deps.vectors.search(qv ?? [], candidates, filter);
-        span.set({ output: hits.map((h) => ({ id: h.chunk.id, score: h.score })) });
+        const [queryVector] = await this.deps.embedder.embed([question]);
+        const hits = await this.deps.vectors.search(queryVector ?? [], candidates, filter);
+        span.set({ output: hits.map((hit) => ({ id: hit.chunk.id, score: hit.score })) });
         return hits;
       },
       { question, candidates },
@@ -89,37 +89,39 @@ export class RagPipeline {
         "retriever",
         async (span) => {
           const out = await this.deps.reranker.rerank(question, beforeRerank);
-          span.set({ output: out.map((h) => ({ id: h.chunk.id, score: h.score })) });
+          span.set({ output: out.map((hit) => ({ id: hit.chunk.id, score: hit.score })) });
           return out;
         },
         { candidates: beforeRerank.length },
       );
     }
 
-    let contexts = ranked.slice(0, cfg.topK).filter((h) => h.score >= cfg.minScore);
+    let contexts = ranked.slice(0, cfg.topK).filter((hit) => hit.score >= cfg.minScore);
 
     if (cfg.graphExpand && contexts.length > 0) {
       contexts = await tracer.run(
         "retrieve.graph",
         "retriever",
         async (span) => {
-          const seen = new Set(contexts.map((c) => c.chunk.docId));
+          const seen = new Set(contexts.map((chunk) => chunk.chunk.docId));
           const neighbors = (await this.deps.graph.neighbors([...seen])).filter(
             (id) => !seen.has(id),
           );
-          const [qv] = await this.deps.embedder.embed([question]);
+          const [queryVector] = await this.deps.embedder.embed([question]);
           const added: ScoredChunk[] = [];
           for (const docId of neighbors.slice(0, MAX_GRAPH_ADDITIONS)) {
-            const [best] = await this.deps.vectors.search(qv ?? [], 1, {
+            const [best] = await this.deps.vectors.search(queryVector ?? [], 1, {
               docIds: [docId],
               ...filter,
             });
-            if (best) added.push({ ...best, viaGraph: true });
+            if (best) {
+              added.push({ ...best, viaGraph: true });
+            }
           }
-          span.set({ output: { neighbors, added: added.map((a) => a.chunk.id) } });
+          span.set({ output: { neighbors, added: added.map((hit) => hit.chunk.id) } });
           return [...contexts, ...added];
         },
-        { docs: [...new Set(contexts.map((c) => c.chunk.docId))] },
+        { docs: [...new Set(contexts.map((chunk) => chunk.chunk.docId))] },
       );
     }
     return { contexts, beforeRerank };
@@ -127,5 +129,5 @@ export class RagPipeline {
 }
 
 export function formatContext(contexts: ScoredChunk[]): string {
-  return contexts.map((c) => `[doc:${c.chunk.id}] ${c.chunk.text}`).join("\n");
+  return contexts.map((chunk) => `[doc:${chunk.chunk.id}] ${chunk.chunk.text}`).join("\n");
 }

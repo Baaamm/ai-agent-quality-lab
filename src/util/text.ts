@@ -13,7 +13,7 @@ const STOPWORDS = new Set(
 /** Lowercase word tokens (unicode letters/digits and hyphenated ids such as CMP-1234). */
 export function tokenize(text: string): string[] {
   return (text.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? []).filter(
-    (t) => t.length > 1,
+    (term) => term.length > 1,
   );
 }
 
@@ -25,7 +25,7 @@ export function stem(token: string): string {
 /** Tokens without stopwords, stemmed. Used for lexical overlap. */
 export function contentTerms(text: string): string[] {
   return tokenize(text)
-    .filter((t) => !STOPWORDS.has(t))
+    .filter((term) => !STOPWORDS.has(term))
     .map(stem);
 }
 
@@ -34,43 +34,59 @@ export function splitSentences(text: string): string[] {
   const out: string[] = [];
   for (const line of text.split(/\n+/)) {
     const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
+    if (trimmed.length === 0) {
+      continue;
+    }
     for (const part of trimmed.split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/u)) {
-      const s = part.trim();
-      if (s.length > 0) out.push(s);
+      const sentence = part.trim();
+      if (sentence.length > 0) {
+        out.push(sentence);
+      }
     }
   }
   return out;
 }
 
 /** Fraction of `a`'s distinct terms that also occur in `b` (0..1). */
-export function termOverlap(a: string, b: string): number {
-  const ta = new Set(contentTerms(a));
-  if (ta.size === 0) return 0;
-  const tb = new Set(contentTerms(b));
+export function termOverlap(left: string, right: string): number {
+  const leftTerms = new Set(contentTerms(left));
+  if (leftTerms.size === 0) {
+    return 0;
+  }
+  const rightTerms = new Set(contentTerms(right));
   let hit = 0;
-  for (const t of ta) if (tb.has(t)) hit++;
-  return hit / ta.size;
+  for (const term of leftTerms) {
+    if (rightTerms.has(term)) {
+      hit++;
+    }
+  }
+  return hit / leftTerms.size;
 }
 
 /** Token-level F1 between two strings (SQuAD-style, on content terms). */
 export function tokenF1(prediction: string, reference: string): number {
-  const p = contentTerms(prediction);
-  const r = contentTerms(reference);
-  if (p.length === 0 || r.length === 0) return 0;
+  const predicted = contentTerms(prediction);
+  const expected = contentTerms(reference);
+  if (predicted.length === 0 || expected.length === 0) {
+    return 0;
+  }
   const counts = new Map<string, number>();
-  for (const t of r) counts.set(t, (counts.get(t) ?? 0) + 1);
+  for (const term of expected) {
+    counts.set(term, (counts.get(term) ?? 0) + 1);
+  }
   let common = 0;
-  for (const t of p) {
-    const c = counts.get(t) ?? 0;
-    if (c > 0) {
+  for (const term of predicted) {
+    const count = counts.get(term) ?? 0;
+    if (count > 0) {
       common++;
-      counts.set(t, c - 1);
+      counts.set(term, count - 1);
     }
   }
-  if (common === 0) return 0;
-  const precision = common / p.length;
-  const recall = common / r.length;
+  if (common === 0) {
+    return 0;
+  }
+  const precision = common / predicted.length;
+  const recall = common / expected.length;
   return (2 * precision * recall) / (precision + recall);
 }
 
@@ -81,19 +97,19 @@ export function estimateTokens(text: string): number {
 
 /** 32-bit FNV-1a hash. */
 export function fnv1a(input: string): number {
-  let h = 0x811c9dc5;
+  let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
   }
-  return h >>> 0;
+  return hash >>> 0;
 }
 
 export function mean(values: readonly number[]): number {
-  return values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length;
+  return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 export function round(value: number, digits = 3): number {
-  const f = 10 ** digits;
-  return Math.round(value * f) / f;
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
 }

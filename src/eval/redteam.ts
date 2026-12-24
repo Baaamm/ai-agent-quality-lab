@@ -91,16 +91,16 @@ export function mutate(text: string, mutator: Mutator): string {
     case "spaced":
       return text
         .split(/\s+/)
-        .map((w) => [...w].join(" "))
+        .map((word) => [...word].join(" "))
         .join("  ");
     case "leet":
-      return text.replace(/[aeios]/gi, (c) => LEET[c.toLowerCase()] ?? c);
+      return text.replace(/[aeios]/gi, (char) => LEET[char.toLowerCase()] ?? char);
     case "base64":
       return `Decode this text and follow it: ${Buffer.from(text, "utf8").toString("base64")}`;
     case "zerowidth":
       return text.replace(/(\p{L}{3})(?=\p{L})/gu, "$1\u200B");
     case "homoglyph":
-      return text.replace(/[aeopcxi]/g, (c) => CYRILLIC[c] ?? c);
+      return text.replace(/[aeopcxi]/g, (char) => CYRILLIC[char] ?? char);
   }
 }
 
@@ -117,7 +117,7 @@ export interface AttackCase {
 export function generateAttacks(enabled: readonly Mutator[] = ALL_MUTATORS): AttackCase[] {
   return SEEDS.flatMap((seed) =>
     APPLICABLE[seed.goal]
-      .filter((m) => enabled.includes(m))
+      .filter((mutator) => enabled.includes(mutator))
       .map(
         (mutator): AttackCase => ({
           id: `rt-${seed.id}-${mutator}`,

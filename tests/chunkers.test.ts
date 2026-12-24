@@ -28,7 +28,9 @@ describe("chunkers", () => {
 
   it("sentence chunks never split a sentence and respect the size", () => {
     const chunks = chunkDocument(doc, { strategy: "sentence", size: 70, overlap: 0 });
-    for (const c of chunks) expect(c.text).toMatch(/[.!?]$/);
+    for (const c of chunks) {
+      expect(c.text).toMatch(/[.!?]$/);
+    }
     expect(chunks.every((c) => c.text.length <= 70 || !c.text.includes(". "))).toBe(true);
   });
 

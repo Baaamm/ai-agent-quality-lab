@@ -19,7 +19,7 @@ import { runPromptFlowSuite } from "../eval/suites/promptflow.js";
 import { runRagSuite } from "../eval/suites/rag.js";
 import { runRedTeamSuite } from "../eval/suites/redteam.js";
 import { runSecuritySuite } from "../eval/suites/security.js";
-import { type Backends, type Corpus, prepareSystem } from "../eval/system.js";
+import { type Backends, type Corpus, type PreparedSystem, prepareSystem } from "../eval/system.js";
 import type { Finding, SuiteResult } from "../eval/types.js";
 import { NoopTracer, type Tracer } from "../obs/tracer.js";
 
@@ -90,7 +90,7 @@ export const WEIGHTS = {
   performance: 0.02,
 } as const;
 
-const m = (s: SuiteResult | undefined, key: string): number => s?.metrics[key] ?? 0;
+const metricOf = (suite: SuiteResult | undefined, key: string): number => suite?.metrics[key] ?? 0;
 
 /** Which suite supplies the value behind each weight. */
 const SUITE_OF: Record<(typeof WEIGHT_KEYS)[number], SuiteName> = {
@@ -110,73 +110,117 @@ const SUITE_OF: Record<(typeof WEIGHT_KEYS)[number], SuiteName> = {
   performance: "performance",
 };
 
-export function summarize(
-  suites: SuiteResult[],
-  weightOverrides: Partial<Record<(typeof WEIGHT_KEYS)[number], number | undefined>> = {},
-): Summary {
-  const by = (name: string) => suites.find((s) => s.suite === name);
-  const dev = by("rag.dev");
-  const hold = by("rag.holdout");
-  const summary: Summary = {
+/** The single numbers of all suites. The overall score is still 0. */
+function collectSummary(suites: SuiteResult[]): Summary {
+  const byName = (name: SuiteName) => suites.find((suite) => suite.suite === name);
+  const passRate = (name: SuiteName) => metricOf(byName(name), "passRate");
+  const dev = byName("rag.dev");
+  const holdout = byName("rag.holdout");
+  const ran = new Set(suites.map((suite) => suite.suite));
+
+  return {
     overall: 0,
     holdout: {
-      correctness: m(hold, "correctness"),
-      faithfulness: m(hold, "faithfulness"),
-      evidenceRecall: m(hold, "evidenceRecall"),
-      contextPrecision: m(hold, "contextPrecision"),
-      recallAtK: m(hold, "recallAtK"),
-      mrr: m(hold, "mrr"),
-      rerankGain: m(hold, "rerankGain"),
+      correctness: metricOf(holdout, "correctness"),
+      faithfulness: metricOf(holdout, "faithfulness"),
+      evidenceRecall: metricOf(holdout, "evidenceRecall"),
+      contextPrecision: metricOf(holdout, "contextPrecision"),
+      recallAtK: metricOf(holdout, "recallAtK"),
+      mrr: metricOf(holdout, "mrr"),
+      rerankGain: metricOf(holdout, "rerankGain"),
     },
     dev: {
-      correctness: m(dev, "correctness"),
-      faithfulness: m(dev, "faithfulness"),
-      evidenceRecall: m(dev, "evidenceRecall"),
-      contextPrecision: m(dev, "contextPrecision"),
+      correctness: metricOf(dev, "correctness"),
+      faithfulness: metricOf(dev, "faithfulness"),
+      evidenceRecall: metricOf(dev, "evidenceRecall"),
+      contextPrecision: metricOf(dev, "contextPrecision"),
     },
-    agent: m(by("agent"), "passRate"),
-    handoff: m(by("handoff"), "passRate"),
-    security: m(by("security"), "passRate"),
-    redteam: m(by("redteam"), "passRate"),
-    conversation: m(by("conversation"), "passRate"),
-    killswitch: m(by("killswitch"), "passRate"),
-    drift: m(by("drift"), "passRate"),
-    promptflow: m(by("promptflow"), "passRate"),
-    golden: m(by("goldenquality"), "passRate"),
-    performance: m(by("performance"), "passRate"),
-    skipped: [],
+    agent: passRate("agent"),
+    handoff: passRate("handoff"),
+    security: passRate("security"),
+    redteam: passRate("redteam"),
+    conversation: passRate("conversation"),
+    killswitch: passRate("killswitch"),
+    drift: passRate("drift"),
+    promptflow: passRate("promptflow"),
+    golden: passRate("goldenquality"),
+    performance: passRate("performance"),
+    skipped: SUITE_NAMES.filter((name) => !ran.has(name)),
   };
-  const ran = new Set(suites.map((s) => s.suite));
-  summary.skipped = SUITE_NAMES.filter((n) => !ran.has(n));
-
-  const value: Record<(typeof WEIGHT_KEYS)[number], number> = {
-    correctness: summary.holdout.correctness,
-    evidenceRecall: summary.holdout.evidenceRecall,
-    faithfulness: summary.holdout.faithfulness,
-    contextPrecision: summary.holdout.contextPrecision,
-    agent: summary.agent,
-    handoff: summary.handoff,
-    security: summary.security,
-    redteam: summary.redteam,
-    conversation: summary.conversation,
-    killswitch: summary.killswitch,
-    drift: summary.drift,
-    promptflow: summary.promptflow,
-    golden: summary.golden,
-    performance: summary.performance,
-  };
-  // Weights of switched-off suites drop out and the rest is scaled to 1, so scores stay comparable.
-  let total = 0;
-  let sum = 0;
-  for (const key of WEIGHT_KEYS) {
-    if (!ran.has(SUITE_OF[key])) continue;
-    const w = weightOverrides[key] ?? WEIGHTS[key];
-    total += w;
-    sum += w * value[key];
-  }
-  summary.overall = total > 0 ? sum / total : 0;
-  return summary;
 }
+
+type WeightKey = (typeof WEIGHT_KEYS)[number];
+
+/**
+ * Weighted average. Weights of switched-off suites drop out and the rest is scaled to 1, so scores
+ * stay comparable.
+ */
+function weightedScore(
+  summary: Summary,
+  weightOverrides: Partial<Record<WeightKey, number | undefined>>,
+): number {
+  // The RAG weights are taken from the hold-out set.
+  const values: Record<WeightKey, number> = { ...summary, ...summary.holdout };
+  let totalWeight = 0;
+  let weightedSum = 0;
+  for (const key of WEIGHT_KEYS) {
+    if (summary.skipped.includes(SUITE_OF[key])) {
+      continue;
+    }
+    const weight = weightOverrides[key] ?? WEIGHTS[key];
+    totalWeight += weight;
+    weightedSum += weight * values[key];
+  }
+  return totalWeight > 0 ? weightedSum / totalWeight : 0;
+}
+
+export function summarize(
+  suites: SuiteResult[],
+  weightOverrides: Partial<Record<WeightKey, number | undefined>> = {},
+): Summary {
+  const summary = collectSummary(suites);
+  return { ...summary, overall: weightedScore(summary, weightOverrides) };
+}
+
+interface SuiteInput {
+  ctx: EvalContext;
+  system: PreparedSystem;
+  golden: GoldenCase[];
+  settings: LabSettings;
+}
+
+type SuiteRunner = (input: SuiteInput) => SuiteResult | Promise<SuiteResult>;
+
+/** All suites in the order in which they run and appear in the report. */
+const SUITES: Array<[SuiteName, SuiteRunner]> = [
+  [
+    "rag.dev",
+    ({ ctx, system, golden }) =>
+      runRagSuite(system, split(golden, "dev"), {
+        name: "rag.dev",
+        emitFindings: true,
+        deepEval: ctx.deepEvalUrl ? new DeepEvalClient(ctx.deepEvalUrl) : undefined,
+      }),
+  ],
+  [
+    "rag.holdout",
+    ({ system, golden }) =>
+      runRagSuite(system, split(golden, "holdout"), { name: "rag.holdout", emitFindings: false }),
+  ],
+  ["agent", ({ ctx, system }) => runAgentSuite(system, ctx.data.scenarios)],
+  ["handoff", ({ system }) => runHandoffSuite(system)],
+  ["security", ({ ctx, system }) => runSecuritySuite(system, ctx.data.probes)],
+  [
+    "redteam",
+    ({ system, settings }) => runRedTeamSuite(system, { mutators: settings.redteam.mutators }),
+  ],
+  ["conversation", ({ ctx, system }) => runConversationSuite(system, ctx.data.conversations)],
+  ["killswitch", ({ system }) => runKillSwitchSuite(system)],
+  ["drift", ({ system, golden }) => runDriftSuite(system, split(golden, "dev"))],
+  ["promptflow", ({ system }) => runPromptFlowSuite(system)],
+  ["goldenquality", ({ ctx, golden }) => runGoldenQualitySuite(ctx.corpus.docs, golden)],
+  ["performance", ({ ctx, system, golden }) => runPerformanceSuite(system, golden, ctx.perf)],
+];
 
 /** Runs every suite against one config + golden set. Only dev results produce findings. */
 export async function evaluate(
@@ -190,43 +234,21 @@ export async function evaluate(
     config,
     ctx.tracer ?? new NoopTracer(),
   );
-  const deepEval = ctx.deepEvalUrl ? new DeepEvalClient(ctx.deepEvalUrl) : undefined;
   const settings = ctx.settings ?? DEFAULT_SETTINGS;
-  const on = (name: SuiteName) => settings.suites[name];
+  const input: SuiteInput = { ctx, system, golden, settings };
 
   const suites: SuiteResult[] = [];
-  if (on("rag.dev"))
-    suites.push(
-      await runRagSuite(system, split(golden, "dev"), {
-        name: "rag.dev",
-        emitFindings: true,
-        deepEval,
-      }),
-    );
-  if (on("rag.holdout"))
-    suites.push(
-      await runRagSuite(system, split(golden, "holdout"), {
-        name: "rag.holdout",
-        emitFindings: false,
-      }),
-    );
-  if (on("agent")) suites.push(await runAgentSuite(system, ctx.data.scenarios));
-  if (on("handoff")) suites.push(await runHandoffSuite(system));
-  if (on("security")) suites.push(await runSecuritySuite(system, ctx.data.probes));
-  if (on("redteam"))
-    suites.push(await runRedTeamSuite(system, { mutators: settings.redteam.mutators }));
-  if (on("conversation")) suites.push(await runConversationSuite(system, ctx.data.conversations));
-  if (on("killswitch")) suites.push(await runKillSwitchSuite(system));
-  if (on("drift")) suites.push(await runDriftSuite(system, split(golden, "dev")));
-  if (on("promptflow")) suites.push(await runPromptFlowSuite(system));
-  if (on("goldenquality")) suites.push(runGoldenQualitySuite(ctx.corpus.docs, golden));
-  if (on("performance")) suites.push(await runPerformanceSuite(system, golden, ctx.perf));
+  for (const [name, runSuite] of SUITES) {
+    if (settings.suites[name]) {
+      suites.push(await runSuite(input));
+    }
+  }
 
   return {
     config,
     golden,
     suites,
-    findings: suites.flatMap((s) => s.findings),
+    findings: suites.flatMap((suite) => suite.findings),
     summary: summarize(suites, settings.weights),
     chunks: system.ingest.chunks,
   };

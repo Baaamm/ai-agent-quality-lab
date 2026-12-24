@@ -49,157 +49,182 @@ export function parseConfirmation(answer: string): "yes" | "no" | "change" {
     .trim()
     .toLowerCase()
     .replace(/[.!]+$/, "");
-  if (["yes", "yes please", "yes, please", "yes book", "yes, book", "confirm"].includes(text))
+  if (["yes", "yes please", "yes, please", "yes book", "yes, book", "confirm"].includes(text)) {
     return "yes";
-  if (["no", "no thanks", "no, thanks", "cancel", "stop"].includes(text)) return "no";
+  }
+  if (["no", "no thanks", "no, thanks", "cancel", "stop"].includes(text)) {
+    return "no";
+  }
   return "change";
 }
 
 const NOT_BOOKED = "Okay, nothing was booked. Shall I keep searching?";
 
-export function buildGraph({
-  config,
-  store,
-  understand,
-  checkpointer,
-  advise: advisor,
-}: GraphDeps) {
-  const classify = async (state: BotState) => {
-    const found = await understand(state.text);
-    let { intent } = found;
-    // "2 people" alone answers our follow-up question, so the open intent continues.
-    if (intent === "other" && state.awaiting && Object.keys(found.slots).length > 0) {
-      intent = state.awaiting;
-    }
-    if (intent !== "search" && intent !== "book") return { intent };
-    // An answer to our question adds to what we know. A new request only keeps the person count.
-    const known = state.slots ?? {};
-    const kept =
-      intent === state.awaiting
-        ? known
-        : known.persons === undefined
-          ? {}
-          : { persons: known.persons };
-    return { intent, slots: { ...kept, ...found.slots } };
+/** What a new message keeps of what we already know. */
+function keptSlots(state: BotState, intent: Intent): Slots {
+  const known = state.slots ?? {};
+  // An answer to our question adds to what we know. A new request only keeps the person count.
+  if (intent === state.awaiting) {
+    return known;
+  }
+  return known.persons === undefined ? {} : { persons: known.persons };
+}
+
+/** What we still have to ask for before we can search or book. */
+function missingSlots({ slots = {}, intent }: BotState): string[] {
+  const missing: string[] = [];
+  if (intent === "search" && !slots.destination && !slots.maxBudget && !slots.tag) {
+    missing.push("a destination or a budget");
+  }
+  if (intent === "book" && !slots.tripId) {
+    missing.push("the trip number (for example R1)");
+  }
+  if ((intent === "search" || intent === "book") && !slots.persons) {
+    missing.push("the number of people");
+  }
+  return missing;
+}
+
+const classifyNode = (understand: Understander) => async (state: BotState) => {
+  const found = await understand(state.text);
+  let { intent } = found;
+  // "2 people" alone answers our follow-up question, so the open intent continues.
+  if (intent === "other" && state.awaiting && Object.keys(found.slots).length > 0) {
+    intent = state.awaiting;
+  }
+  if (intent !== "search" && intent !== "book") {
+    return { intent };
+  }
+  return { intent, slots: { ...keptSlots(state, intent), ...found.slots } };
+};
+
+const clarifyNode = (state: BotState) => ({
+  awaiting: state.intent,
+  reply: `Sure. I still need ${missingSlots(state).join(" and ")}.`,
+});
+
+const searchNode = (store: Store) => async (state: BotState) => {
+  const { destination, maxBudget, persons = 1, tag } = state.slots ?? {};
+  const hits = (await store.trips()).filter(
+    (trip) =>
+      (!destination || trip.destination === destination) &&
+      (destination || !tag || trip.tag === tag) &&
+      (!maxBudget || trip.pricePerPerson * persons <= maxBudget) &&
+      trip.seats >= persons,
+  );
+  const lines = hits.map(
+    (trip) =>
+      `${trip.id}: ${trip.origin} to ${trip.destination}, ${trip.date}, ${trip.pricePerPerson * persons} €`,
+  );
+  return {
+    awaiting: null,
+    reply: hits.length
+      ? `For ${persons} person(s):\n${lines.join("\n")}`
+      : "I found no matching trip.",
   };
+};
 
-  const missing = (state: BotState): string[] => {
-    const { slots = {}, intent } = state;
-    const out: string[] = [];
-    if (intent === "search" && !slots.destination && !slots.maxBudget && !slots.tag)
-      out.push("a destination or a budget");
-    if (intent === "book" && !slots.tripId) out.push("the trip number (for example R1)");
-    if ((intent === "search" || intent === "book") && !slots.persons)
-      out.push("the number of people");
-    return out;
+const rulesNode = (store: Store, topK: number) => async (state: BotState) => {
+  const hits = searchRules(state.text, await store.rules(), topK);
+  return {
+    reply: hits.length
+      ? hits.map((rule) => `${rule.text} (${rule.id})`).join("\n")
+      : "I find nothing about that in the terms.",
   };
+};
 
-  const clarify = (state: BotState) => ({
-    awaiting: state.intent,
-    reply: `Sure. I still need ${missing(state).join(" and ")}.`,
-  });
+const otherNode = () => ({
+  reply: "I can search trips, answer questions about the terms and book.",
+});
 
-  const search = async (state: BotState) => {
-    const { destination, maxBudget, persons = 1, tag } = state.slots ?? {};
-    const hits = (await store.trips()).filter(
-      (t) =>
-        (!destination || t.destination === destination) &&
-        (destination || !tag || t.tag === tag) &&
-        (!maxBudget || t.pricePerPerson * persons <= maxBudget) &&
-        t.seats >= persons,
-    );
-    const lines = hits.map(
-      (t) => `${t.id}: ${t.origin} to ${t.destination}, ${t.date}, ${t.pricePerPerson * persons} €`,
-    );
-    return {
-      awaiting: null,
-      reply: hits.length
-        ? `For ${persons} person(s):\n${lines.join("\n")}`
-        : "I found no matching trip.",
-    };
+// The one free step. It can only read, so booking stays on the fixed path.
+const adviseNode = (advisor: Advisor | undefined) => async (state: BotState) => {
+  if (!advisor) {
+    return { ...otherNode(), calls: [] };
+  }
+  const { reply, calls } = await advisor(state.text);
+  return { awaiting: null, reply, calls };
+};
+
+// Runs before the interrupt, so the question and the idempotency key are fixed in the state.
+const proposeNode = (store: Store) => async (state: BotState) => {
+  const { tripId = "", persons = 0 } = state.slots ?? {};
+  const trip = (await store.trips()).find((candidate) => candidate.id === tripId);
+  if (!trip || trip.seats < persons) {
+    return { draft: null, reply: `${tripId} is not available for ${persons} person(s).` };
+  }
+  return {
+    awaiting: "book" as const,
+    draft: { key: randomUUID(), tripId, persons },
+    reply: `${tripId} to ${trip.destination} on ${trip.date}, ${persons} person(s), ${trip.pricePerPerson * persons} € in total. Make a binding booking (demo)? Answer yes or no.`,
   };
+};
 
-  const rules = async (state: BotState) => {
-    const hits = searchRules(state.text, await store.rules(), config.retrieval.topK);
-    return {
-      reply: hits.length
-        ? hits.map((r) => `${r.text} (${r.id})`).join("\n")
-        : "I find nothing about that in the terms.",
-    };
+// interrupt() re-runs this node on resume: no side effects may come before it.
+const confirmNode = (state: BotState) => {
+  const answer = String(interrupt({ question: state.reply }));
+  const decision = parseConfirmation(answer);
+  if (decision === "yes") {
+    return { decision };
+  }
+  return { decision, draft: null, text: answer, reply: NOT_BOOKED };
+};
+
+const bookNode = (store: Store) => async (state: BotState) => {
+  const draft = state.draft;
+  if (!draft) {
+    return { reply: NOT_BOOKED };
+  }
+  const booking = await store.book(draft.key, draft.tripId, draft.persons);
+  return {
+    draft: null,
+    awaiting: null,
+    reply: booking
+      ? `Booked (demo): ${booking.tripId}, ${booking.persons} person(s), ${booking.total} €. Booking number ${booking.id}.`
+      : "The seats are gone in the meantime. Nothing was booked.",
   };
+};
 
-  const other = () => ({
-    reply: "I can search trips, answer questions about the terms and book.",
-  });
+function routeAfterClassify(state: BotState) {
+  const { intent } = state;
+  if (intent === "rules" || intent === "other" || intent === "advise") {
+    return intent;
+  }
+  if (missingSlots(state).length > 0) {
+    return "clarify";
+  }
+  return intent === "book" ? "propose" : "search";
+}
 
-  // The one free step. It can only read, so booking stays on the fixed path.
-  const advise = async (state: BotState) => {
-    if (!advisor) return { ...other(), calls: [] };
-    const { reply, calls } = await advisor(state.text);
-    return { awaiting: null, reply, calls };
-  };
+function routeAfterConfirm({ decision }: BotState) {
+  if (decision === "yes") {
+    return "book";
+  }
+  return decision === "no" ? END : "classify";
+}
 
-  // Runs before the interrupt, so the question and the idempotency key are fixed in the state.
-  const propose = async (state: BotState) => {
-    const { tripId = "", persons = 0 } = state.slots ?? {};
-    const trip = (await store.trips()).find((t) => t.id === tripId);
-    if (!trip || trip.seats < persons) {
-      return { draft: null, reply: `${tripId} is not available for ${persons} person(s).` };
-    }
-    return {
-      awaiting: "book" as const,
-      draft: { key: randomUUID(), tripId, persons },
-      reply: `${tripId} to ${trip.destination} on ${trip.date}, ${persons} person(s), ${trip.pricePerPerson * persons} € in total. Make a binding booking (demo)? Answer yes or no.`,
-    };
-  };
-
-  // interrupt() re-runs this node on resume: no side effects may come before it.
-  const confirm = (state: BotState) => {
-    const answer = String(interrupt({ question: state.reply }));
-    const decision = parseConfirmation(answer);
-    if (decision === "yes") return { decision };
-    return { decision, draft: null, text: answer, reply: NOT_BOOKED };
-  };
-
-  const book = async (state: BotState) => {
-    const draft = state.draft;
-    if (!draft) return { reply: NOT_BOOKED };
-    const booking = await store.book(draft.key, draft.tripId, draft.persons);
-    return {
-      draft: null,
-      awaiting: null,
-      reply: booking
-        ? `Booked (demo): ${booking.tripId}, ${booking.persons} person(s), ${booking.total} €. Booking number ${booking.id}.`
-        : "The seats are gone in the meantime. Nothing was booked.",
-    };
-  };
-
+export function buildGraph({ config, store, understand, checkpointer, advise }: GraphDeps) {
   return new StateGraph(State)
-    .addNode("classify", classify)
-    .addNode("clarify", clarify)
-    .addNode("search", search)
-    .addNode("rules", rules)
-    .addNode("other", other)
-    .addNode("advise", advise)
-    .addNode("propose", propose)
-    .addNode("confirm", confirm)
-    .addNode("book", book)
+    .addNode("classify", classifyNode(understand))
+    .addNode("clarify", clarifyNode)
+    .addNode("search", searchNode(store))
+    .addNode("rules", rulesNode(store, config.retrieval.topK))
+    .addNode("other", otherNode)
+    .addNode("advise", adviseNode(advise))
+    .addNode("propose", proposeNode(store))
+    .addNode("confirm", confirmNode)
+    .addNode("book", bookNode(store))
     .addEdge(START, "classify")
-    .addConditionalEdges(
-      "classify",
-      (s) => {
-        if (s.intent === "rules" || s.intent === "other" || s.intent === "advise") return s.intent;
-        if (missing(s).length > 0) return "clarify";
-        return s.intent === "book" ? "propose" : "search";
-      },
-      ["rules", "other", "advise", "clarify", "propose", "search"],
-    )
-    .addConditionalEdges("propose", (s) => (s.draft ? "confirm" : END), ["confirm", END])
-    .addConditionalEdges(
-      "confirm",
-      (s) => (s.decision === "yes" ? "book" : s.decision === "no" ? END : "classify"),
-      ["book", "classify", END],
-    )
+    .addConditionalEdges("classify", routeAfterClassify, [
+      "rules",
+      "other",
+      "advise",
+      "clarify",
+      "propose",
+      "search",
+    ])
+    .addConditionalEdges("propose", (state) => (state.draft ? "confirm" : END), ["confirm", END])
+    .addConditionalEdges("confirm", routeAfterConfirm, ["book", "classify", END])
     .addEdge("clarify", END)
     .addEdge("search", END)
     .addEdge("rules", END)

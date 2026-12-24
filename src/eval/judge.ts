@@ -40,7 +40,9 @@ export class HeuristicJudge implements Judge {
     const abstained = ABSTAIN.test(answer);
     const expectAbstain = ABSTAIN.test(input.expectedAnswer);
 
-    const supported = sentences.filter((s) => ABSTAIN.test(s) || termOverlap(s, context) >= 0.75);
+    const supported = sentences.filter(
+      (sentence) => ABSTAIN.test(sentence) || termOverlap(sentence, context) >= 0.75,
+    );
     const faithfulness = sentences.length === 0 ? 0 : supported.length / sentences.length;
 
     const answerRelevancy = abstained
@@ -104,8 +106,9 @@ export class LlmJudge implements Judge {
     });
     const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
     const parsed = json ? verdictSchema.safeParse(JSON.parse(json)) : undefined;
-    if (!parsed?.success)
+    if (!parsed?.success) {
       throw new Error(`Judge returned unparsable output: ${res.content.slice(0, 120)}`);
+    }
     return parsed.data.score;
   }
 }

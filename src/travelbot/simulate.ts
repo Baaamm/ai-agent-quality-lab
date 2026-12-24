@@ -29,7 +29,9 @@ export async function sendTraffic(
         body: JSON.stringify({ message: item.message }),
         signal: AbortSignal.timeout(180_000),
       });
-      if (!res.ok) throw new Error(`bot returned HTTP ${res.status}`);
+      if (!res.ok) {
+        throw new Error(`bot returned HTTP ${res.status}`);
+      }
       sent++;
     }
   }
@@ -46,7 +48,9 @@ export async function waitForTurns(
   let turns: Turn[] = [];
   for (let i = 0; i < attempts; i++) {
     turns = await read();
-    if (turns.length >= expected) return turns;
+    if (turns.length >= expected) {
+      return turns;
+    }
     await sleep(delayMs);
   }
   throw new Error(`only ${turns.length} of ${expected} turns arrived in Langfuse`);
@@ -70,15 +74,19 @@ export async function analyse(
   turns: readonly Turn[],
   threshold: number,
 ): Promise<Analysis> {
-  const failed = turns.filter((t) => t.notUnderstood);
+  const failed = turns.filter((turn) => turn.notUnderstood);
   const rate = turns.length ? failed.length / turns.length : 0;
-  if (rate <= threshold) return { rate, alarm: false, newCases: [] };
+  if (rate <= threshold) {
+    return { rate, alarm: false, newCases: [] };
+  }
 
-  const known = new Set(cases.flatMap((c) => c.turns));
+  const known = new Set(cases.flatMap((testCase) => testCase.turns));
   const newCases: Case[] = [];
   for (const { message } of failed) {
-    const item = traffic.find((t) => t.message === message);
-    if (!item || item.path.at(-1) === "other" || known.has(message)) continue;
+    const item = traffic.find((entry) => entry.message === message);
+    if (!item || item.path.at(-1) === "other" || known.has(message)) {
+      continue;
+    }
     known.add(message);
     newCases.push({
       id: `sim-${cases.length + newCases.length + 1}`,

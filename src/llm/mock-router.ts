@@ -11,6 +11,8 @@ export function routerAnswer(prompt: string): string {
     /response time|policy|according to the handbook|how fast|how quickly|requirement|terms/i.test(
       question,
     );
-  if (complaint && policy) return "both";
+  if (complaint && policy) {
+    return "both";
+  }
   return complaint ? "complaints" : "handbook";
 }

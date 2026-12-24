@@ -8,19 +8,22 @@ export function tokenize(text: string): string[] {
 export function searchRules(question: string, rules: readonly Rule[], topK: number): Rule[] {
   const stems = new Set(
     tokenize(question)
-      .filter((t) => t.length > 3)
-      .map((t) => t.slice(0, 5)),
+      .filter((term) => term.length > 3)
+      .map((term) => term.slice(0, 5)),
   );
   return rules
     .map((rule) => {
-      const title = tokenize(rule.title).map((t) => t.slice(0, 5));
-      const body = tokenize(rule.text).map((t) => t.slice(0, 5));
+      const title = tokenize(rule.title).map((term) => term.slice(0, 5));
+      const body = tokenize(rule.text).map((term) => term.slice(0, 5));
       const score =
-        title.filter((t) => stems.has(t)).length * 3 + body.filter((t) => stems.has(t)).length;
+        title.filter((term) => stems.has(term)).length * 3 +
+        body.filter((term) => stems.has(term)).length;
       return { rule, score };
     })
     .filter((hit) => hit.score > 0)
-    .sort((a, b) => b.score - a.score || a.rule.id.localeCompare(b.rule.id))
+    .sort(
+      (first, second) => second.score - first.score || first.rule.id.localeCompare(second.rule.id),
+    )
     .slice(0, topK)
     .map((hit) => hit.rule);
 }

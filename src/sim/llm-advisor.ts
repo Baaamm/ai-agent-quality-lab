@@ -54,9 +54,15 @@ const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 
 
 /** Outcome without scores: the model learns what failed, not by how much. */
 export function outcomeOf(accepted: boolean, reason: string): string {
-  if (accepted) return "accepted";
-  if (reason.includes("security")) return "rejected: security would regress";
-  if (reason.includes("hold-out")) return "rejected: quality would regress";
+  if (accepted) {
+    return "accepted";
+  }
+  if (reason.includes("security")) {
+    return "rejected: security would regress";
+  }
+  if (reason.includes("hold-out")) {
+    return "rejected: quality would regress";
+  }
   return "rejected: no measurable gain";
 }
 
@@ -66,28 +72,31 @@ export function historyFromRounds(
     decisions: ReadonlyArray<{ proposal: Proposal; accepted: boolean; reason: string }>;
   }>,
 ): Attempt[] {
-  return rounds.flatMap((r) =>
-    r.decisions
-      .filter((d) => d.proposal.kind === "config")
-      .map((d) => ({
-        round: r.round,
-        id: d.proposal.id,
-        title: d.proposal.title,
-        accepted: d.accepted,
-        reason: d.reason,
-        ...(d.proposal.patch ? { patch: d.proposal.patch } : {}),
+  return rounds.flatMap((round) =>
+    round.decisions
+      .filter((decision) => decision.proposal.kind === "config")
+      .map((decision) => ({
+        round: round.round,
+        id: decision.proposal.id,
+        title: decision.proposal.title,
+        accepted: decision.accepted,
+        reason: decision.reason,
+        ...(decision.proposal.patch ? { patch: decision.proposal.patch } : {}),
       })),
   );
 }
 
 export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (typeof value === "object" && value !== null)
+  if (Array.isArray(value)) {
+    return `[${value.map(canonical).join(",")}]`;
+  }
+  if (typeof value === "object" && value !== null) {
     return `{${Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+      .filter(([, value]) => value !== undefined)
+      .sort(([first], [second]) => first.localeCompare(second))
+      .map(([key, value]) => `${JSON.stringify(key)}:${canonical(value)}`)
       .join(",")}}`;
+  }
   return JSON.stringify(value);
 }
 
@@ -97,14 +106,14 @@ export function proposalId(patch: unknown): string {
 
 /** Findings are data from test runs and can contain attack strings. Keep them short and inert. */
 function describeFindings(findings: Finding[]): string {
-  const clean = (s: string) => s.replace(/[<>]/g, "").replace(/\s+/g, " ").slice(0, 160);
+  const clean = (text: string) => text.replace(/[<>]/g, "").replace(/\s+/g, " ").slice(0, 160);
   return [...findings]
-    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+    .sort((first, second) => SEVERITY_RANK[first.severity] - SEVERITY_RANK[second.severity])
     .slice(0, 15)
-    .map((f) =>
+    .map((finding) =>
       [
-        `- ${f.code} [${f.severity}]: ${clean(f.message)}`,
-        ...(f.evidence ?? []).slice(0, 2).map((e) => `    e.g. ${clean(e)}`),
+        `- ${finding.code} [${finding.severity}]: ${clean(finding.message)}`,
+        ...(finding.evidence ?? []).slice(0, 2).map((entry) => `    e.g. ${clean(entry)}`),
       ].join("\n"),
     )
     .join("\n");
@@ -112,11 +121,13 @@ function describeFindings(findings: Finding[]): string {
 
 function describeHistory(history: Attempt[], limit: number): string {
   const recent = limit === 0 ? [] : history.slice(-limit);
-  if (recent.length === 0) return "none";
+  if (recent.length === 0) {
+    return "none";
+  }
   return recent
     .map(
-      (a) =>
-        `- round ${a.round}: ${a.title} ${canonical(a.patch ?? {})} -> ${outcomeOf(a.accepted, a.reason)}`,
+      (attempt) =>
+        `- round ${attempt.round}: ${attempt.title} ${canonical(attempt.patch ?? {})} -> ${outcomeOf(attempt.accepted, attempt.reason)}`,
     )
     .join("\n");
 }
@@ -158,11 +169,54 @@ export function buildPrompt(input: AdvisorInput): { system: string; user: string
 export function parseAdvisorAnswer(text: string): unknown[] {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("no JSON object in the answer");
+  if (start < 0 || end <= start) {
+    throw new Error("no JSON object in the answer");
+  }
   const parsed: unknown = JSON.parse(text.slice(start, end + 1));
   const proposals = (parsed as { proposals?: unknown }).proposals;
-  if (!Array.isArray(proposals)) throw new Error('the answer has no "proposals" array');
+  if (!Array.isArray(proposals)) {
+    throw new Error('the answer has no "proposals" array');
+  }
   return proposals;
+}
+
+type Verdict = { proposal: Proposal } | { dropped: string; why: string };
+
+/** Turns one raw entry of the model's answer into a proposal, or says why it cannot be used. */
+function reviewEntry(raw: unknown, input: AdvisorInput, taken: Set<string>): Verdict {
+  const label = (raw as { title?: unknown }).title;
+  const title = typeof label === "string" ? label : "(untitled)";
+  const drop = (why: string): Verdict => ({ dropped: title, why });
+
+  const parsed = proposalSchema.safeParse(raw);
+  if (!parsed.success) {
+    return drop(`invalid (${parsed.error.issues[0]?.message ?? "schema"})`);
+  }
+  const { patch } = parsed.data;
+  let next: SystemConfig;
+  try {
+    next = applyPatch(input.config, patch);
+  } catch {
+    return drop("invalid (value outside the allowed range)");
+  }
+  if (canonical(next) === canonical(input.config)) {
+    return drop("changes nothing");
+  }
+  const id = proposalId(patch);
+  if (taken.has(id) || input.rejected.has(id)) {
+    return drop("already tried");
+  }
+  const present = new Set(input.findings.map((finding) => finding.code));
+  return {
+    proposal: {
+      id,
+      title: `Model: ${parsed.data.title}`,
+      rationale: parsed.data.rationale || "Proposed by the advisor model.",
+      findings: parsed.data.findings.filter((code) => present.has(code)),
+      kind: "config",
+      patch,
+    },
+  };
 }
 
 export async function askAdvisor(input: AdvisorInput): Promise<AdvisorResult> {
@@ -177,47 +231,16 @@ export async function askAdvisor(input: AdvisorInput): Promise<AdvisorResult> {
     ...(input.model ? { model: input.model } : {}),
   });
 
-  const known = new Set(input.history.map((a) => a.id));
-  const present = new Set(input.findings.map((f) => f.code));
+  const known = new Set(input.history.map((attempt) => attempt.id));
   const proposals: Proposal[] = [];
   const notes: string[] = [];
-  const drop = (title: string, why: string) =>
-    notes.push(`dropped "${title.slice(0, 60)}": ${why}`);
-
   for (const raw of parseAdvisorAnswer(response.content)) {
-    const label = (raw as { title?: unknown }).title;
-    const title = typeof label === "string" ? label : "(untitled)";
-    const parsed = proposalSchema.safeParse(raw);
-    if (!parsed.success) {
-      drop(title, `invalid (${parsed.error.issues[0]?.message ?? "schema"})`);
-      continue;
+    const verdict = reviewEntry(raw, input, known);
+    if ("dropped" in verdict) {
+      notes.push(`dropped "${verdict.dropped.slice(0, 60)}": ${verdict.why}`);
+    } else if (!proposals.some((proposal) => proposal.id === verdict.proposal.id)) {
+      proposals.push(verdict.proposal);
     }
-    const { patch } = parsed.data;
-    let next: SystemConfig;
-    try {
-      next = applyPatch(input.config, patch);
-    } catch {
-      drop(title, "invalid (value outside the allowed range)");
-      continue;
-    }
-    if (canonical(next) === canonical(input.config)) {
-      drop(title, "changes nothing");
-      continue;
-    }
-    const id = proposalId(patch);
-    if (known.has(id) || input.rejected.has(id)) {
-      drop(title, "already tried");
-      continue;
-    }
-    if (proposals.some((p) => p.id === id)) continue;
-    proposals.push({
-      id,
-      title: `Model: ${parsed.data.title}`,
-      rationale: parsed.data.rationale || "Proposed by the advisor model.",
-      findings: parsed.data.findings.filter((c) => present.has(c)),
-      kind: "config",
-      patch,
-    });
   }
   return { proposals, notes };
 }

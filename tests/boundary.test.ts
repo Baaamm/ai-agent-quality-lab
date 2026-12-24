@@ -160,7 +160,9 @@ describe("kill switch thresholds", () => {
 
   it("adds tokens over several calls", () => {
     const ks = make(100, 10);
-    for (const n of [4, 4, 2]) ks.recordTokens(n);
+    for (const n of [4, 4, 2]) {
+      ks.recordTokens(n);
+    }
     expect(ks.isEngaged()).toBe(false);
     ks.recordTokens(1);
     expect(ks.isEngaged()).toBe(true);

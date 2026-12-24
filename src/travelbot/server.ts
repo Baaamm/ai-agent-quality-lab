@@ -28,7 +28,9 @@ export function buildServer(bot: Bot, tracer?: Tracer, scores?: LangfuseApi) {
 
   app.post("/chat", async (req, reply) => {
     const body = ChatBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: "invalid request" });
+    if (!body.success) {
+      return reply.code(400).send({ error: "invalid request" });
+    }
     const sessionId = body.data.sessionId ?? randomUUID();
     const started = performance.now();
     try {

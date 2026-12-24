@@ -28,17 +28,17 @@ export const GOLDEN_COMMANDS = ["golden-from-traces", "golden-apply"] as const;
 /** Returns the process exit code. */
 export async function runGoldenCommand(
   command: (typeof GOLDEN_COMMANDS)[number],
-  o: GoldenCommandOptions,
+  options: GoldenCommandOptions,
 ): Promise<number> {
-  const goldenFile = `${o.dataDir}/golden/golden.json`;
+  const goldenFile = `${options.dataDir}/golden/golden.json`;
   const golden = await readJson(goldenFile, z.array(goldenCaseSchema));
 
   if (command === "golden-from-traces") {
-    const records = o.file
-      ? await readJson(o.file, z.array(traceRecordSchema))
-      : await fetchTraceRecords(o.env, o.limit);
+    const records = options.file
+      ? await readJson(options.file, z.array(traceRecordSchema))
+      : await fetchTraceRecords(options.env, options.limit);
     const candidates = candidatesFromTraces(records, golden);
-    const out = `${o.reportDir}/golden-candidates-traces.json`;
+    const out = `${options.reportDir}/golden-candidates-traces.json`;
     await writeJson(out, candidates);
     console.log(
       `${records.length} traces read, ${candidates.length} candidates written to ${out}.\n` +
@@ -47,26 +47,31 @@ export async function runGoldenCommand(
     return 0;
   }
 
-  const file = o.file ?? `${o.reportDir}/golden-candidates.json`;
+  const file = options.file ?? `${options.reportDir}/golden-candidates.json`;
   const candidates = await readJson(file, candidateFileSchema);
-  const docs = await loadDocs(`${o.dataDir}/docs`);
-  const outcome = applyReview(golden, candidates, new Set(docs.map((d) => d.id)));
+  const docs = await loadDocs(`${options.dataDir}/docs`);
+  const outcome = applyReview(golden, candidates, new Set(docs.map((doc) => doc.id)));
 
-  const rejectedFile = `${o.dataDir}/golden/rejected.json`;
+  const rejectedFile = `${options.dataDir}/golden/rejected.json`;
   const previouslyRejected = await readJson(rejectedFile, z.array(z.string())).catch(
     (): string[] => [],
   );
-  if (outcome.approved.length > 0) await writeJson(goldenFile, outcome.golden);
-  if (outcome.rejectedQuestions.length > 0)
+  if (outcome.approved.length > 0) {
+    await writeJson(goldenFile, outcome.golden);
+  }
+  if (outcome.rejectedQuestions.length > 0) {
     await writeJson(rejectedFile, [
       ...new Set([...previouslyRejected, ...outcome.rejectedQuestions]),
     ]);
+  }
   await writeJson(file, outcome.pending);
 
   console.log(
     `Approved ${outcome.approved.length}, rejected ${outcome.rejectedQuestions.length}, ` +
       `still pending ${outcome.pending.length}.`,
   );
-  for (const e of outcome.errors) console.error(`Not applied: ${e}`);
+  for (const error of outcome.errors) {
+    console.error(`Not applied: ${error}`);
+  }
   return outcome.errors.length > 0 ? 1 : 0;
 }
