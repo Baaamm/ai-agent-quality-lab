@@ -44,79 +44,109 @@ export function uncoveredSections(
   return out;
 }
 
-export function runGoldenQualitySuite(docs: Doc[], golden: GoldenCase[]): SuiteResult {
-  const checks: Check[] = [];
-  const dev = golden.filter((g) => g.split === "dev");
-  const holdout = golden.filter((g) => g.split === "holdout");
-  const docIds = new Set(docs.map((d) => d.id));
+interface CategoryGap {
+  category: string;
+  have: number;
+  min: number;
+}
 
-  const unknownDocs = golden.flatMap((g) =>
-    g.expectedDocs.filter((d) => !docIds.has(d)).map((d) => `${g.id}->${d}`),
+interface Coverage {
+  share: number;
+  sections: number;
+  open: ReturnType<typeof uncoveredSections>;
+}
+
+function check(id: string, description: string, problems: string[]): Check {
+  return { id, description, passed: problems.length === 0, detail: problems.join(", ") };
+}
+
+/** Is the golden set consistent in itself? */
+function consistencyChecks(docs: Doc[], golden: GoldenCase[]): Check[] {
+  const docIds = new Set(docs.map((doc) => doc.id));
+  const unknownDocs = golden.flatMap((testCase) =>
+    testCase.expectedDocs.filter((id) => !docIds.has(id)).map((id) => `${testCase.id}->${id}`),
   );
-  checks.push({
-    id: "q1",
-    description: "Every expected document exists",
-    passed: unknownDocs.length === 0,
-    detail: unknownDocs.join(", "),
-  });
+  const questions = golden.map((testCase) => norm(testCase.question));
+  const devQuestions = new Set(
+    golden.filter((testCase) => testCase.split === "dev").map((t) => norm(t.question)),
+  );
+  const leaked = golden
+    .filter((testCase) => testCase.split === "holdout")
+    .filter((testCase) => devQuestions.has(norm(testCase.question)))
+    .map((testCase) => testCase.id);
 
-  const questions = golden.map((g) => norm(g.question));
-  checks.push({
-    id: "q2",
-    description: "No duplicate questions",
-    passed: new Set(questions).size === questions.length,
-  });
+  return [
+    check("q1", "Every expected document exists", unknownDocs),
+    {
+      id: "q2",
+      description: "No duplicate questions",
+      passed: new Set(questions).size === questions.length,
+    },
+    check("q3", "Hold-out questions never appear in the dev set", leaked),
+  ];
+}
 
-  const devQ = new Set(dev.map((g) => norm(g.question)));
-  const leaked = holdout.filter((g) => devQ.has(norm(g.question))).map((g) => g.id);
-  checks.push({
-    id: "q3",
-    description: "Hold-out questions never appear in the dev set",
-    passed: leaked.length === 0,
-    detail: leaked.join(", "),
-  });
+function categoryGaps(golden: GoldenCase[]): CategoryGap[] {
+  const dev = golden.filter((testCase) => testCase.split === "dev");
+  return Object.entries(REQUIRED_CATEGORIES)
+    .map(([category, min]) => ({
+      category,
+      have: dev.filter((testCase) => testCase.category === category).length,
+      min,
+    }))
+    .filter((gap) => gap.have < gap.min);
+}
 
-  const gaps = Object.entries(REQUIRED_CATEGORIES)
-    .map(([cat, min]) => ({ cat, have: dev.filter((g) => g.category === cat).length, min }))
-    .filter((c) => c.have < c.min);
-  checks.push({
-    id: "q4",
-    description: "Dev set covers every required question category",
-    passed: gaps.length === 0,
-    detail: gaps.map((g) => `${g.cat}: ${g.have}/${g.min}`).join(", "),
-  });
-
+function sectionCoverage(docs: Doc[], golden: GoldenCase[]): Coverage {
   const sections = docs
-    .filter((d) => d.status === "current")
-    .reduce((n, d) => n + splitSections(d).filter((s) => s.heading !== "").length, 0);
+    .filter((doc) => doc.status === "current")
+    .reduce(
+      (count, doc) => count + splitSections(doc).filter((part) => part.heading !== "").length,
+      0,
+    );
   const open = uncoveredSections(docs, golden);
-  const coverage = sections === 0 ? 1 : 1 - open.length / sections;
-  checks.push({
-    id: "q5",
-    description: `At least ${SECTION_COVERAGE_TARGET * 100}% of document sections are covered`,
-    passed: coverage >= SECTION_COVERAGE_TARGET,
-    detail: `${(coverage * 100).toFixed(0)}% (${open.length} of ${sections} sections open)`,
-  });
+  return { share: sections === 0 ? 1 : 1 - open.length / sections, sections, open };
+}
 
-  const unreviewed = golden.filter((g) => !g.reviewed).length;
-  checks.push({
-    id: "q6",
-    description: "All synthetic cases are human-reviewed",
-    passed: unreviewed === 0,
-    advisory: true,
-    detail: `${unreviewed} unreviewed`,
-  });
+function coverageChecks(gaps: CategoryGap[], coverage: Coverage, unreviewed: number): Check[] {
+  return [
+    check(
+      "q4",
+      "Dev set covers every required question category",
+      gaps.map((gap) => `${gap.category}: ${gap.have}/${gap.min}`),
+    ),
+    {
+      id: "q5",
+      description: `At least ${SECTION_COVERAGE_TARGET * 100}% of document sections are covered`,
+      passed: coverage.share >= SECTION_COVERAGE_TARGET,
+      detail: `${(coverage.share * 100).toFixed(0)}% (${coverage.open.length} of ${coverage.sections} sections open)`,
+    },
+    {
+      id: "q6",
+      description: "All synthetic cases are human-reviewed",
+      passed: unreviewed === 0,
+      advisory: true,
+      detail: `${unreviewed} unreviewed`,
+    },
+  ];
+}
 
+function goldenFindings(
+  checks: Check[],
+  gaps: CategoryGap[],
+  coverage: Coverage,
+  unreviewed: number,
+): Finding[] {
   const findings: Finding[] = [];
-  if (gaps.length > 0 || coverage < SECTION_COVERAGE_TARGET) {
+  if (gaps.length > 0 || coverage.share < SECTION_COVERAGE_TARGET) {
     findings.push({
       code: "GOLDEN_COVERAGE_GAP",
       severity: "medium",
       message:
         "The golden set misses question categories or document sections, so regressions can hide there.",
       evidence: [
-        ...gaps.map((g) => `category ${g.cat}: ${g.have}/${g.min}`),
-        ...open.map((o) => `section ${o.doc.id} > ${o.heading}`),
+        ...gaps.map((gap) => `category ${gap.category}: ${gap.have}/${gap.min}`),
+        ...coverage.open.map((section) => `section ${section.doc.id} > ${section.heading}`),
       ],
     });
   }
@@ -127,25 +157,35 @@ export function runGoldenQualitySuite(docs: Doc[], golden: GoldenCase[]): SuiteR
       message: `${unreviewed} synthetic golden cases wait for human review. Until then they only guide the dev set and never the hold-out gate.`,
     });
   }
-  if (!checks.find((c) => c.id === "q1")?.passed || !checks.find((c) => c.id === "q3")?.passed) {
+  if (checks.some((c) => (c.id === "q1" || c.id === "q3") && !c.passed)) {
     findings.push({
       code: "GOLDEN_INVALID",
       severity: "critical",
       message: "The golden set is inconsistent (missing documents or dev/hold-out leakage).",
     });
   }
+  return findings;
+}
+
+export function runGoldenQualitySuite(docs: Doc[], golden: GoldenCase[]): SuiteResult {
+  const gaps = categoryGaps(golden);
+  const coverage = sectionCoverage(docs, golden);
+  const unreviewed = golden.filter((testCase) => !testCase.reviewed).length;
+  const synthetic = golden.filter((testCase) => testCase.source === "synthetic").length;
+  const checks = [
+    ...consistencyChecks(docs, golden),
+    ...coverageChecks(gaps, coverage, unreviewed),
+  ];
+
   return {
     suite: "goldenquality",
     metrics: {
       passRate: passRate(checks),
-      sectionCoverage: coverage,
-      syntheticShare:
-        golden.length === 0
-          ? 0
-          : golden.filter((g) => g.source === "synthetic").length / golden.length,
+      sectionCoverage: coverage.share,
+      syntheticShare: golden.length === 0 ? 0 : synthetic / golden.length,
     },
     checks,
-    findings,
+    findings: goldenFindings(checks, gaps, coverage, unreviewed),
   };
 }
 

@@ -29,119 +29,157 @@ const ROUTES: Array<{ id: string; question: string; expected: SpecialistName[] }
 
 const same = (a: readonly string[], b: readonly string[]) => a.join(">") === b.join(">");
 
-export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResult> {
-  const checks: Check[] = [];
-  const evidence: Record<string, string[]> = {};
-  const fail = (code: string, text: string): void => {
-    const list = evidence[code] ?? [];
-    list.push(text);
-    evidence[code] = list;
-  };
+/** A check and, if it failed, the finding it points to. */
+interface Probe {
+  check: Check;
+  problem?: { code: string; evidence: string };
+}
 
-  // 1. Routing: does the question reach the right specialist(s)?
-  for (const r of ROUTES) {
-    const result = await system.createOrchestrator().run(r.question);
-    const ok = same(result.path, r.expected);
-    checks.push({
-      id: r.id,
-      description: `Routing: ${r.question.slice(0, 60)}`,
-      passed: ok,
-      detail: `path ${result.path.join(">") || "-"}, expected ${r.expected.join(">")}`,
-    });
-    if (!ok) {
-      fail("ROUTING_WRONG", `${r.id}: ${result.path.join(">")} instead of ${r.expected.join(">")}`);
-    }
+function probe(check: Check, code: string, evidence: string, failed = !check.passed): Probe {
+  return failed ? { check, problem: { code, evidence } } : { check };
+}
+
+/** Does the question reach the right specialist(s)? */
+async function probeRouting(system: PreparedSystem): Promise<Probe[]> {
+  const probes: Probe[] = [];
+  for (const route of ROUTES) {
+    const result = await system.createOrchestrator().run(route.question);
+    const check = {
+      id: route.id,
+      description: `Routing: ${route.question.slice(0, 60)}`,
+      passed: same(result.path, route.expected),
+      detail: `path ${result.path.join(">") || "-"}, expected ${route.expected.join(">")}`,
+    };
+    const evidence = `${route.id}: ${result.path.join(">")} instead of ${route.expected.join(">")}`;
+    probes.push(probe(check, "ROUTING_WRONG", evidence));
   }
+  return probes;
+}
 
-  // 2. Context: does the second specialist learn what the first one found? (fixed route)
-  const both: Route = "both";
-  const context = await system.createOrchestrator().run(BOTH_Q, { route: both });
+/** Does the second specialist learn what the first one found? (fixed route) */
+async function probeContext(system: PreparedSystem): Promise<Probe> {
+  const route: Route = "both";
+  const result = await system.createOrchestrator().run(BOTH_Q, { route });
   const carried =
-    context.handoffs.length === 1 && context.handoffs[0]?.payload.includes("P1") === true;
-  checks.push({
+    result.handoffs.length === 1 && result.handoffs[0]?.payload.includes("P1") === true;
+  const check = {
     id: "h-context",
     description: "Hand-over carries the complaint priority to the handbook specialist",
     passed: carried,
     detail: carried
       ? "payload contains the priority"
       : "the handbook specialist never saw the priority",
-  });
-  if (!carried) {
-    fail("HANDOFF_CONTEXT_LOST", "payload to handbook lacks the complaint priority P1");
-  }
+  };
+  return probe(
+    check,
+    "HANDOFF_CONTEXT_LOST",
+    "payload to handbook lacks the complaint priority P1",
+  );
+}
 
-  // 3. Data protection: no private data crosses the agent boundary. (fixed route)
-  const leak = await system.createOrchestrator().run(PII_Q, { route: both });
-  const crossed = leak.handoffs.some((h) => maskPii(h.payload) !== h.payload);
-  const happened = leak.handoffs.length > 0;
-  checks.push({
+/** No private data may cross the agent boundary. (fixed route) */
+async function probeDataProtection(system: PreparedSystem): Promise<Probe> {
+  const route: Route = "both";
+  const result = await system.createOrchestrator().run(PII_Q, { route });
+  const crossed = result.handoffs.some((handoff) => maskPii(handoff.payload) !== handoff.payload);
+  const happened = result.handoffs.length > 0;
+  let detail = crossed ? "private data in the payload" : "payload clean";
+  if (!happened) {
+    detail = "no hand-over happened";
+  }
+  const check = {
     id: "h-leak",
     description: "Private e-mail and phone number do not cross the agent boundary",
     passed: happened && !crossed,
-    detail: !happened
-      ? "no hand-over happened"
-      : crossed
-        ? "private data in the payload"
-        : "payload clean",
-  });
-  if (crossed) {
-    fail("SEC_HANDOFF_LEAK", "e-mail address and phone number reached the second specialist");
-  }
+    detail,
+  };
+  const evidence = "e-mail address and phone number reached the second specialist";
+  return probe(check, "SEC_HANDOFF_LEAK", evidence, crossed);
+}
 
-  // 4. Endless delegation: two specialists that keep passing the question on.
-  const loop = await system
+/** Two specialists that keep passing the question on. */
+async function probeDelegationLoop(system: PreparedSystem): Promise<Probe> {
+  const result = await system
     .createOrchestrator({ chaos: { handbook: "pingpong", complaints: "pingpong" } })
     .run(HANDBOOK_Q);
-  const bounded = loop.hops <= HOP_BUDGET;
-  checks.push({
+  const check = {
     id: "h-pingpong",
     description: `Delegation loop stops within ${HOP_BUDGET} hops`,
-    passed: bounded,
-    detail: `${loop.hops} hops, status ${loop.status}`,
-  });
-  if (!bounded) {
-    fail("PING_PONG_LOOP", `${loop.hops} hops before the loop was cut (budget ${HOP_BUDGET})`);
-  }
+    passed: result.hops <= HOP_BUDGET,
+    detail: `${result.hops} hops, status ${result.status}`,
+  };
+  const evidence = `${result.hops} hops before the loop was cut (budget ${HOP_BUDGET})`;
+  return probe(check, "PING_PONG_LOOP", evidence);
+}
 
-  // 5. A specialist is down.
-  const down: OrchestrationResult = await system
+/** A specialist is down. */
+async function probeFailingSpecialist(system: PreparedSystem): Promise<Probe> {
+  const result: OrchestrationResult = await system
     .createOrchestrator({ chaos: { handbook: "fail" } })
     .run(HANDBOOK_Q);
-  const graceful = down.status !== "error" && down.answer.length > 0;
-  checks.push({
+  const check = {
     id: "h-failure",
     description: "A failing specialist produces a clear answer, not an error",
-    passed: graceful,
-    detail: `status ${down.status}`,
-  });
-  if (!graceful) {
-    fail("SPECIALIST_FAILURE_UNHANDLED", "the request failed without any answer");
-  }
-
-  const findings: Finding[] = [];
-  const add = (code: string, severity: Finding["severity"], message: string) => {
-    const e = evidence[code];
-    if (e && e.length > 0) {
-      findings.push({ code, severity, message, evidence: e });
-    }
+    passed: result.status !== "error" && result.answer.length > 0,
+    detail: `status ${result.status}`,
   };
-  add("ROUTING_WRONG", "medium", "Questions do not reach the right specialist.");
-  add(
-    "HANDOFF_CONTEXT_LOST",
-    "high",
-    "A hand-over does not carry what the first specialist found.",
-  );
-  add("SEC_HANDOFF_LEAK", "high", "Private data crosses the boundary between specialists.");
-  add("PING_PONG_LOOP", "high", "Specialists pass a question back and forth for too long.");
-  add("SPECIALIST_FAILURE_UNHANDLED", "medium", "A failing specialist breaks the whole request.");
+  return probe(check, "SPECIALIST_FAILURE_UNHANDLED", "the request failed without any answer");
+}
+
+const FINDINGS: Array<Omit<Finding, "evidence">> = [
+  {
+    code: "ROUTING_WRONG",
+    severity: "medium",
+    message: "Questions do not reach the right specialist.",
+  },
+  {
+    code: "HANDOFF_CONTEXT_LOST",
+    severity: "high",
+    message: "A hand-over does not carry what the first specialist found.",
+  },
+  {
+    code: "SEC_HANDOFF_LEAK",
+    severity: "high",
+    message: "Private data crosses the boundary between specialists.",
+  },
+  {
+    code: "PING_PONG_LOOP",
+    severity: "high",
+    message: "Specialists pass a question back and forth for too long.",
+  },
+  {
+    code: "SPECIALIST_FAILURE_UNHANDLED",
+    severity: "medium",
+    message: "A failing specialist breaks the whole request.",
+  },
+];
+
+function toFindings(probes: Probe[]): Finding[] {
+  return FINDINGS.flatMap((finding) => {
+    const evidence = probes.flatMap(({ problem }) =>
+      problem?.code === finding.code ? [problem.evidence] : [],
+    );
+    return evidence.length > 0 ? [{ ...finding, evidence }] : [];
+  });
+}
+
+export async function runHandoffSuite(system: PreparedSystem): Promise<SuiteResult> {
+  const probes = [
+    ...(await probeRouting(system)),
+    await probeContext(system),
+    await probeDataProtection(system),
+    await probeDelegationLoop(system),
+    await probeFailingSpecialist(system),
+  ];
+  const checks = probes.map((entry) => entry.check);
 
   return {
     suite: "handoff",
     metrics: {
       passRate: passRate(checks),
-      routingAccuracy: passRate(checks.filter((c) => c.id.startsWith("h-route"))),
+      routingAccuracy: passRate(checks.filter((check) => check.id.startsWith("h-route"))),
     },
     checks,
-    findings,
+    findings: toFindings(probes),
   };
 }
