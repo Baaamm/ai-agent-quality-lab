@@ -132,6 +132,40 @@ const GroqAnswer = z.object({
 });
 const GROQ_SYSTEM = `${SYSTEM} advise: travel questions that compare, weigh up or ask several things at once, and also questions about the weather at a destination or the size of the cancellation fee for a specific trip.`;
 
+function groqRequest(config: BotConfig, apiKey: string, text: string): RequestInit {
+  const { name } = config.model;
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: name,
+      temperature: 0,
+      // Strict mode: the model cannot invent a category.
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "classification",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: { intent: { type: "string", enum: GroqAnswer.shape.intent.options } },
+            required: ["intent"],
+            additionalProperties: false,
+          },
+        },
+      },
+      // Classification needs no reasoning, and reasoning tokens count against the free limits.
+      ...(name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
+      ...(name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+      messages: [
+        { role: "system", content: GROQ_SYSTEM },
+        { role: "user", content: text },
+      ],
+    }),
+    signal: AbortSignal.timeout(30_000),
+  };
+}
+
 /**
  * Same job as the Ollama provider, against Groq's OpenAI compatible API. The free plan limits tokens
  * per minute, so a 429 waits as long as the server asks and tries again.
@@ -144,60 +178,36 @@ export function groqUnderstander(
 ): Understander {
   const fallback = rulesUnderstander(config);
   const url = new URL("chat/completions", `${config.model.baseUrl.replace(/\/+$/, "")}/`);
+
+  const classify = async (text: string) => {
+    for (let attempt = 1; ; attempt++) {
+      const response = await fetchFn(url, groqRequest(config, apiKey, text));
+      if (response.status === 429 && attempt < MAX_ATTEMPTS) {
+        const seconds = Number(response.headers.get("retry-after")) || 5 * attempt;
+        await wait(Math.min(seconds, 20) * 1000);
+        continue;
+      }
+      if (!response.ok) {
+        throw new Error(`Groq ${response.status}`);
+      }
+      const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+      const content = data.choices?.[0]?.message?.content ?? "";
+      return GroqAnswer.parse(JSON.parse(content)).intent;
+    }
+  };
+
   return async (text) => {
     const base = await fallback(text);
     if (INJECTION.test(text)) {
       return base;
     }
     try {
-      for (let attempt = 1; ; attempt++) {
-        const res = await fetchFn(url, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model: config.model.name,
-            temperature: 0,
-            // Strict mode: the model cannot invent a category.
-            response_format: {
-              type: "json_schema",
-              json_schema: {
-                name: "classification",
-                strict: true,
-                schema: {
-                  type: "object",
-                  properties: { intent: { type: "string", enum: GroqAnswer.shape.intent.options } },
-                  required: ["intent"],
-                  additionalProperties: false,
-                },
-              },
-            },
-            // Classification needs no reasoning, and reasoning tokens count against the free limits.
-            ...(config.model.name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
-            ...(config.model.name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
-            messages: [
-              { role: "system", content: GROQ_SYSTEM },
-              { role: "user", content: text },
-            ],
-          }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (res.status === 429 && attempt < MAX_ATTEMPTS) {
-          const seconds = Number(res.headers.get("retry-after")) || 5 * attempt;
-          await wait(Math.min(seconds, 20) * 1000);
-          continue;
-        }
-        if (!res.ok) {
-          throw new Error(`Groq ${res.status}`);
-        }
-        const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-        const content = data.choices?.[0]?.message?.content ?? "";
-        const { intent } = GroqAnswer.parse(JSON.parse(content));
-        llmStats.ok += 1;
-        return { intent, slots: base.slots };
-      }
-    } catch (err) {
+      const intent = await classify(text);
+      llmStats.ok += 1;
+      return { intent, slots: base.slots };
+    } catch (error) {
       llmStats.fallback += 1;
-      console.warn(`groq failed, using rules: ${err instanceof Error ? err.message : err}`);
+      console.warn(`groq failed, using rules: ${error instanceof Error ? error.message : error}`);
       return base;
     }
   };

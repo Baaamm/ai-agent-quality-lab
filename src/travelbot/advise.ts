@@ -114,48 +114,119 @@ const WeatherArgs = z.object({
   month: z.coerce.number().int().min(1).max(12),
 });
 
+async function searchTrips(store: Store, args: ToolUse["args"]): Promise<string> {
+  const wanted = String(args.destination ?? "").toLowerCase();
+  const trips = await store.trips();
+  return JSON.stringify(
+    trips.filter((trip) => !wanted || trip.destination.toLowerCase() === wanted),
+  );
+}
+
+async function cancellationFee(store: Store, args: ToolUse["args"]): Promise<string> {
+  const input = CancelArgs.safeParse(args);
+  if (!input.success) {
+    return "Invalid input: trip, date (YYYY-MM-DD), persons.";
+  }
+  const { trip: tripNumber, date, persons } = input.data;
+  const trip = (await store.trips()).find(
+    (candidate) => candidate.id.toLowerCase() === tripNumber.toLowerCase(),
+  );
+  if (!trip) {
+    return "Unknown trip.";
+  }
+  const days = Math.round((Date.parse(trip.date) - Date.parse(date)) / 86_400_000);
+  if (days < 0) {
+    return "The trip has already started on that day.";
+  }
+  const free = days >= CANCELLATION.freeDays;
+  const fee = free ? 0 : (trip.pricePerPerson * persons * CANCELLATION.feePercent) / 100;
+  return JSON.stringify({ daysBeforeDeparture: days, feeEuro: fee });
+}
+
+function weather(args: ToolUse["args"]): string {
+  const input = WeatherArgs.safeParse(args);
+  if (!input.success) {
+    return "Invalid input: destination, month (1 to 12).";
+  }
+  const { destination, month } = input.data;
+  const place = Object.keys(WEATHER).find((key) => key.toLowerCase() === destination.toLowerCase());
+  if (!place) {
+    return "There is no weather data for this destination.";
+  }
+  return JSON.stringify({ destination: place, month, degrees: WEATHER[place]?.[month - 1] });
+}
+
 export async function runTool(store: Store, { name, args }: ToolUse): Promise<string> {
   if (name === "read_terms") {
     return JSON.stringify(await store.rules());
   }
   if (name === "search_trips") {
-    const wanted = String(args.destination ?? "").toLowerCase();
-    const trips = await store.trips();
-    return JSON.stringify(trips.filter((t) => !wanted || t.destination.toLowerCase() === wanted));
+    return searchTrips(store, args);
   }
   if (name === "cancellation_fee") {
-    const input = CancelArgs.safeParse(args);
-    if (!input.success) {
-      return "Invalid input: trip, date (YYYY-MM-DD), persons.";
-    }
-    const { trip: number, date, persons } = input.data;
-    const trip = (await store.trips()).find((t) => t.id.toLowerCase() === number.toLowerCase());
-    if (!trip) {
-      return "Unknown trip.";
-    }
-    const days = Math.round((Date.parse(trip.date) - Date.parse(date)) / 86_400_000);
-    if (days < 0) {
-      return "The trip has already started on that day.";
-    }
-    const free = days >= CANCELLATION.freeDays;
-    const fee = free ? 0 : (trip.pricePerPerson * persons * CANCELLATION.feePercent) / 100;
-    return JSON.stringify({ daysBeforeDeparture: days, feeEuro: fee });
+    return cancellationFee(store, args);
   }
   if (name === "wetter") {
-    const input = WeatherArgs.safeParse(args);
-    if (!input.success) {
-      return "Invalid input: destination, month (1 to 12).";
-    }
-    const { destination, month } = input.data;
-    const place = Object.keys(WEATHER).find(
-      (key) => key.toLowerCase() === destination.toLowerCase(),
-    );
-    if (!place) {
-      return "There is no weather data for this destination.";
-    }
-    return JSON.stringify({ destination: place, month, degrees: WEATHER[place]?.[month - 1] });
+    return weather(args);
   }
   return "Unknown tool.";
+}
+
+type Complete = (messages: unknown[], tools: boolean) => Promise<z.infer<typeof Answer>>;
+
+/** One call to the model. Waits and tries again when Groq says it is rate limited. */
+function groqCompletion(
+  config: BotConfig,
+  apiKey: string,
+  fetchFn: typeof fetch,
+  wait: (ms: number) => Promise<unknown>,
+): Complete {
+  const url = new URL("chat/completions", `${config.model.baseUrl.replace(/\/+$/, "")}/`);
+  const request = (messages: unknown[], tools: boolean): RequestInit => ({
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: config.model.name,
+      temperature: 0,
+      max_completion_tokens: 600,
+      ...(config.model.name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
+      messages,
+      tools: TOOLS,
+      tool_choice: tools ? "auto" : "none",
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  return async (messages, tools) => {
+    for (let attempt = 1; ; attempt++) {
+      const response = await fetchFn(url, request(messages, tools));
+      if (response.status === 429 && attempt < MAX_ATTEMPTS) {
+        const seconds = Number(response.headers.get("retry-after")) || 5 * attempt;
+        await wait(Math.min(seconds, 20) * 1000);
+        continue;
+      }
+      if (!response.ok) {
+        throw new Error(`Groq ${response.status}`);
+      }
+      const data = (await response.json()) as { choices?: { message?: unknown }[] };
+      return Answer.parse(data.choices?.[0]?.message);
+    }
+  };
+}
+
+/** Runs the tools the model asked for and appends their results to the conversation. */
+async function runToolCalls(
+  store: Store,
+  calls: z.infer<typeof ToolCall>[],
+  messages: unknown[],
+  used: ToolUse[],
+): Promise<void> {
+  for (const call of calls.slice(0, 4)) {
+    const toolUse = { name: call.function.name, args: parseArgs(call.function.arguments) };
+    used.push(toolUse);
+    const content = await runTool(store, toolUse);
+    messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content });
+  }
 }
 
 /** The one free step of the bot: the model picks the tools and decides when it has enough. */
@@ -166,35 +237,7 @@ export function groqAdvisor(
   fetchFn: typeof fetch = fetch,
   wait: (ms: number) => Promise<unknown> = sleep,
 ): Advisor {
-  const url = new URL("chat/completions", `${config.model.baseUrl.replace(/\/+$/, "")}/`);
-  const complete = async (messages: unknown[], tools: boolean) => {
-    for (let attempt = 1; ; attempt++) {
-      const res = await fetchFn(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model: config.model.name,
-          temperature: 0,
-          max_completion_tokens: 600,
-          ...(config.model.name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
-          messages,
-          tools: TOOLS,
-          tool_choice: tools ? "auto" : "none",
-        }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (res.status === 429 && attempt < MAX_ATTEMPTS) {
-        const seconds = Number(res.headers.get("retry-after")) || 5 * attempt;
-        await wait(Math.min(seconds, 20) * 1000);
-        continue;
-      }
-      if (!res.ok) {
-        throw new Error(`Groq ${res.status}`);
-      }
-      const data = (await res.json()) as { choices?: { message?: unknown }[] };
-      return Answer.parse(data.choices?.[0]?.message);
-    }
-  };
+  const complete = groqCompletion(config, apiKey, fetchFn, wait);
 
   return async (question) => {
     const used: ToolUse[] = [];
@@ -210,15 +253,10 @@ export function groqAdvisor(
           return { reply: answer.content?.trim() || GIVE_UP, calls: used };
         }
         messages.push({ role: "assistant", content: answer.content ?? "", tool_calls: calls });
-        for (const call of calls.slice(0, 4)) {
-          const use = { name: call.function.name, args: parseArgs(call.function.arguments) };
-          used.push(use);
-          const content = await runTool(store, use);
-          messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content });
-        }
+        await runToolCalls(store, calls, messages, used);
       }
-    } catch (err) {
-      console.warn(`groq advisor failed: ${err instanceof Error ? err.message : err}`);
+    } catch (error) {
+      console.warn(`groq advisor failed: ${error instanceof Error ? error.message : error}`);
     }
     return { reply: GIVE_UP, calls: used };
   };
