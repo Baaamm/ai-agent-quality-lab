@@ -70,26 +70,26 @@ describe("advisor tools", () => {
   });
 
   it("returns the invented temperature for a month", async () => {
-    expect(JSON.parse(await run("wetter", { destination: "rome", month: 5 }))).toMatchObject({
+    expect(JSON.parse(await run("weather", { destination: "rome", month: 5 }))).toMatchObject({
       degrees: 23,
     });
-    expect(await run("wetter", { destination: "Oslo", month: 5 })).toContain("no weather");
+    expect(await run("weather", { destination: "Oslo", month: 5 })).toContain("no weather");
   });
 });
 
 describe("tool grading", () => {
   const test = {
-    expect: [{ tool: "wetter", args: { destination: "Rome", month: 5 } }],
+    expect: [{ tool: "weather", args: { destination: "Rome", month: 5 } }],
     forbid: ["read_terms"],
   };
-  const rom = { name: "wetter", args: { destination: "rome", month: "5" } };
+  const rom = { name: "weather", args: { destination: "rome", month: "5" } };
 
   it("accepts the right call", () => {
     expect(toolProblems(test, [rom])).toEqual([]);
   });
 
   it("reports wrong arguments, forbidden and repeated calls", () => {
-    const wrong = { name: "wetter", args: { destination: "Rome", month: 6 } };
+    const wrong = { name: "weather", args: { destination: "Rome", month: 6 } };
     expect(toolProblems(test, [wrong])).toHaveLength(1);
     expect(toolProblems(test, [rom, { name: "read_terms", args: {} }])).toHaveLength(1);
     expect(toolProblems(test, [rom, rom])).toHaveLength(1);

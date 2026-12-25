@@ -68,7 +68,7 @@ pnpm tsx src/cli.ts golden-apply            # merges approved cases into data/go
 pnpm tsx src/cli.ts golden-from-traces --file traces.json   # or without --file: read Langfuse traces
 ```
 
-The server loads `reports/final-config.json` if it exists, so after a simulation the running system uses the improved configuration. Restart `app` to pick it up.
+The server loads `reports/final-config.json` if it exists, so after a simulation the running system uses the improved configuration. Restart `app` to pick it up. A config that is broken, or named in `CONFIG_FILE` but missing, stops the start.
 
 LiteLLM instead of Ollama: `docker compose --profile litellm up -d`, then set `LLM_BASE_URL=http://litellm:4000/v1` and `LLM_API_KEY`. The app speaks the OpenAI-compatible HTTP API directly (`src/llm/http-client.ts`), so there is no LiteLLM or vendor client library in the code.
 

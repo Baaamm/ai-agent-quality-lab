@@ -75,7 +75,7 @@ describe("orchestrator", () => {
       route: "both",
     });
     const on = await (await system(ALL_ON)).createOrchestrator().run(q, { route: "both" });
-    expect(off.handoffs[0]?.payload).not.toContain("Kontext von");
+    expect(off.handoffs[0]?.payload).not.toContain("Context from");
     expect(on.handoffs[0]?.payload).toContain("Context from complaints");
   });
 

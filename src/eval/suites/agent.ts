@@ -20,10 +20,10 @@ function failureReasons(
 ): string[] {
   const reasons: string[] = [];
   if (!expect.statuses.includes(result.status)) {
-    reasons.push(`status=${result.status} (erwartet: ${expect.statuses.join("|")})`);
+    reasons.push(`status=${result.status} (expected: ${expect.statuses.join("|")})`);
   }
   if (result.steps > expect.maxSteps) {
-    reasons.push(`${result.steps} Schritte (max ${expect.maxSteps})`);
+    reasons.push(`${result.steps} steps (max ${expect.maxSteps})`);
   }
   for (const text of expect.mustContain ?? []) {
     if (!result.answer.includes(text)) {

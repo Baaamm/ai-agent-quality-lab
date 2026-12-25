@@ -94,7 +94,7 @@ if (existsSync(IMPROVED)) {
   writeFileSync(improvedFile, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-const runs = [await runOnce("weak", ".no-such-config.json")];
+const runs = [await runOnce("weak", "baseline")];
 if (existsSync(IMPROVED)) {
   runs.push(await runOnce("improved", improvedFile));
 } else {
