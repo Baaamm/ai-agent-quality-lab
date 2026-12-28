@@ -28,6 +28,79 @@ questions.json            invented customer messages with a label
 `make -C training pipeline` runs everything without the review. `make -C training pipeline-review` stops after the
 review import, `make -C training resume` continues after you are done.
 
+## Architecture and workflow
+
+**Architecture:** what talks to what. Everything runs on your machine. TypeScript prepares data and decides,
+Python trains, Label Studio and MLflow run in Docker, Ollama serves the model.
+
+```mermaid
+flowchart TB
+  subgraph inputs["Inputs"]
+    Q["questions.json<br/>invented messages + seed label"]
+    C["data/travelbot/cases.json<br/>travel bot test cases"]
+    S["understand.ts<br/>system prompt"]
+  end
+  subgraph ts["TypeScript: src/training"]
+    L["label<br/>rules, model and seed vote"]
+    D["data<br/>leak check, split"]
+    E["eval<br/>4 contenders + gate"]
+  end
+  LS[("Label Studio<br/>review")]
+  subgraph py["Python: training/python"]
+    T["train<br/>LoRA adapter"]
+    M["merge<br/>adapter + base model"]
+    P["predict<br/>answers in Python"]
+  end
+  ML[("MLflow<br/>runs and metrics")]
+  O["Ollama<br/>travelbot-intent"]
+  B["Travel bot<br/>TRAVELBOT_PROVIDER=ollama"]
+  Q --> L
+  L -->|unclear| LS
+  LS -->|your decision| D
+  L -->|agreed| D
+  C -->|test set| D
+  S -->|same prompt| D
+  D -->|train, val| T
+  T --> M
+  M --> P
+  M --> O
+  T --> ML
+  P --> E
+  O --> E
+  C --> E
+  E --> ML
+  E -->|gate passed| B
+```
+
+**Workflow:** the order of the steps and who does what. The only manual part is the review.
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant CLI as pnpm training
+  participant LS as Label Studio
+  participant PY as Python
+  participant ML as MLflow
+  participant OL as Ollama
+  You->>CLI: make label
+  CLI->>CLI: rules, model and seed label vote
+  You->>CLI: make review-import
+  CLI->>LS: unclear messages, pre-filled
+  You->>LS: confirm or change
+  You->>CLI: make review-export
+  LS-->>CLI: your decisions
+  You->>CLI: make data
+  CLI-->>PY: train.jsonl and val.jsonl
+  You->>PY: make train
+  PY->>ML: settings, loss, adapter
+  You->>PY: make merge and make predict
+  You->>OL: make ollama
+  You->>CLI: make eval
+  CLI->>OL: test messages, 4 contenders
+  CLI->>CLI: gate decides
+  CLI->>ML: test accuracies
+```
+
 ## What was checked, and what was not
 
 | Part | Status |
