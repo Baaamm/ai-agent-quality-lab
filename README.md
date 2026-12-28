@@ -361,7 +361,8 @@ set is small and written together with the bot. The rule parser knows a few Engl
 
 `training/` holds a chain that labels questions with a human check in Label Studio, trains a small local model with
 LoRA, tracks the runs in MLflow and compares the result with the keyword rules, the untouched model and a few-shot
-prompt before it may be used. See `training/README.md` for the steps and for what has and has not been run.
+prompt before it may be used. See [`training/README.md`](training/README.md) for the steps and for what has and has not been run,
+[the architecture picture](training/docs/architecture.png) and [the decision records](training/docs/adr/README.md).
 
 ## Licenses
 
