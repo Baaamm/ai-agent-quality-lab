@@ -1,4 +1,5 @@
-# A pod next to the bot, without the bot's label. The gateway must not answer it: the pod has to fail.
+# A pod next to the bot, without the bot's label. The gateway must not answer it on the API port or on the
+# metrics port: the pod has to fail.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -21,7 +22,11 @@ spec:
         - node
         - -e
         - |
-          fetch("http://litellm.travelbot-gateway.svc:4000/health/readiness", { signal: AbortSignal.timeout(8000) })
+          const urls = [
+            "http://litellm.travelbot-gateway.svc:4000/health/readiness",
+            "http://litellm.travelbot-gateway.svc:4001/metrics/",
+          ];
+          Promise.any(urls.map((url) => fetch(url, { signal: AbortSignal.timeout(8000) })))
             .then(() => { console.log("reached the gateway, which must not happen"); process.exit(0); })
             .catch((error) => { console.error("blocked: " + String(error)); process.exit(2); });
       resources:

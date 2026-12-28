@@ -37,7 +37,8 @@ llm:
 # its model calls to the gateway, and only the gateway may reach api.groq.com. Why: deploy/docs/adr/0008.
 gateway:
   enabled: false
-  # Own namespace: Redis and Postgres come from Docker Hub, the registry policy of llm-eval-lab stays unchanged.
+  # Own namespace: Redis and Postgres come from Docker Hub, so the Kyverno registry rule for this namespace
+  # lists exactly these three images (deploy/policies/restrict-registries.yaml).
   namespace: travelbot-gateway
   image:
     repository: ghcr.io/berriai/litellm
@@ -68,3 +69,13 @@ gateway:
   timeoutSeconds: 30
   # An identical request (same model, messages and settings) is answered from Redis for this long.
   cacheTtlSeconds: 3600
+  # LiteLLM serves its metrics on a second port that needs no key. The pod carries the annotations that the
+  # Prometheus of this repo already uses for the bot, and a network policy lets only Prometheus reach the port.
+  # (The metrics on the API port need a key, so Prometheus would have to hold one.)
+  metrics:
+    enabled: true
+    port: 4001
+    prometheus:
+      namespace: monitoring
+      podLabels:
+        app.kubernetes.io/name: prometheus

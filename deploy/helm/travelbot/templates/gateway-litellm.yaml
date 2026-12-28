@@ -16,6 +16,12 @@ spec:
       annotations:
         # Rolls the pod when the configuration changes.
         checksum/config: {{ include (print $.Template.BasePath "/gateway-config.yaml") . | sha256sum }}
+        {{- if .Values.gateway.metrics.enabled }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.gateway.metrics.port | quote }}
+        # The trailing slash is the path that LiteLLM documents for this port.
+        prometheus.io/path: /metrics/
+        {{- end }}
     spec:
       automountServiceAccountToken: false
       # A Service called "redis" would otherwise set REDIS_PORT=tcp://..., which LiteLLM cannot read.
@@ -29,7 +35,11 @@ spec:
         - name: litellm
           image: "{{ .Values.gateway.image.repository }}:{{ required "gateway.image.tag is required when the gateway is enabled" .Values.gateway.image.tag }}@{{ required "gateway.image.digest is required when the gateway is enabled" .Values.gateway.image.digest }}"
           args: ["--config", "/etc/litellm/config.yaml", "--port", "4000", "--num_workers", "1"]
-          ports: [{ name: http, containerPort: 4000 }]
+          ports:
+            - { name: http, containerPort: 4000 }
+            {{- if .Values.gateway.metrics.enabled }}
+            - { name: metrics, containerPort: {{ .Values.gateway.metrics.port }} }
+            {{- end }}
           env:
             - name: LITELLM_MASTER_KEY
               valueFrom: { secretKeyRef: { name: {{ .Values.gateway.secretName }}, key: masterKey } }
@@ -51,6 +61,11 @@ spec:
             - { name: XDG_CACHE_HOME, value: /tmp/cache }
             - { name: NO_DOCS, value: "True" }
             - { name: NO_OPENAPI, value: "True" }
+            {{- if .Values.gateway.metrics.enabled }}
+            - { name: PROMETHEUS_METRICS_PORT, value: {{ .Values.gateway.metrics.port | quote }} }
+            # LiteLLM keeps the metric files here. The directory is on the writable volume.
+            - { name: PROMETHEUS_MULTIPROC_DIR, value: /tmp/prometheus }
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -78,5 +93,9 @@ metadata:
   namespace: {{ .Values.gateway.namespace }}
 spec:
   selector: { app.kubernetes.io/name: litellm }
-  ports: [{ name: http, port: 4000, targetPort: http }]
+  ports:
+    - { name: http, port: 4000, targetPort: http }
+    {{- if .Values.gateway.metrics.enabled }}
+    - { name: metrics, port: {{ .Values.gateway.metrics.port }}, targetPort: metrics }
+    {{- end }}
 {{- end }}

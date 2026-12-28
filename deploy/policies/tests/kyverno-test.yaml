@@ -401,3 +401,339 @@ results:
   - bad-registry
   kind: Pod
   result: fail
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-litellm
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-redis
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-postgres
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-bad-registry
+  kind: Pod
+  result: fail
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: fail
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-bad-latest
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: fail
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-bad-root
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: require-image-tag
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass
+- policy: disallow-latest-tag
+  rule: validate-image-tag
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass
+- policy: require-resources
+  rule: require-requests-and-limits
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: fail
+- policy: pod-security
+  rule: run-as-non-root
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: no-privilege-escalation
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: read-only-root-filesystem
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass
+- policy: pod-security
+  rule: drop-all-capabilities
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass
+- policy: restrict-registries
+  rule: allowed-registries-gateway
+  resources:
+  - gateway-bad-no-resources
+  kind: Pod
+  result: pass

@@ -1,8 +1,8 @@
 "use strict";
 // A tiny OpenAI compatible server for the gateway test. It answers every chat request with the same
-// intent, counts the calls per model and can be told to fail for the primary model.
-//   GET  /stats    -> the call counts and the failure switch
-//   POST /control  -> {"failPrimary": true|false, "reset": true}
+// intent, counts the calls per model and can be told to fail for the primary and the backup model.
+//   GET  /stats    -> the call counts and the failure switches
+//   POST /control  -> {"failPrimary": true|false, "failBackup": true|false, "reset": true}
 //   POST /v1/chat/completions
 const http = require("node:http");
 
@@ -11,7 +11,7 @@ const PRIMARY = "fake-primary";
 const BACKUP = "fake-backup";
 const ANSWER = JSON.stringify({ intent: "search" });
 
-const state = { calls: { [PRIMARY]: 0, [BACKUP]: 0 }, failPrimary: false };
+const state = { calls: { [PRIMARY]: 0, [BACKUP]: 0 }, failPrimary: false, failBackup: false };
 
 function sendJson(response, status, body) {
   response.writeHead(status, { "content-type": "application/json" });
@@ -47,10 +47,17 @@ function applyControl(body) {
   if (typeof body.failPrimary === "boolean") {
     state.failPrimary = body.failPrimary;
   }
+  if (typeof body.failBackup === "boolean") {
+    state.failBackup = body.failBackup;
+  }
   if (body.reset === true) {
     state.calls[PRIMARY] = 0;
     state.calls[BACKUP] = 0;
   }
+}
+
+function isSwitchedOff(model) {
+  return (model === PRIMARY && state.failPrimary) || (model === BACKUP && state.failBackup);
 }
 
 async function handleChat(request, response) {
@@ -58,9 +65,9 @@ async function handleChat(request, response) {
   if (model in state.calls) {
     state.calls[model] += 1;
   }
-  if (model === PRIMARY && state.failPrimary) {
+  if (isSwitchedOff(model)) {
     sendJson(response, 500, {
-      error: { message: "the primary model is switched off", type: "server_error" },
+      error: { message: `the model ${model} is switched off`, type: "server_error" },
     });
     return;
   }

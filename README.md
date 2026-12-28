@@ -346,7 +346,7 @@ pnpm travelbot optimize      # writes reports/travelbot-proposal.json
   with its digest. Argo CD rolls out after that merge.
 - **Kubernetes:** `make -C deploy travelbot-deploy` or `deploy/argocd/travelbot.yaml`. The image is the same
   as for the lab, so the existing scan, SBOM and signing steps cover it.
-- **LLM gateway (optional):** a LiteLLM gateway can sit between the bot and Groq. It holds the provider key, gives the bot a virtual key with a limit, caches identical requests and falls back to a backup model. Off by default, not yet run in a cluster; the workflow `travelbot-gateway` is ready to test it with a fake provider. See [`deploy/README.md`](deploy/README.md#llm-gateway) and [ADR 0008](deploy/docs/adr/0008-litellm-as-llm-gateway.md).
+- **LLM gateway (optional):** a LiteLLM gateway can sit between the bot and Groq. It holds the provider key, gives the bot a virtual key with a limit, caches identical requests and falls back to a backup model. It has its own metrics port for Prometheus with five alerts and is covered by the Kyverno policies. Off by default, not yet run in a cluster; the workflow `travelbot-gateway` is ready to test it with a fake provider. See [`deploy/README.md`](deploy/README.md#llm-gateway) and [ADR 0008](deploy/docs/adr/0008-litellm-as-llm-gateway.md).
 
 ### Rules compared with a model
 

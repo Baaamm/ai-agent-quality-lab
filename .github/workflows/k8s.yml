@@ -142,6 +142,12 @@ jobs:
         run: |
           helm template llm-eval-lab deploy/helm/llm-eval-lab -n llm-eval-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
           kyverno apply deploy/policies/*.yaml --resource "$RUNNER_TEMP/rendered.yaml"
+      - name: The rendered LLM gateway must satisfy every policy
+        run: |
+          helm template travelbot deploy/helm/travelbot -n llm-eval-lab \
+            --set gateway.enabled=true --set gateway.image.tag=ci \
+            --set gateway.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > "$RUNNER_TEMP/travelbot-gateway.yaml"
+          kyverno apply deploy/policies/*.yaml --resource "$RUNNER_TEMP/travelbot-gateway.yaml"
 
   alerts:
     name: Prometheus alert rules

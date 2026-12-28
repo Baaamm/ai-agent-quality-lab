@@ -8,8 +8,9 @@ metadata:
     policies.kyverno.io/severity: high
     policies.kyverno.io/description: >-
       Images come only from the locally built name or from this project's GitHub
-      container registry. Signature checks (Kyverno verifyImages with cosign) are the
-      next step, see deploy/README.md.
+      container registry. The gateway namespace is stricter: only the LiteLLM image and the
+      official Redis and Postgres images, so a pod from anywhere else is refused there.
+      Signature checks (Kyverno verifyImages with cosign) are the next step, see deploy/README.md.
 spec:
   background: true
   rules:
@@ -26,3 +27,16 @@ spec:
           spec:
             containers:
               - image: "llm-eval-lab:* | ghcr.io/*"
+    - name: allowed-registries-gateway
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [travelbot-gateway]
+      validate:
+        failureAction: Enforce
+        message: "The gateway namespace runs only ghcr.io/berriai/litellm, redis and postgres images."
+        pattern:
+          spec:
+            containers:
+              - image: "ghcr.io/berriai/litellm:* | redis:* | postgres:*"
