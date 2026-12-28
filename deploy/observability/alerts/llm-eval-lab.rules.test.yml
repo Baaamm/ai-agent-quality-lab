@@ -175,3 +175,125 @@ tests:
             exp_annotations:
               summary: "The evaluation reports critical or high findings"
               description: "2 serious findings for configuration abc."
+
+  - interval: 1m
+    name: a gateway that stops answering the scrape raises GatewayDown
+    input_series:
+      - series: 'up{job="kubernetes-pods", namespace="travelbot-gateway", pod="litellm-1"}'
+        values: "1 1 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: kubernetes-pods
+              namespace: travelbot-gateway
+              pod: litellm-1
+            exp_annotations:
+              summary: "The LLM gateway does not answer the metrics scrape"
+              description: "Pod litellm-1 has not answered for 2 minutes. The bot cannot reach its model."
+
+  - interval: 1m
+    name: no gateway alert while the gateway is not deployed
+    input_series:
+      - series: 'up{job="kubernetes-pods", namespace="llm-eval-lab", pod="app-1"}'
+        values: "1+0x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GatewayDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: GatewayFallbackActive
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: GatewayErrorRate
+        exp_alerts: []
+
+  - interval: 1m
+    name: a backup model that keeps answering is a warning
+    input_series:
+      - series: 'litellm_deployment_successful_fallbacks_total{requested_model="qwen/qwen3.8-27b", fallback_model="backup-1"}'
+        values: "0+3x15"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: GatewayFallbackActive
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: GatewayFallbackActive
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The gateway answers from a backup model"
+              description: "The primary model keeps failing. Check the provider limits and status."
+
+  - interval: 1m
+    name: a failed fallback is critical
+    input_series:
+      - series: 'litellm_deployment_failed_fallbacks_total{requested_model="qwen/qwen3.8-27b", fallback_model="backup-1"}'
+        values: "0+1x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GatewayFallbackFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "The gateway fails even after trying the backup models"
+              description: "Requests end in an error. The bot falls back to its rules."
+
+  - interval: 1m
+    name: the gateway error rate fires above five percent only
+    input_series:
+      - series: 'litellm_proxy_total_requests_metric_total{status_code="200"}'
+        values: "0+90x15"
+      - series: 'litellm_proxy_failed_requests_metric_total{exception_status="500"}'
+        values: "0+10x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GatewayErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "More than 5 percent of gateway requests fail"
+              description: "The share of failed requests over the last 5 minutes is 11.11%."
+
+  - interval: 1m
+    name: a healthy gateway raises no alert
+    input_series:
+      - series: 'litellm_proxy_total_requests_metric_total{status_code="200"}'
+        values: "0+60x15"
+      - series: 'litellm_proxy_failed_requests_metric_total{exception_status="500"}'
+        values: "0+1x15"
+      - series: 'litellm_request_total_latency_metric_bucket{le="1"}'
+        values: "0+60x15"
+      - series: 'litellm_request_total_latency_metric_bucket{le="+Inf"}'
+        values: "0+60x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GatewayErrorRate
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: GatewaySlow
+        exp_alerts: []
+
+  - interval: 1m
+    name: slow model calls fire GatewaySlow
+    input_series:
+      - series: 'litellm_request_total_latency_metric_bucket{le="1"}'
+        values: "0+0x20"
+      - series: 'litellm_request_total_latency_metric_bucket{le="10"}'
+        values: "0+10x20"
+      - series: 'litellm_request_total_latency_metric_bucket{le="+Inf"}'
+        values: "0+10x20"
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: GatewaySlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The gateway is slow"
+              description: "95th percentile of a model call is above 5 seconds."

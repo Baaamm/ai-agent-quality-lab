@@ -12,6 +12,17 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Release.Namespace }} } }
           podSelector: { matchLabels: { app.kubernetes.io/name: travelbot } }
       ports: [{ protocol: TCP, port: 4000 }]
+    {{- if .Values.gateway.metrics.enabled }}
+    # The metrics port has no key. Only Prometheus may reach it.
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.gateway.metrics.prometheus.namespace }} } }
+          podSelector:
+            matchLabels:
+              {{- range $label, $value := .Values.gateway.metrics.prometheus.podLabels }}
+              {{ $label }}: {{ $value | quote }}
+              {{- end }}
+      ports: [{ protocol: TCP, port: {{ .Values.gateway.metrics.port }} }]
+    {{- end }}
   egress:
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }

@@ -1,0 +1,23 @@
+# A pod that Kyverno must reject in the gateway namespace. It passes the built-in Pod Security Admission
+# (restricted), so a rejection can only come from the Kyverno policies: the image is not one of the three
+# images that the namespace allows, and the pod has no resource requests or limits.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gateway-bad-pod
+  namespace: travelbot-gateway
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: docker.io/library/busybox:1.37
+      command: ["sleep", "60"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

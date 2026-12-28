@@ -26,6 +26,9 @@ policy-test: ## Policy unit tests, no cluster needed
 	helm template llm-eval-lab helm/llm-eval-lab -n llm-eval-lab -f helm/values/kind.yaml > /tmp/rendered.yaml
 	kyverno apply policies/*.yaml --resource /tmp/rendered.yaml
 	kubeconform -strict -summary /tmp/rendered.yaml
+	helm template travelbot helm/travelbot -n llm-eval-lab --set gateway.enabled=true --set gateway.image.tag=ci \
+	  --set gateway.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > /tmp/rendered-gateway.yaml
+	kyverno apply policies/*.yaml --resource /tmp/rendered-gateway.yaml
 
 cluster: ## kind + Cilium + Kyverno + Argo CD + logging + Prometheus (about 10 minutes)
 	tofu -chdir=infra/stacks/cluster init

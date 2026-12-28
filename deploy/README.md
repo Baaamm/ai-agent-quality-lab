@@ -115,7 +115,7 @@ so the second test is the one that matters.
 ### Test it in a runner
 
 The workflow `travelbot-gateway` does the whole round on a free GitHub runner, with no Groq key: it builds the bot
-image, creates a kind cluster with Cilium, starts a **fake model provider** (a small Node script that counts its
+image, creates a kind cluster with Cilium, installs Kyverno with the policies and Prometheus, starts a **fake model provider** (a small Node script that counts its
 calls and can be switched to fail), deploys the bot and the gateway with `ci/gateway-test/values.yaml`, gives the bot
 its virtual key and runs `gateway/test.sh`. Start it from the Actions tab (input: the LiteLLM tag, default v1.114.2)
 or let it run on changes to the chart. It also looks up the **digest** of the image and checks its signature, and
@@ -127,14 +127,30 @@ prints both in the job summary, so a green run hands you the digest for `helm/tr
 | The same request twice: the provider counts one call | The cache works |
 | Primary model switched to fail: the request still succeeds, the backup counted a call | The fallback works (and which of the two `fallbacks` places in the LiteLLM config wins) |
 | A key with a limit of one request a minute: second request gets 429 | Virtual keys and limits work |
-| A pod without the bot's label fails to reach the gateway | The network rule holds |
+| A pod without the bot's label fails to reach the gateway on port 4000 or 4001 | The network rule holds, also for the metrics port |
+| Primary and backup model both switched to fail: the request fails | The error path works that the alerts watch |
+| The metrics port exports the counters the alert rules use (requests, failed requests, fallbacks, latency) | The metric names in the rules are right |
+| Prometheus reports the gateway target as up | Prometheus finds the gateway through the pod annotations and can reach it |
+| A pod with a foreign image in the gateway namespace is refused | Kyverno covers the gateway namespace |
 
 You can run the same steps by hand on your own kind cluster: apply `ci/gateway-test/fake-llm.yaml`, create the
 ConfigMap `fake-llm-script` from `ci/gateway-test/fake-llm.js`, deploy the chart with the test values plus the image
 tag and digest, run `make travelbot-gateway-key`, then `gateway/test.sh` (needs `kubectl`, `curl` and `jq`).
 
-The metrics callback is on, but Prometheus does not scrape it yet: the endpoint needs a key, which the annotation
-based scrape of this cluster cannot send.
+### Metrics and alerts
+
+LiteLLM serves its metrics on a **second port, 4001**, that needs no key (the metrics on the API port need one, and
+that stays so). Only that port is annotated for Prometheus, which finds the pod the same way it finds the bot, so
+the Prometheus configuration did not change. A network policy lets only Prometheus (namespace `monitoring`) reach
+port 4001, so the bot cannot read the metrics. The five gateway alerts are in the alert section below. They use the
+metric names from the LiteLLM documentation, and the test checks that a running gateway exports them.
+
+### Policies
+
+The Kyverno policies cover the gateway namespace too. Pods there need a fixed image tag, requests and limits and the
+hardened settings, and the registry rule allows exactly `ghcr.io/berriai/litellm`, `redis` and `postgres`. The check
+runs three ways: the unit tests (good and bad gateway pods), the rendered chart against all rules, and in the runner
+test, where Kyverno is installed and has to refuse a pod with a foreign image.
 
 ## Security controls
 
@@ -142,7 +158,7 @@ based scrape of this cluster cannot send.
 | --- | --- | --- |
 | Pod hardening | chart `values.yaml` | non-root (uid 1000), no privilege escalation, read-only root file system, all capabilities dropped, seccomp `RuntimeDefault`, no service account token |
 | Input validation | `values.schema.json` | the chart refuses the `latest` tag, missing resources and bad ports before anything reaches the cluster |
-| Admission policies | `policies/` | fixed image tag, allowed registries, requests and limits, the pod hardening above. Mode `Enforce`, so a violating pod is not created |
+| Admission policies | `policies/` | fixed image tag, allowed registries, requests and limits, the pod hardening above. Mode `Enforce`, so a violating pod is not created. They cover `llm-eval-lab` and the gateway namespace `travelbot-gateway`, where only the LiteLLM, Redis and Postgres images are allowed |
 | Pod Security Admission | `ci/namespace.yaml` | `restricted` profile as a second, built-in line of defence |
 | Network segmentation | chart `networkpolicy.yaml` | default deny in and out, DNS egress only, ingress to the app only from client pods and from Prometheus |
 | Policy as code in CI | `k8s.yml` | the same rules run as unit tests, against the rendered chart and against a live cluster |
@@ -173,11 +189,15 @@ the platform from `make cluster` (Cilium, Kyverno, logging, Prometheus), so they
 
 ## Alerts
 
-`observability/alerts/llm-eval-lab.rules.yml` has two groups, unit-tested with `promtool test rules` (9 tests).
+`observability/alerts/llm-eval-lab.rules.yml` has four groups, unit-tested with `promtool test rules` (16 tests).
 OpenTofu loads the same file into Prometheus unchanged.
 
 **Operations**, from the application's `/metrics`: a pod stops answering the scrape, the kill switch is engaged,
 more than 5 percent of requests fail, the 95th percentile of `/ask` is above 2 seconds.
+
+**Gateway**, from the LiteLLM metrics (see the gateway section): the gateway stops answering the scrape, a backup
+model keeps answering (the primary fails), requests fail even after the fallback, more than 5 percent of requests
+fail, the 95th percentile of a model call is above 5 seconds. They stay silent while the gateway is not deployed.
 
 **Quality**, from a scheduled evaluation: the CronJob `llm-eval-lab-eval` (every six hours) runs
 `cli eval-metrics`, which evaluates the deployed configuration against all suites and pushes the scores to the
@@ -260,10 +280,11 @@ the second run changes anything. Details, limits and the lock-out warning are in
 
 | Check | Status |
 | --- | --- |
-| Kyverno CLI tests: 65 expectations on good and bad pods | **passed** (Kyverno CLI 1.14.4) |
+| Kyverno CLI tests: 121 expectations on good and bad pods (65 for the app namespace, 56 for the gateway namespace) | **passed** (Kyverno CLI 1.14.4) |
+| The rendered LLM gateway (LiteLLM, Redis, Postgres) against all policies: 32 passed, 0 failed. With the Redis image changed to a foreign one, the registry rule refuses it | **passed** (Kyverno CLI 1.14.4) |
 | Rendered chart against all policies, kubeconform schema check, kube-linter | **passed** (rendered with a small own renderer for the used template subset, see below) |
 | Chart `values.schema.json`: defaults accepted, `latest` tag rejected | **passed** (JSON Schema, Python) |
-| Alert rules: `promtool check rules` (12 rules) and 9 unit tests | **passed** (promtool 3.5.0) |
+| Alert rules: `promtool check rules` (19 rules) and 16 unit tests, among them the five gateway alerts | **passed** (promtool 3.5.0) |
 | `eval-metrics` command: offline run (under one second), unit tests for the Prometheus text and the push | **passed** |
 | yamllint (strict), actionlint with shellcheck, tflint, `tofu fmt`, `make -n` | **passed** |
 | App with the cluster config: `/health`, `/ask`, `/metrics`; unit test for metrics; full test suite | **passed** locally |
@@ -277,8 +298,8 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | Trivy | **not run** |
 | kind, Cilium, Kyverno in the cluster, Argo CD, logging, Prometheus, Falco | **not run** |
 | LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
-| LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, failure switch), test values rendered and schema-checked | **passed** |
-| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule (`travelbot-gateway` workflow) | **not run**: the image registry is not reachable from the sandbox, and GitHub Actions minutes were used up. This is the first thing to run |
+| LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, both failure switches), the metric and Prometheus helper functions against local stand-ins, test values rendered and schema-checked | **passed** |
+| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry is not reachable from the sandbox, and GitHub Actions minutes were used up. This is the first thing to run |
 | Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
 
 The own renderer is a test aid in the sandbox only (about 100 lines, not part of the repository). It is not Helm, so

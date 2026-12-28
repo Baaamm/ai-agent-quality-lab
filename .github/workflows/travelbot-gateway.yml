@@ -4,6 +4,8 @@ name: travelbot-gateway
 # fake server inside the cluster, so no Groq key and no credentials are needed. The run checks that the bot reaches
 # the provider through the gateway, that identical requests come from the cache, that a failing primary model falls
 # back to the backup, that a key limit holds and that a pod without the bot's label cannot reach the gateway.
+# Kyverno and Prometheus run in the cluster too: the test checks that Kyverno admits the gateway pods and refuses
+# a foreign image in the gateway namespace, and that Prometheus finds and scrapes the gateway.
 #
 # It also looks up the digest of the LiteLLM image and verifies its signature. The digest is printed in the job
 # summary: copy it into deploy/helm/travelbot/gateway.yaml to switch the gateway on for real.
@@ -32,6 +34,8 @@ env:
   HELM_VERSION: "v3.19.0"
   # Keep in step with .github/workflows/k8s.yml.
   CILIUM_VERSION: "1.18.1"
+  KYVERNO_CHART_VERSION: "3.4.4"
+  PROMETHEUS_CHART_VERSION: "31.3.1"
 
 jobs:
   gateway:
@@ -92,6 +96,23 @@ jobs:
       - name: Load the bot image into the cluster
         run: kind load docker-image llm-eval-lab:local --name gateway
 
+      - name: Install Kyverno and apply the policies
+        run: |
+          helm repo add kyverno https://kyverno.github.io/kyverno/
+          helm install kyverno kyverno/kyverno --version "$KYVERNO_CHART_VERSION" \
+            --namespace kyverno --create-namespace --wait --timeout 8m
+          kubectl apply -f deploy/policies/disallow-latest-tag.yaml \
+            -f deploy/policies/require-resources.yaml \
+            -f deploy/policies/pod-security.yaml \
+            -f deploy/policies/restrict-registries.yaml
+          kubectl wait --for=condition=Ready clusterpolicy --all --timeout=2m
+
+      - name: Install Prometheus
+        run: |
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm install prometheus prometheus-community/prometheus --version "$PROMETHEUS_CHART_VERSION" \
+            --namespace monitoring --create-namespace -f deploy/observability/prometheus-values.yaml --wait --timeout 8m
+
       - name: Namespaces and secrets
         run: |
           kubectl apply -f deploy/ci/namespace.yaml
@@ -130,6 +151,8 @@ jobs:
         run: |
           kubectl get pods -A -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
+          kubectl -n kyverno logs deployment/kyverno-admission-controller --tail=40 || true
+          kubectl -n monitoring logs deployment/prometheus-server -c prometheus-server --tail=40 || true
           for target in travelbot-gateway/deployment/litellm travelbot-gateway/deployment/redis \
             llm-eval-lab/deployment/travelbot fake-llm/deployment/fake-llm; do
             echo "::group::logs of ${target}"
