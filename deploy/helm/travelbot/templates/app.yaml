@@ -36,10 +36,16 @@ spec:
             - { name: TRAVELBOT_HOST, value: "0.0.0.0" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName }}, key: url } }
-            {{- if eq .Values.llm.provider "groq" }}
+            {{- if or (eq .Values.llm.provider "groq") .Values.gateway.enabled }}
             - { name: TRAVELBOT_PROVIDER, value: groq }
             - name: GROQ_API_KEY
               valueFrom: { secretKeyRef: { name: {{ .Values.llm.secretName }}, key: apiKey } }
+            {{- end }}
+            {{- if .Values.gateway.enabled }}
+            # The bot speaks the Groq (OpenAI compatible) protocol, so the gateway takes the place of Groq.
+            # The key is then a virtual key of the gateway, not the Groq key.
+            - { name: GROQ_BASE_URL, value: "http://litellm.{{ .Values.gateway.namespace }}.svc:4000/v1" }
+            - { name: GROQ_MODEL, value: {{ .Values.gateway.primary.name | quote }} }
             {{- end }}
             {{- if .Values.langfuse.baseUrl }}
             - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }

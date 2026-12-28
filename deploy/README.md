@@ -29,14 +29,16 @@ deploy/
   policies/          Kyverno ClusterPolicies and their CLI tests; supply-chain/ holds the signature policy
   observability/     Helm values for logging and metrics; alerts/ holds the Prometheus rules and their tests
   ansible/           Host hardening for Linux servers: role, playbooks, verification (own README)
+  gateway/           Scripts for the LLM gateway: its Secret, a virtual key for the bot, test.sh
   docs/adr/          Architecture decision records
   tests/chainsaw/    Post-deploy tests (Chainsaw): what the cluster must look like and how it must behave
-  ci/                kind config, namespace, a bad pod that must be rejected
+  ci/                kind config, namespace, a bad pod that must be rejected; gateway-test/ (fake provider, values)
   Makefile           Local shortcuts
 .github/workflows/
   k8s.yml            lint, chart, policies, alerts, OpenTofu, kind cluster with Chainsaw tests
   ansible.yml        ansible-lint, apply the role to a fresh runner twice (idempotence), verify
   image.yml          publish, scan, sign (cosign) and SBOM
+  travelbot-gateway.yml  the LLM gateway in a kind cluster with a fake provider (run by hand or on chart changes)
 .yamllint.yaml  .editorconfig  .pre-commit-config.yaml
 ```
 
@@ -73,6 +75,66 @@ one runner: cluster, platform with Prometheus, Argo CD, then Langfuse and Grafan
 `observability`, random secrets from `monitoring/secrets.sh`), questions, alarm, proposal. Volumes live as long as
 the cluster; there are no backups. The pictures are in the
 [main README](../README.md#architecture).
+
+## LLM gateway
+
+![Architecture of the LLM gateway](docs/gateway-architecture.png)
+
+The travel bot can send its model calls through a LiteLLM gateway instead of calling Groq itself. The gateway holds
+the real Groq key, gives the bot a virtual key with a request limit, answers identical requests from a Redis cache,
+falls back to a backup model when a call fails and counts tokens and spend. The bot needs no code change: the chart
+points `GROQ_BASE_URL` at the gateway. Why this design and what it costs is in
+[ADR 0008](docs/adr/0008-litellm-as-llm-gateway.md).
+
+![Path of one request through the gateway](docs/gateway-request-path.png)
+
+The gateway is **off by default**, and the chart renders exactly as before without it. It has no default image,
+because the gateway holds the provider key and LiteLLM had supply-chain incidents in March and October 2026. You pin a release
+yourself. Each step is one command:
+
+1. Choose a release in the LiteLLM release list. It must be a fixed one (see the supply chain section of
+   [ADR 0008](docs/adr/0008-litellm-as-llm-gateway.md): at least 1.114.1 on the 1.114 line, or the fixed patch of
+   another line), never a compromised one (1.82.7, 1.82.8, 1.107.0), and preferably a few days old. Read its notes
+   and the current security advisories first. The chart's `gateway.yaml` already names v1.114.2; steps 2 to 4 are what is left.
+2. Look up the digest of that image with `crane digest ghcr.io/berriai/litellm:<tag>`.
+3. Verify the signature. The release notes give the exact `cosign verify` command, which uses the public key of a
+   pinned commit. Run it against `ghcr.io/berriai/litellm@sha256:<digest>`. This shows the image came from
+   LiteLLM's pipeline. It would not have stopped the October 2026 release, which that pipeline signed itself.
+4. Put the tag and the digest into `helm/travelbot/gateway.yaml` and set `enabled: true`. Argo CD reads this file.
+5. Put your Groq key in the environment: `export GROQ_API_KEY=<your key>`.
+6. Create the Secret of the gateway, with random keys for everything else: `make -C deploy travelbot-gateway-secrets`.
+7. Roll out: `TRAVELBOT_VALUES="-f helm/travelbot/gateway.yaml" make -C deploy travelbot-deploy`.
+8. Create the virtual key of the bot and restart it: `make -C deploy travelbot-gateway-key` (needs `jq`).
+
+Then test the two promises of the gateway. Send the same request twice through
+`kubectl -n travelbot-gateway port-forward svc/litellm 4000:4000`; the answer of the second call carries a cache key
+header. Then block the primary model (set a wrong name in `gateway.primary.model`) and check that the backup model
+answers. The config keys come from the LiteLLM documentation, and the documentation shows `fallbacks` in two places,
+so the second test is the one that matters.
+
+### Test it in a runner
+
+The workflow `travelbot-gateway` does the whole round on a free GitHub runner, with no Groq key: it builds the bot
+image, creates a kind cluster with Cilium, starts a **fake model provider** (a small Node script that counts its
+calls and can be switched to fail), deploys the bot and the gateway with `ci/gateway-test/values.yaml`, gives the bot
+its virtual key and runs `gateway/test.sh`. Start it from the Actions tab (input: the LiteLLM tag, default v1.114.2)
+or let it run on changes to the chart. It also looks up the **digest** of the image and checks its signature, and
+prints both in the job summary, so a green run hands you the digest for `helm/travelbot/gateway.yaml`.
+
+| Check in `gateway/test.sh` | What it proves |
+| --- | --- |
+| The bot answers a chat message and the fake provider counted a call | The bot reaches the provider through the gateway |
+| The same request twice: the provider counts one call | The cache works |
+| Primary model switched to fail: the request still succeeds, the backup counted a call | The fallback works (and which of the two `fallbacks` places in the LiteLLM config wins) |
+| A key with a limit of one request a minute: second request gets 429 | Virtual keys and limits work |
+| A pod without the bot's label fails to reach the gateway | The network rule holds |
+
+You can run the same steps by hand on your own kind cluster: apply `ci/gateway-test/fake-llm.yaml`, create the
+ConfigMap `fake-llm-script` from `ci/gateway-test/fake-llm.js`, deploy the chart with the test values plus the image
+tag and digest, run `make travelbot-gateway-key`, then `gateway/test.sh` (needs `kubectl`, `curl` and `jq`).
+
+The metrics callback is on, but Prometheus does not scrape it yet: the endpoint needs a key, which the annotation
+based scrape of this cluster cannot send.
 
 ## Security controls
 
@@ -214,6 +276,9 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | `tofu init`, `tofu validate`, `tofu test` | **not run**: the provider registry is not reachable from the sandbox |
 | Trivy | **not run** |
 | kind, Cilium, Kyverno in the cluster, Argo CD, logging, Prometheus, Falco | **not run** |
+| LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
+| LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, failure switch), test values rendered and schema-checked | **passed** |
+| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule (`travelbot-gateway` workflow) | **not run**: the image registry is not reachable from the sandbox, and GitHub Actions minutes were used up. This is the first thing to run |
 | Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
 
 The own renderer is a test aid in the sandbox only (about 100 lines, not part of the repository). It is not Helm, so

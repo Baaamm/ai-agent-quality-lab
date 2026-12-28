@@ -32,3 +32,39 @@ langfuse:
 llm:
   provider: ""
   secretName: travelbot-llm
+
+# LLM gateway (LiteLLM) between the bot and the model provider. Off by default. When on, the bot sends
+# its model calls to the gateway, and only the gateway may reach api.groq.com. Why: deploy/docs/adr/0008.
+gateway:
+  enabled: false
+  # Own namespace: Redis and Postgres come from Docker Hub, the registry policy of llm-eval-lab stays unchanged.
+  namespace: travelbot-gateway
+  image:
+    repository: ghcr.io/berriai/litellm
+    # No default on purpose. Pick a release you have checked, verify its signature and pin its digest.
+    # The chart refuses to render without both. Steps: deploy/README.md, section "LLM gateway".
+    tag: ""
+    digest: ""
+  redis:
+    image: redis:7.4-alpine
+  postgres:
+    image: postgres:17-alpine
+    storage: 1Gi
+  # Secret in the gateway namespace with the keys masterKey, saltKey, groqApiKey, redisPassword,
+  # postgresPassword and databaseUrl. Created by: make -C deploy travelbot-gateway-secrets
+  secretName: travelbot-gateway
+  # The model name the bot sends (GROQ_MODEL). Keep it equal to the real model name: the bot adds settings
+  # for some models (for example no reasoning on qwen/) by looking at that name.
+  # If a call to "model" fails, the gateway tries the backups in order.
+  primary:
+    name: qwen/qwen3.8-27b
+    model: groq/qwen/qwen3.8-27b
+  backups:
+    - name: backup-1
+      model: groq/openai/gpt-oss-20b
+  # Each model may also have "apiBase", the URL of an OpenAI compatible server. Only the gateway test uses it,
+  # to put a fake provider in place of Groq (deploy/ci/gateway-test/values.yaml).
+  retries: 2
+  timeoutSeconds: 30
+  # An identical request (same model, messages and settings) is answered from Redis for this long.
+  cacheTtlSeconds: 3600

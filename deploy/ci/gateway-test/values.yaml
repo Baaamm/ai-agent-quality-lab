@@ -1,0 +1,12 @@
+# Chart values of the gateway test: the gateway is on, and both models are the fake provider.
+# The image tag and digest are not here. The workflow looks them up and passes them in.
+gateway:
+  enabled: true
+  primary:
+    name: qwen/qwen3.8-27b
+    model: openai/fake-primary
+    apiBase: http://fake-llm.fake-llm.svc:8080/v1
+  backups:
+    - name: backup-1
+      model: openai/fake-backup
+      apiBase: http://fake-llm.fake-llm.svc:8080/v1

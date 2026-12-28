@@ -1,0 +1,139 @@
+name: travelbot-gateway
+
+# Tests the optional LLM gateway (LiteLLM) in a throwaway kind cluster on a free runner. The model provider is a
+# fake server inside the cluster, so no Groq key and no credentials are needed. The run checks that the bot reaches
+# the provider through the gateway, that identical requests come from the cache, that a failing primary model falls
+# back to the backup, that a key limit holds and that a pod without the bot's label cannot reach the gateway.
+#
+# It also looks up the digest of the LiteLLM image and verifies its signature. The digest is printed in the job
+# summary: copy it into deploy/helm/travelbot/gateway.yaml to switch the gateway on for real.
+on:
+  workflow_dispatch:
+    inputs:
+      litellm_tag:
+        description: "LiteLLM image tag to test (check the release notes and the security advisories first)"
+        type: string
+        default: v1.114.2
+  pull_request:
+    paths:
+      - ".github/workflows/travelbot-gateway.yml"
+      - "deploy/helm/travelbot/**"
+      - "deploy/gateway/**"
+      - "deploy/ci/gateway-test/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: travelbot-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: "v3.19.0"
+  # Keep in step with .github/workflows/k8s.yml.
+  CILIUM_VERSION: "1.18.1"
+
+jobs:
+  gateway:
+    name: Gateway in a kind cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LITELLM_TAG: ${{ inputs.litellm_tag || 'v1.114.2' }}
+      # The signature identity from the LiteLLM release notes (keyless cosign).
+      COSIGN_IDENTITY: https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main
+      COSIGN_ISSUER: https://token.actions.githubusercontent.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Look up the digest of the LiteLLM image and verify its signature
+        run: |
+          set -euo pipefail
+          image="ghcr.io/berriai/litellm:${LITELLM_TAG}"
+          digest="$(docker buildx imagetools inspect "$image" | awk '/^Digest:/ {print $2; exit}')"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::could not read the digest of ${image}"; exit 1
+          fi
+          cosign verify \
+            --certificate-identity "$COSIGN_IDENTITY" \
+            --certificate-oidc-issuer "$COSIGN_ISSUER" \
+            "ghcr.io/berriai/litellm@${digest}" >/dev/null
+          echo "LITELLM_DIGEST=${digest}" >> "$GITHUB_ENV"
+          {
+            echo "### LiteLLM image"
+            echo "Tag \`${LITELLM_TAG}\` has the digest \`${digest}\`. Its signature verified."
+            echo "A signature shows the image came from LiteLLM's pipeline, not that it is safe. The October 2026"
+            echo "release was signed by that pipeline too. Read the release notes and the advisories before pinning."
+            echo "To switch the gateway on, put the tag and this digest into \`deploy/helm/travelbot/gateway.yaml\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the bot image
+        run: docker build -t llm-eval-lab:local .
+
+      - name: Install kind
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Create the cluster without a default CNI
+        run: kind create cluster --name gateway --config deploy/ci/kind-config.yaml --wait 0s
+
+      - name: Install Cilium (enforces the network policies)
+        run: |
+          helm repo add cilium https://helm.cilium.io/
+          helm install cilium cilium/cilium --version "$CILIUM_VERSION" \
+            --namespace kube-system --set operator.replicas=1 --set ipam.mode=kubernetes --wait --timeout 8m
+          kubectl wait --for=condition=Ready nodes --all --timeout=5m
+
+      - name: Load the bot image into the cluster
+        run: kind load docker-image llm-eval-lab:local --name gateway
+
+      - name: Namespaces and secrets
+        run: |
+          kubectl apply -f deploy/ci/namespace.yaml
+          make -C deploy travelbot-secrets
+          # The key is a dummy: the model provider of this test is the fake server, not Groq.
+          GROQ_API_KEY=dummy-key-for-the-fake-provider make -C deploy travelbot-gateway-secrets
+
+      - name: Start the fake model provider
+        run: |
+          kubectl apply -f deploy/ci/gateway-test/fake-llm.yaml
+          kubectl -n fake-llm create configmap fake-llm-script --from-file=deploy/ci/gateway-test/fake-llm.js
+          kubectl -n fake-llm rollout status deployment/fake-llm --timeout 3m
+
+      - name: Deploy the bot and the gateway
+        run: |
+          helm template travelbot deploy/helm/travelbot -n llm-eval-lab \
+            -f deploy/ci/gateway-test/values.yaml \
+            --set "gateway.image.tag=${LITELLM_TAG}" \
+            --set "gateway.image.digest=${LITELLM_DIGEST}" | kubectl apply -f -
+          kubectl -n travelbot-data rollout status statefulset/postgres --timeout 3m
+          kubectl -n travelbot-gateway rollout status statefulset/postgres --timeout 3m
+          kubectl -n travelbot-gateway rollout status deployment/redis --timeout 3m
+          # The first start applies the database migrations of LiteLLM, which takes a while.
+          kubectl -n travelbot-gateway rollout status deployment/litellm --timeout 8m
+
+      - name: Give the bot its virtual key
+        run: |
+          make -C deploy travelbot-gateway-key
+          kubectl -n llm-eval-lab rollout status deployment/travelbot --timeout 3m
+
+      - name: Test the gateway
+        run: deploy/gateway/test.sh
+
+      - name: State on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
+          for target in travelbot-gateway/deployment/litellm travelbot-gateway/deployment/redis \
+            llm-eval-lab/deployment/travelbot fake-llm/deployment/fake-llm; do
+            echo "::group::logs of ${target}"
+            kubectl -n "${target%%/*}" logs "${target#*/}" --tail=80 || true
+            echo "::endgroup::"
+          done
+          kubectl -n travelbot-gateway describe pods || true

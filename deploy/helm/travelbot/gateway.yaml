@@ -1,0 +1,12 @@
+# Read by Argo CD after release.yaml (see deploy/argocd/travelbot.yaml). Written by hand.
+# Chosen release: LiteLLM v1.114.2 (published 19 December 2026, after the fixes of 18 December).
+# The digest is empty on purpose, and the chart does not render the gateway without it. To finish:
+#   1. crane digest ghcr.io/berriai/litellm:v1.114.2
+#   2. verify the signature with the cosign command from the v1.114.2 release notes
+#   3. put the digest below and set enabled to true
+# Details: deploy/README.md, section "LLM gateway".
+gateway:
+  enabled: false
+  image:
+    tag: "v1.114.2"
+    digest: ""

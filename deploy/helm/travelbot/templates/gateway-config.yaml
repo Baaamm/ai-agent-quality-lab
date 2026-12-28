@@ -1,0 +1,54 @@
+{{- if .Values.gateway.enabled }}
+{{- $primary := .Values.gateway.primary }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: {{ .Values.gateway.namespace }}
+data:
+  config.yaml: |
+    # Every model name the bot may send is listed here. Keys and the Groq key come from environment variables.
+    model_list:
+      - model_name: {{ $primary.name | quote }}
+        litellm_params:
+          model: {{ $primary.model | quote }}
+          api_key: os.environ/GROQ_API_KEY
+          {{- with $primary.apiBase }}
+          api_base: {{ . | quote }}
+          {{- end }}
+      {{- range .Values.gateway.backups }}
+      - model_name: {{ .name | quote }}
+        litellm_params:
+          model: {{ .model | quote }}
+          api_key: os.environ/GROQ_API_KEY
+          {{- with .apiBase }}
+          api_base: {{ . | quote }}
+          {{- end }}
+      {{- end }}
+
+    # A failed call is tried again. If it still fails, the backups answer in the order of the list.
+    router_settings:
+      num_retries: {{ .Values.gateway.retries }}
+      timeout: {{ .Values.gateway.timeoutSeconds }}
+      fallbacks:
+        - {{ $primary.name | quote }}:
+            {{- range .Values.gateway.backups }}
+            - {{ .name | quote }}
+            {{- end }}
+
+    litellm_settings:
+      # The bot sends settings that only some models know. Unknown settings are dropped, not rejected.
+      drop_params: true
+      json_logs: true
+      callbacks: ["prometheus"]
+      # Redis host, port and password come from the environment. Only identical requests hit the cache.
+      cache: true
+      cache_params:
+        type: redis
+        ttl: {{ .Values.gateway.cacheTtlSeconds }}
+
+    general_settings:
+      master_key: os.environ/LITELLM_MASTER_KEY
+      database_url: os.environ/DATABASE_URL
+      disable_error_logs: true
+{{- end }}

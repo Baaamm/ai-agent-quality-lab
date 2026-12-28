@@ -14,7 +14,7 @@ spec:
       releaseName: travelbot
       # Appears with the first merged release pull request.
       ignoreMissingValueFiles: true
-      valueFiles: [release.yaml]
+      valueFiles: [release.yaml, gateway.yaml]
   destination:
     server: https://kubernetes.default.svc
     namespace: llm-eval-lab

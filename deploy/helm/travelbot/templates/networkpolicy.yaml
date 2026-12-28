@@ -20,6 +20,12 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.database.namespace }} } }
           podSelector: { matchLabels: { app.kubernetes.io/name: travelbot-postgres } }
       ports: [{ protocol: TCP, port: 5432 }]
+    {{- if .Values.gateway.enabled }}
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.gateway.namespace }} } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: litellm } }
+      ports: [{ protocol: TCP, port: 4000 }]
+    {{- end }}
     {{- if .Values.langfuse.namespace }}
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.langfuse.namespace }} } }

@@ -1,0 +1,87 @@
+"use strict";
+// A tiny OpenAI compatible server for the gateway test. It answers every chat request with the same
+// intent, counts the calls per model and can be told to fail for the primary model.
+//   GET  /stats    -> the call counts and the failure switch
+//   POST /control  -> {"failPrimary": true|false, "reset": true}
+//   POST /v1/chat/completions
+const http = require("node:http");
+
+const PORT = 8080;
+const PRIMARY = "fake-primary";
+const BACKUP = "fake-backup";
+const ANSWER = JSON.stringify({ intent: "search" });
+
+const state = { calls: { [PRIMARY]: 0, [BACKUP]: 0 }, failPrimary: false };
+
+function sendJson(response, status, body) {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+}
+
+function readJson(request) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+function chatCompletion(model) {
+  return {
+    id: `fake-${Date.now()}`,
+    object: "chat.completion",
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [{ index: 0, message: { role: "assistant", content: ANSWER }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+  };
+}
+
+function applyControl(body) {
+  if (typeof body.failPrimary === "boolean") {
+    state.failPrimary = body.failPrimary;
+  }
+  if (body.reset === true) {
+    state.calls[PRIMARY] = 0;
+    state.calls[BACKUP] = 0;
+  }
+}
+
+async function handleChat(request, response) {
+  const { model } = await readJson(request);
+  if (model in state.calls) {
+    state.calls[model] += 1;
+  }
+  if (model === PRIMARY && state.failPrimary) {
+    sendJson(response, 500, {
+      error: { message: "the primary model is switched off", type: "server_error" },
+    });
+    return;
+  }
+  sendJson(response, 200, chatCompletion(model));
+}
+
+const server = http.createServer(async (request, response) => {
+  if (request.method === "GET" && request.url === "/stats") {
+    sendJson(response, 200, state);
+    return;
+  }
+  if (request.method === "POST" && request.url === "/control") {
+    applyControl(await readJson(request));
+    sendJson(response, 200, state);
+    return;
+  }
+  if (request.method === "POST" && request.url === "/v1/chat/completions") {
+    await handleChat(request, response);
+    return;
+  }
+  sendJson(response, 404, { error: "not found" });
+});
+
+server.listen(PORT, "0.0.0.0", () => console.log(`fake provider on ${PORT}`));
