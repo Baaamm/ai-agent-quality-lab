@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Bot } from "./bot.js";
+import { mapWithLimit } from "./concurrency.js";
 import type { BotConfig } from "./config.js";
 import { rulesUnderstander, type Understander } from "./understand.js";
 
@@ -91,16 +92,17 @@ export async function runCase(
   };
 }
 
+/**
+ * Every case gets its own bot, so cases share nothing and may run side by side. The turns inside one
+ * case always run in order. The results keep the order of `cases`, whatever `concurrency` is.
+ */
 export async function evaluate(
   config: BotConfig,
   cases: readonly Case[],
   understand?: Understander,
+  concurrency = 1,
 ): Promise<CaseResult[]> {
-  const results: CaseResult[] = [];
-  for (const test of cases) {
-    results.push(await runCase(config, test, understand));
-  }
-  return results;
+  return mapWithLimit(cases, concurrency, (test) => runCase(config, test, understand));
 }
 
 export const passedCount = (results: readonly CaseResult[]) =>

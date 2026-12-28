@@ -357,6 +357,11 @@ only if the graph takes the expected path, with the expected text and number of 
 The model numbers have not been measured on these English cases yet. Run `pnpm travelbot eval model` with
 `TRAVELBOT_PROVIDER=groq` to get them; the free Groq plan limits requests per day, so it is not part of CI.
 
+Speed: `TRAVELBOT_CONCURRENCY=4 pnpm travelbot eval` runs up to four cases at the same time (default 1, maximum 32);
+the simulation uses the same setting for its questions. Cases share no state, because each one gets its own bot,
+and the turns inside a case always run in order. The test suite checks this by running the committed cases one by
+one, side by side and in reverse order. A free model plan has a request limit, so raise the value in small steps.
+
 Limits: without a model the loop only tunes word lists, so its scores say nothing about AI quality. The case
 set is small and written together with the bot. The rule parser knows a few English phrasings. One replica.
 

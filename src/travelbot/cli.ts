@@ -4,6 +4,7 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
 import { Bot } from "./bot.js";
+import { readConcurrency } from "./concurrency.js";
 import { type BotConfig, DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
 import {
   AdviceCasesSchema,
@@ -143,7 +144,12 @@ async function runEval(mode?: string): Promise<void> {
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
   const cases = readCases();
-  const results = await evaluate(config, cases, understand);
+  const results = await evaluate(
+    config,
+    cases,
+    understand,
+    readConcurrency(process.env.TRAVELBOT_CONCURRENCY),
+  );
   for (const result of results) {
     console.log(`${result.passed ? "ok  " : "FAIL"} ${result.id} ${result.path.join(">")}`);
   }
@@ -226,7 +232,8 @@ async function runSimulate(): Promise<void> {
   const cases = readCases();
 
   const from = new Date(Date.now() - 5_000);
-  const sent = await sendTraffic(botUrl, traffic, rounds);
+  const concurrency = readConcurrency(process.env.TRAVELBOT_CONCURRENCY);
+  const sent = await sendTraffic(botUrl, traffic, rounds, fetch, concurrency);
   const turns = await waitForTurns(() => readTurns(api, from), sent);
   const result = await analyse(config, cases, traffic, turns, threshold);
 
