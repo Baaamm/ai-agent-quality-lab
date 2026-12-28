@@ -1,0 +1,33 @@
+# A pod next to the bot, without the bot's label. The gateway must not answer it: the pod has to fail.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gateway-client-blocked
+  namespace: llm-eval-lab
+  labels:
+    app.kubernetes.io/name: smoke-client
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: client
+      image: llm-eval-lab:local
+      imagePullPolicy: IfNotPresent
+      command:
+        - node
+        - -e
+        - |
+          fetch("http://litellm.travelbot-gateway.svc:4000/health/readiness", { signal: AbortSignal.timeout(8000) })
+            .then(() => { console.log("reached the gateway, which must not happen"); process.exit(0); })
+            .catch((error) => { console.error("blocked: " + String(error)); process.exit(2); });
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits: { memory: 128Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }

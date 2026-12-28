@@ -13,11 +13,17 @@ data:
         litellm_params:
           model: {{ $primary.model | quote }}
           api_key: os.environ/GROQ_API_KEY
+          {{- with $primary.apiBase }}
+          api_base: {{ . | quote }}
+          {{- end }}
       {{- range .Values.gateway.backups }}
       - model_name: {{ .name | quote }}
         litellm_params:
           model: {{ .model | quote }}
           api_key: os.environ/GROQ_API_KEY
+          {{- with .apiBase }}
+          api_base: {{ . | quote }}
+          {{- end }}
       {{- end }}
 
     # A failed call is tried again. If it still fails, the backups answer in the order of the list.

@@ -62,6 +62,8 @@ gateway:
   backups:
     - name: backup-1
       model: groq/openai/gpt-oss-20b
+  # Each model may also have "apiBase", the URL of an OpenAI compatible server. Only the gateway test uses it,
+  # to put a fake provider in place of Groq (deploy/ci/gateway-test/values.yaml).
   retries: 2
   timeoutSeconds: 30
   # An identical request (same model, messages and settings) is answered from Redis for this long.
