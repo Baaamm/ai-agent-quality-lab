@@ -8,3 +8,4 @@ Short notes on why the training chain looks the way it does. Each record states 
 | [0002](0002-label-voting-with-human-review.md) | Label voting with a human review in Label Studio |
 | [0003](0003-gate-against-four-contenders.md) | A gate against four contenders |
 | [0004](0004-ollama-for-serving-the-merged-model.md) | Ollama serves the merged model |
+| [0005](0005-default-training-settings-and-no-search-yet.md) | Default training settings, no parameter search yet |
