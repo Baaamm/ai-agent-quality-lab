@@ -74,7 +74,18 @@
 <path d="M965.0 1110 a115.0 10 0 0 0 230 0" fill="none" stroke="#334155" stroke-width="1.5"/>
 <text x="1080" y="1140.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Qdrant and</text>
 <text x="1080" y="1160.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Apache AGE</text>
-<path d="M480 750 L480 1100" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M480 750 L480 880" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="441.0" y="805" width="78.0" height="19" rx="4" fill="#f1f5f9"/>
+<text x="480.0" y="819" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">virtual key</text>
+<rect x="365.0" y="880" width="230" height="76" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 5"/>
+<text x="480" y="914.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">LiteLLM gateway</text>
+<text x="480" y="934.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">optional: key, cache, fallback</text>
+<path d="M365 938 L295 938" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M65.0 910 a115.0 10 0 0 1 230 0 v56 a115.0 10 0 0 1 -230 0 z" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<path d="M65.0 910 a115.0 10 0 0 0 230 0" fill="none" stroke="#334155" stroke-width="1.5"/>
+<text x="180" y="940.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Redis and</text>
+<text x="180" y="960.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Postgres</text>
+<path d="M480 956 L480 1100" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#a)"/>
 <rect x="420.5" y="1055" width="119.0" height="19" rx="4" fill="#f1f5f9"/>
 <text x="480.0" y="1069" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">HTTPS, optional</text>
 <path d="M1080 696 L1080 1100" fill="none" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="5 5" marker-end="url(#a)"/>
