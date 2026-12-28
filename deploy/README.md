@@ -94,7 +94,7 @@ yourself. Each step is one command:
 1. Choose a release in the LiteLLM release list. It must be a fixed one (see the supply chain section of
    [ADR 0008](docs/adr/0008-litellm-as-llm-gateway.md): at least 1.114.1 on the 1.114 line, or the fixed patch of
    another line), never a compromised one (1.82.7, 1.82.8, 1.107.0), and preferably a few days old. Read its notes
-   and the current security advisories first.
+   and the current security advisories first. The chart's `gateway.yaml` already names v1.114.2; steps 2 to 4 are what is left.
 2. Look up the digest of that image with `crane digest ghcr.io/berriai/litellm:<tag>`.
 3. Verify the signature. The release notes give the exact `cosign verify` command, which uses the public key of a
    pinned commit. Run it against `ghcr.io/berriai/litellm@sha256:<digest>`. This shows the image came from
