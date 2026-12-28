@@ -12,7 +12,13 @@ How a call runs: check the key and its limit, look up the cache, call the primar
 
 Why LiteLLM and not building it: the parts that matter in production (virtual keys, spend tracking, fallbacks) are the parts that are tedious and risky to write. A homegrown proxy would be a learning exercise with fewer features. Why not Envoy AI Gateway: it is a good fit for a larger Kubernetes platform, but it needs the Gateway API and more moving parts than this demo has room for. It stays the candidate if the gateway ever serves many teams.
 
-**Supply chain.** LiteLLM had a supply-chain incident: on 24 March 2026 two PyPI releases (1.82.7 and 1.82.8) carried a credential stealer. The official proxy image was reported as not affected, and later releases are signed with cosign. The gateway holds the provider key, so it is a high-value target. The chart therefore has **no default image tag and no default digest** and refuses to render without both. The tag must be a release you checked, the digest must be pinned, and its cosign signature should be verified (steps in `deploy/README.md`). The pod runs as a non-root user with a read-only root filesystem and no capabilities, and a network policy lets it talk only to its two stores and to `api.groq.com`.
+**Supply chain.** LiteLLM had two supply-chain incidents in 2026, and the gateway holds the provider key, so it is a high-value target.
+- 24 March: two PyPI releases, 1.82.7 and 1.82.8, carried a credential stealer. The official proxy image was reported as not affected.
+- 21 October: LiteLLM's own release pipeline built, signed and published a malicious 1.107.0, to PyPI and to the container registry. A cosign signature therefore proves that an image came from their pipeline, not that it is safe.
+
+On 18 December 2026 LiteLLM also published five security advisories for the proxy, two of them critical. The first patch on each release line that clears all five is 1.108.33, 1.112.9, 1.113.7 and 1.114.1. The lines 1.109 to 1.111 have no fix. The latest release seen on 19 December was 1.114.2.
+
+The chart therefore has **no default image tag and no default digest** and refuses to render without both. The rule for choosing: a release from a fixed line (at least the patches above), never one of the compromised versions, and not on its release day, so that the community has had a few days to find problems. Then pin the digest. The cosign check stays as one control, next to a vulnerability scan of the image. The pod runs as a non-root user with a read-only root filesystem and no capabilities, and a network policy lets only the bot call it and lets it talk only to its two stores and to `api.groq.com`. These facts change quickly: read the current advisories before pinning.
 
 **Consequences.**
 - One more component to run and patch. Memory use of LiteLLM is high compared with the bot (the chart asks for 768 Mi and allows 2 Gi).

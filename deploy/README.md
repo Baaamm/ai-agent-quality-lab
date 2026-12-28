@@ -88,13 +88,17 @@ points `GROQ_BASE_URL` at the gateway. Why this design and what it costs is in
 ![Path of one request through the gateway](docs/gateway-request-path.png)
 
 The gateway is **off by default**, and the chart renders exactly as before without it. It has no default image,
-because the gateway holds the provider key and LiteLLM had a supply-chain incident in March 2026. You pin a release
+because the gateway holds the provider key and LiteLLM had supply-chain incidents in March and October 2026. You pin a release
 yourself. Each step is one command:
 
-1. Choose a release in the LiteLLM release list. Take one from after the incident and read its notes.
+1. Choose a release in the LiteLLM release list. It must be a fixed one (see the supply chain section of
+   [ADR 0008](docs/adr/0008-litellm-as-llm-gateway.md): at least 1.114.1 on the 1.114 line, or the fixed patch of
+   another line), never a compromised one (1.82.7, 1.82.8, 1.107.0), and preferably a few days old. Read its notes
+   and the current security advisories first.
 2. Look up the digest of that image with `crane digest ghcr.io/berriai/litellm:<tag>`.
 3. Verify the signature. The release notes give the exact `cosign verify` command, which uses the public key of a
-   pinned commit. Run it against `ghcr.io/berriai/litellm@sha256:<digest>`.
+   pinned commit. Run it against `ghcr.io/berriai/litellm@sha256:<digest>`. This shows the image came from
+   LiteLLM's pipeline. It would not have stopped the October 2026 release, which that pipeline signed itself.
 4. Put the tag and the digest into `helm/travelbot/gateway.yaml` and set `enabled: true`. Argo CD reads this file.
 5. Put your Groq key in the environment: `export GROQ_API_KEY=<your key>`.
 6. Create the Secret of the gateway, with random keys for everything else: `make -C deploy travelbot-gateway-secrets`.
