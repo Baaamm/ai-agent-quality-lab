@@ -122,13 +122,13 @@ function budgetChecks(measured: Measurements, budget: PerfBudget, live: boolean)
       id: "p3",
       description: `Simple tool question in at most ${budget.maxToolSteps} LLM calls`,
       passed: toolSteps <= budget.maxToolSteps,
-      detail: `${toolSteps} Aufrufe`,
+      detail: `${toolSteps} calls`,
     },
     {
       id: "p4",
       description: `A permanently broken tool costs at most ${budget.maxRunawayTokens} tokens`,
       passed: runawayTokens <= budget.maxRunawayTokens,
-      detail: `${runawayTokens} Tokens in ${runaway.steps} Schritten (${runaway.status})`,
+      detail: `${runawayTokens} tokens in ${runaway.steps} steps (${runaway.status})`,
     },
     {
       id: "p5",

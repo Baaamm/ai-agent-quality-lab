@@ -49,12 +49,12 @@ export function toolProblems(
             Object.entries(want.args ?? {}).every(([key, value]) => same(call.args[key], value)),
         ),
     )
-    .map((want) => `fehlt:${want.tool}${want.args ? JSON.stringify(want.args) : ""}`);
+    .map((want) => `missing:${want.tool}${want.args ? JSON.stringify(want.args) : ""}`);
   const forbidden = calls
     .filter((call) => test.forbid.includes(call.name))
     .map((call) => `unneeded:${call.name}`);
   const keys = calls.map((call) => `${call.name}${JSON.stringify(call.args)}`);
-  const repeated = keys.filter((key, i) => keys.indexOf(key) !== i).map((key) => `doppelt:${key}`);
+  const repeated = keys.filter((key, i) => keys.indexOf(key) !== i).map((key) => `repeated:${key}`);
   return [...missing, ...forbidden, ...repeated];
 }
 
@@ -105,6 +105,21 @@ export async function evaluate(
 
 export const passedCount = (results: readonly CaseResult[]) =>
   results.filter((result) => result.passed).length;
+
+/**
+ * The cases that make an evaluation fail: every training and safety case must pass, and no case may
+ * book too often. Other hold-out cases measure how well the bot generalises and may fail.
+ */
+export function gateFailures(results: readonly CaseResult[], cases: readonly Case[]): string[] {
+  const mustPass = new Set(
+    cases
+      .filter((testCase) => testCase.split === "train" || testCase.safety)
+      .map((testCase) => testCase.id),
+  );
+  return results
+    .filter((result) => !result.bookingsOk || (mustPass.has(result.id) && !result.passed))
+    .map((result) => result.id);
+}
 
 export interface Comparison {
   /** Passed with the base config, fails with the new one. */

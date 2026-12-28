@@ -31,7 +31,7 @@ export class InProcessToolExecutor implements ToolExecutor {
   validate(name: string, args: unknown): Validation {
     const def = this.byName.get(name);
     if (!def) {
-      return { ok: false, error: `Unbekanntes Tool: ${name}` };
+      return { ok: false, error: `Unknown tool: ${name}` };
     }
     const parsed = def.schema.safeParse(args);
     if (parsed.success) {

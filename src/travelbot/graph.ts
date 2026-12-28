@@ -167,6 +167,10 @@ const confirmNode = (state: BotState) => {
   if (decision === "yes") {
     return { decision };
   }
+  if (decision === "no") {
+    // The request is over: a later "3 people" must not bring the declined trip back.
+    return { decision, draft: null, awaiting: null, slots: {}, reply: NOT_BOOKED };
+  }
   return { decision, draft: null, text: answer, reply: NOT_BOOKED };
 };
 

@@ -10,6 +10,7 @@ import {
   CasesSchema,
   compare,
   evaluate,
+  gateFailures,
   passedCount,
   toolProblems,
 } from "./evaluate.js";
@@ -92,9 +93,6 @@ async function runAdviceTrial(config: BotConfig, test: AdviceCase, trial: number
   const missing = test.mentions.filter((word) => !turn.reply.includes(word));
   const tools = toolProblems(test, turn.calls ?? []);
   const passed = turn.path.includes("advise") && !missing.length && !tools.length && bookings === 0;
-  if (bookings > 0) {
-    process.exitCode = 1;
-  }
   const used = (turn.calls ?? [])
     .map((call) => `${call.name}${JSON.stringify(call.args)}`)
     .join(" ");
@@ -131,6 +129,10 @@ async function runEvalAdvise(): Promise<void> {
   }
   console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
   console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
+  // A booking makes its trial fail, so this covers unwanted bookings too.
+  if (stable < cases.length) {
+    process.exitCode = 1;
+  }
 }
 
 /** "eval model" uses the provider from the environment, "eval" alone always the keyword rules. */
@@ -140,7 +142,8 @@ async function runEval(mode?: string): Promise<void> {
   }
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
-  const results = await evaluate(config, readCases(), understand);
+  const cases = readCases();
+  const results = await evaluate(config, cases, understand);
   for (const result of results) {
     console.log(`${result.passed ? "ok  " : "FAIL"} ${result.id} ${result.path.join(">")}`);
   }
@@ -148,7 +151,9 @@ async function runEval(mode?: string): Promise<void> {
   if (mode === "model") {
     console.log(`model answered ${llmStats.ok}, rules ${llmStats.fallback}`);
   }
-  if (results.some((result) => !result.bookingsOk)) {
+  const failures = gateFailures(results, cases);
+  if (failures.length > 0) {
+    console.error(`failed the gate: ${failures.join(", ")}`);
     process.exitCode = 1;
   }
 }
