@@ -232,6 +232,8 @@ TRAVELBOT_PROVIDER=ollama OLLAMA_MODEL=travelbot-intent pnpm travelbot serve
 
 ## Decisions
 
+The larger ones are written up with context and costs in [`docs/adr`](docs/adr/README.md). The smaller ones:
+
 - **Answer format.** The model answers `{"intent":"rules"}`, the same JSON the bot already requests from Ollama
   with a schema. Training on a bare word would not match the constrained answer.
 - **Same prompt everywhere.** The system prompt comes from `src/travelbot/understand.ts` and is copied into every
