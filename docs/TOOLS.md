@@ -16,6 +16,7 @@ Status words: **verified** = connected and run in this repository's offline setu
 | Drift (the provider changes the model) | `src/eval/suites/drift.ts` | The same eval run on a schedule against a pinned model version | Own suite only |
 | Kill switch, loop and cost limits | `src/agent`, suites `killswitch` and `performance` | Not a test tool; part of the application | Own code |
 | Self-improving loop | `src/sim` | No standard tool. Prompt optimizers such as DSPy or GEPA are related | Own code, a teaching device |
+| Fine-tuning a small model and checking it before use | `training/` (label review, LoRA, gate) | Label Studio or Argilla for labels, PEFT with Unsloth, Axolotl or TRL for training, MLflow for runs | Own code with PEFT, Label Studio and MLflow: code and unit tests **verified**, servers and real model **live only** (see `training/README.md`) |
 
 Licenses of the external tools: DeepEval Apache-2.0, Langfuse MIT (core), Promptfoo MIT, garak Apache-2.0. Check RAGAS and PyRIT yourself before adopting them. The project's rule is MIT or Apache-2.0 (see the README).
 
