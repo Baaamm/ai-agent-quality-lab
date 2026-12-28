@@ -25,61 +25,32 @@ questions.json            invented customer messages with a label
    |  make eval           rules vs base vs few-shot vs tuned, then the gate
 ```
 
-`make -C training pipeline` runs everything without the review. `make -C training pipeline-review` stops after the
-review import, `make -C training resume` continues after you are done.
+**One command each, after the one-time setup (`make -C training setup up` and `ollama pull smollm2:360m`):**
+
+```bash
+make -C training pipeline          # everything, without the review
+make -C training pipeline-review   # stops after the review import, then review in Label Studio
+make -C training resume            # continues after the review
+```
+
+Without the review, unclear labels are taken as proposed. `eval` exits with an error when the gate fails, and the
+bot only gets the model when the gate passes.
 
 ## Architecture and workflow
 
-**Architecture:** what talks to what. Everything runs on your machine. TypeScript prepares data and decides,
-Python trains, Label Studio and MLflow run in Docker, Ollama serves the model.
+**Architecture:** the three phases and what talks to what. Dashed boxes are inputs, the bar on the right is
+MLflow, which records the training runs and the evaluation results.
 
-```mermaid
-flowchart TB
-  subgraph inputs["Inputs"]
-    Q["questions.json<br/>invented messages + seed label"]
-    C["data/travelbot/cases.json<br/>travel bot test cases"]
-    S["understand.ts<br/>system prompt"]
-  end
-  subgraph ts["TypeScript: src/training"]
-    L["label<br/>rules, model and seed vote"]
-    D["data<br/>leak check, split"]
-    E["eval<br/>4 contenders + gate"]
-  end
-  LS[("Label Studio<br/>review")]
-  subgraph py["Python: training/python"]
-    T["train<br/>LoRA adapter"]
-    M["merge<br/>adapter + base model"]
-    P["predict<br/>answers in Python"]
-  end
-  ML[("MLflow<br/>runs and metrics")]
-  O["Ollama<br/>travelbot-intent"]
-  B["Travel bot<br/>TRAVELBOT_PROVIDER=ollama"]
-  Q --> L
-  L -->|unclear| LS
-  LS -->|your decision| D
-  L -->|agreed| D
-  C -->|test set| D
-  S -->|same prompt| D
-  D -->|train, val| T
-  T --> M
-  M --> P
-  M --> O
-  T --> ML
-  P --> E
-  O --> E
-  C --> E
-  E --> ML
-  E -->|gate passed| B
-```
+![Architecture of the LoRA intent model pipeline](docs/architecture.png)
 
 **Workflow:** the order of the steps and who does what. The only manual part is the review.
 
 ```mermaid
 sequenceDiagram
   actor You
-  participant CLI as pnpm training
+  participant CLI as Pipeline
   participant LS as Label Studio
-  participant PY as Python
+  participant PY as Training
   participant ML as MLflow
   participant OL as Ollama
   You->>CLI: make label
