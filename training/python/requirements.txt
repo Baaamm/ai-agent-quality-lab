@@ -1,0 +1,9 @@
+# Tested with these versions. torch: the CPU build is enough for the default model.
+# For a GPU, install the CUDA build of torch that matches your driver first.
+torch>=2.4
+transformers==5.27.1
+peft==0.22.0
+accelerate>=1.0
+# Only the client. The MLflow server runs in Docker (training/docker-compose.yml).
+mlflow-skinny==3.19.0
+pytest>=8

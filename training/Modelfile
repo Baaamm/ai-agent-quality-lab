@@ -1,0 +1,15 @@
+# Imports the merged LoRA model into Ollama. Run from this folder:
+#   cd training && ollama create travelbot-intent -f Modelfile
+#
+# The model is a Llama architecture (SmolLM2), which Ollama can read from safetensors.
+FROM ./out/merged
+
+# ChatML, exactly the layout the model was trained with. train.py stops when the model
+# uses another template (check_chatml_template in python/common.py).
+TEMPLATE """{{- range .Messages }}<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ end }}<|im_start|>assistant
+"""
+
+PARAMETER stop <|im_end|>
+PARAMETER temperature 0
