@@ -1,0 +1,10 @@
+# Read by Argo CD after release.yaml (see deploy/argocd/travelbot.yaml). Written by hand.
+# Turn the gateway on here after you have pinned the image, see deploy/README.md, section "LLM gateway":
+#
+# gateway:
+#   enabled: true
+#   image:
+#     tag: "<release you checked>"
+#     digest: "sha256:<digest of that release>"
+gateway:
+  enabled: false

@@ -1,4 +1,5 @@
-{{- if eq .Values.llm.provider "groq" }}
+{{- if and (eq .Values.llm.provider "groq") (not .Values.gateway.enabled) }}
+# Without the gateway the bot calls Groq itself. With the gateway, only the gateway may.
 # A Kubernetes NetworkPolicy cannot name a host, so this needs Cilium.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

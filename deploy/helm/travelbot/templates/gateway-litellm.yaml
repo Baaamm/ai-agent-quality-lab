@@ -1,0 +1,82 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: {{ .Values.gateway.namespace }}
+  labels: { app.kubernetes.io/name: litellm }
+spec:
+  # One replica is enough for the demo. More replicas need the Redis settings from the LiteLLM production guide.
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: litellm }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: litellm }
+      annotations:
+        # Rolls the pod when the configuration changes.
+        checksum/config: {{ include (print $.Template.BasePath "/gateway-config.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      # A Service called "redis" would otherwise set REDIS_PORT=tcp://..., which LiteLLM cannot read.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: litellm
+          image: "{{ .Values.gateway.image.repository }}:{{ required "gateway.image.tag is required when the gateway is enabled" .Values.gateway.image.tag }}@{{ required "gateway.image.digest is required when the gateway is enabled" .Values.gateway.image.digest }}"
+          args: ["--config", "/etc/litellm/config.yaml", "--port", "4000", "--num_workers", "1"]
+          ports: [{ name: http, containerPort: 4000 }]
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.gateway.secretName }}, key: masterKey } }
+            - name: LITELLM_SALT_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.gateway.secretName }}, key: saltKey } }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.gateway.secretName }}, key: databaseUrl } }
+            - name: GROQ_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.gateway.secretName }}, key: groqApiKey } }
+            - { name: REDIS_HOST, value: redis }
+            - { name: REDIS_PORT, value: "6379" }
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.gateway.secretName }}, key: redisPassword } }
+            - { name: LITELLM_MODE, value: PRODUCTION }
+            - { name: LITELLM_NON_ROOT, value: "true" }
+            # The root filesystem is read-only, so everything LiteLLM writes goes to the volume at /tmp.
+            - { name: LITELLM_MIGRATION_DIR, value: /tmp/migrations }
+            - { name: PRISMA_BINARY_CACHE_DIR, value: /tmp/prisma }
+            - { name: XDG_CACHE_HOME, value: /tmp/cache }
+            - { name: NO_DOCS, value: "True" }
+            - { name: NO_OPENAPI, value: "True" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 200m, memory: 768Mi }
+            limits: { cpu: "1", memory: 2Gi }
+          # The first start applies the database migrations, which takes a while.
+          startupProbe: { tcpSocket: { port: http }, periodSeconds: 10, failureThreshold: 30 }
+          readinessProbe: { httpGet: { path: /health/readiness, port: http }, periodSeconds: 15 }
+          livenessProbe: { tcpSocket: { port: http }, periodSeconds: 20 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/litellm, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: litellm-config }
+        - name: tmp
+          emptyDir: { sizeLimit: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: {{ .Values.gateway.namespace }}
+spec:
+  selector: { app.kubernetes.io/name: litellm }
+  ports: [{ name: http, port: 4000, targetPort: http }]
+{{- end }}

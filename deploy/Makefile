@@ -65,5 +65,14 @@ travelbot-secrets: ## Random database password, kept only in the cluster
 	  kubectl -n llm-eval-lab create secret generic travelbot-db \
 	    --from-literal=url=postgres://travelbot:$$pw@postgres.travelbot-data.svc:5432/travelbot; fi
 
+# With the LLM gateway: TRAVELBOT_VALUES="-f helm/travelbot/gateway.yaml" make travelbot-deploy
+TRAVELBOT_VALUES ?=
 travelbot-deploy: policies travelbot-secrets ## Travel bot and its Postgres (after make cluster image)
-	helm template travelbot helm/travelbot -n llm-eval-lab | kubectl apply -f -
+	helm template travelbot helm/travelbot -n llm-eval-lab $(TRAVELBOT_VALUES) | kubectl apply -f -
+
+.PHONY: travelbot-gateway-secrets travelbot-gateway-key
+travelbot-gateway-secrets: ## Random keys for the LLM gateway (needs GROQ_API_KEY in the environment)
+	gateway/secrets.sh
+
+travelbot-gateway-key: ## Virtual key for the bot at the running gateway (needs jq)
+	gateway/bot-key.sh

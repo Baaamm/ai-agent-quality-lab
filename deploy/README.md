@@ -29,6 +29,7 @@ deploy/
   policies/          Kyverno ClusterPolicies and their CLI tests; supply-chain/ holds the signature policy
   observability/     Helm values for logging and metrics; alerts/ holds the Prometheus rules and their tests
   ansible/           Host hardening for Linux servers: role, playbooks, verification (own README)
+  gateway/           Scripts for the LLM gateway: its Secret and a virtual key for the bot
   docs/adr/          Architecture decision records
   tests/chainsaw/    Post-deploy tests (Chainsaw): what the cluster must look like and how it must behave
   ci/                kind config, namespace, a bad pod that must be rejected
@@ -73,6 +74,41 @@ one runner: cluster, platform with Prometheus, Argo CD, then Langfuse and Grafan
 `observability`, random secrets from `monitoring/secrets.sh`), questions, alarm, proposal. Volumes live as long as
 the cluster; there are no backups. The pictures are in the
 [main README](../README.md#architecture).
+
+## LLM gateway
+
+![Architecture of the LLM gateway](docs/gateway-architecture.png)
+
+The travel bot can send its model calls through a LiteLLM gateway instead of calling Groq itself. The gateway holds
+the real Groq key, gives the bot a virtual key with a request limit, answers identical requests from a Redis cache,
+falls back to a backup model when a call fails and counts tokens and spend. The bot needs no code change: the chart
+points `GROQ_BASE_URL` at the gateway. Why this design and what it costs is in
+[ADR 0008](docs/adr/0008-litellm-as-llm-gateway.md).
+
+![Path of one request through the gateway](docs/gateway-request-path.png)
+
+The gateway is **off by default**, and the chart renders exactly as before without it. It has no default image,
+because the gateway holds the provider key and LiteLLM had a supply-chain incident in March 2026. You pin a release
+yourself. Each step is one command:
+
+1. Choose a release in the LiteLLM release list. Take one from after the incident and read its notes.
+2. Look up the digest of that image with `crane digest ghcr.io/berriai/litellm:<tag>`.
+3. Verify the signature. The release notes give the exact `cosign verify` command, which uses the public key of a
+   pinned commit. Run it against `ghcr.io/berriai/litellm@sha256:<digest>`.
+4. Put the tag and the digest into `helm/travelbot/gateway.yaml` and set `enabled: true`. Argo CD reads this file.
+5. Put your Groq key in the environment: `export GROQ_API_KEY=<your key>`.
+6. Create the Secret of the gateway, with random keys for everything else: `make -C deploy travelbot-gateway-secrets`.
+7. Roll out: `TRAVELBOT_VALUES="-f helm/travelbot/gateway.yaml" make -C deploy travelbot-deploy`.
+8. Create the virtual key of the bot and restart it: `make -C deploy travelbot-gateway-key` (needs `jq`).
+
+Then test the two promises of the gateway. Send the same request twice through
+`kubectl -n travelbot-gateway port-forward svc/litellm 4000:4000`; the answer of the second call carries a cache key
+header. Then block the primary model (set a wrong name in `gateway.primary.model`) and check that the backup model
+answers. The config keys come from the LiteLLM documentation, and the documentation shows `fallbacks` in two places,
+so the second test is the one that matters.
+
+The metrics callback is on, but Prometheus does not scrape it yet: the endpoint needs a key, which the annotation
+based scrape of this cluster cannot send.
 
 ## Security controls
 
@@ -214,6 +250,8 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | `tofu init`, `tofu validate`, `tofu test` | **not run**: the provider registry is not reachable from the sandbox |
 | Trivy | **not run** |
 | kind, Cilium, Kyverno in the cluster, Argo CD, logging, Prometheus, Falco | **not run** |
+| LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
+| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key | **not run**: the image registry is not reachable from the sandbox, so no image tag or digest was checked |
 | Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
 
 The own renderer is a test aid in the sandbox only (about 100 lines, not part of the repository). It is not Helm, so

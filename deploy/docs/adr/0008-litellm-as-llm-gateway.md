@@ -1,0 +1,25 @@
+# 0008: LiteLLM as the LLM gateway between the bot and the model provider
+
+**Status:** accepted
+
+**Context.** The travel bot called Groq directly with one shared key. That has three problems. A rate limit hits the bot at once, and its own retry loop can only wait. The Groq key sits in the bot's namespace, next to the code that handles customer text. And nobody can say which part of the system used how many tokens. A gateway between the bot and the provider solves all three in one place.
+
+Options looked at: LiteLLM (Python, MIT, many providers, virtual keys, budgets, fallbacks, Redis cache, Prometheus callback), Envoy AI Gateway (Kubernetes-native, Apache-2.0, built on the Gateway API), Portkey (MIT, but acquired in May 2026, so the future of the open part is unclear), Bifrost (Go, very low overhead, independent benchmarks disagree) and building a small proxy ourselves.
+
+**Decision.** LiteLLM in its own namespace `travelbot-gateway`, with its own Postgres (keys and spend) and Redis (response cache). The bot already speaks the Groq protocol, which is OpenAI compatible, so it needs **no code change**: the chart sets `GROQ_BASE_URL` to the gateway and `GROQ_MODEL` to the primary model name. The bot's `GROQ_API_KEY` becomes a virtual key of the gateway with a request limit and an end date. The real Groq key is only in the gateway namespace. The chart switches the gateway on with `gateway.enabled`; it is off by default and the render without it is identical to before.
+
+How a call runs: check the key and its limit, look up the cache, call the primary model with a timeout and retries, fall back to the backup models in order, count tokens and spend, store the answer in the cache, return it. Only identical requests hit the cache. The bot sends temperature 0, so the intent classification of the same text is answered from Redis.
+
+Why LiteLLM and not building it: the parts that matter in production (virtual keys, spend tracking, fallbacks) are the parts that are tedious and risky to write. A homegrown proxy would be a learning exercise with fewer features. Why not Envoy AI Gateway: it is a good fit for a larger Kubernetes platform, but it needs the Gateway API and more moving parts than this demo has room for. It stays the candidate if the gateway ever serves many teams.
+
+**Supply chain.** LiteLLM had a supply-chain incident: on 24 March 2026 two PyPI releases (1.82.7 and 1.82.8) carried a credential stealer. The official proxy image was reported as not affected, and later releases are signed with cosign. The gateway holds the provider key, so it is a high-value target. The chart therefore has **no default image tag and no default digest** and refuses to render without both. The tag must be a release you checked, the digest must be pinned, and its cosign signature should be verified (steps in `deploy/README.md`). The pod runs as a non-root user with a read-only root filesystem and no capabilities, and a network policy lets it talk only to its two stores and to `api.groq.com`.
+
+**Consequences.**
+- One more component to run and patch. Memory use of LiteLLM is high compared with the bot (the chart asks for 768 Mi and allows 2 Gi).
+- The cache stores customer text in Redis for one hour. It is in memory only, and the gateway namespace is closed to everyone but the gateway. A real system would also decide whether a customer message may be cached at all.
+- Every call has one more hop, so latency goes up a little. A cache hit is faster than a provider call.
+- The bot sends one model name, so there is no routing by task yet. Routing between a small local model and a large hosted one needs a second model name in the bot. The LoRA model from `training/` would be the first target.
+- Kyverno policies of this repository only cover the namespace `llm-eval-lab`. The new namespace has Pod Security labels (restricted) and the chart's own checks, not the registry and tag policies.
+- The metrics endpoint of LiteLLM needs a key, which the annotation-based scrape of this cluster cannot send. The callback is on; wiring Prometheus is the next step.
+
+**Not verified.** None of this has run in a cluster. Rendering and schema checks passed (kubeconform, kube-linter). The fallback and the cache have not been tried against a live Groq account. The configuration keys come from the LiteLLM documentation, which shows `fallbacks` in two places without saying which one wins, so the first test is to block the primary model and watch the backup answer. A backup model must accept the settings the bot sends; the gateway drops settings it knows are unsupported, but a value the backup rejects would still fail.
