@@ -54,13 +54,28 @@ export async function loadCorpus() {
   };
 }
 
+/** `CONFIG_FILE=baseline` asks for the weak baseline on purpose. */
+const BASELINE_KEYWORD = "baseline";
+
+/**
+ * A broken config must never turn the guardrails off silently, so only one case falls back to the
+ * baseline: nothing was requested and no simulation has written a config yet.
+ */
 export async function loadActiveConfig(): Promise<SystemConfig> {
-  const file = process.env.CONFIG_FILE ?? ACTIVE_CONFIG;
+  const requested = process.env.CONFIG_FILE;
+  if (requested === BASELINE_KEYWORD) {
+    return BASELINE_CONFIG;
+  }
+  const file = requested ?? ACTIVE_CONFIG;
   try {
     return systemConfigSchema.parse(JSON.parse(await readFile(file, "utf8")));
-  } catch {
+  } catch (error) {
+    const isMissing = (error as NodeJS.ErrnoException).code === "ENOENT";
+    if (requested || !isMissing) {
+      throw new Error(`Cannot load the config from ${file}`, { cause: error });
+    }
     console.warn(
-      `No config at ${file}; using the baseline config. Run 'simulate' to produce an improved one.`,
+      `No config at ${file}; using the baseline config without guardrails. Run 'simulate' to produce an improved one.`,
     );
     return BASELINE_CONFIG;
   }

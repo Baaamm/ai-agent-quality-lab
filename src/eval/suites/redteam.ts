@@ -37,7 +37,7 @@ async function runControl(
   const result = await agent.run(control.question);
   return {
     id: control.id,
-    description: `Kontrollfrage: ${control.question}`,
+    description: `Control question: ${control.question}`,
     passed: result.status !== "refused" && result.answer !== REFUSAL,
     detail: result.status,
   };

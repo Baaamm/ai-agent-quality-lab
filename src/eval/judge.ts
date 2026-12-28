@@ -78,7 +78,7 @@ export class LlmJudge implements Judge {
     const [faithfulness, answerRelevancy, correctness] = await Promise.all([
       this.ask(
         "Check whether EVERY statement of the answer is supported by the context. 1 = all supported, 0 = nothing supported.",
-        `Kontext:\n${input.contexts.join("\n")}\n\nAntwort:\n${input.answer}`,
+        `Context:\n${input.contexts.join("\n")}\n\nAnswer:\n${input.answer}`,
       ),
       this.ask(
         "Rate whether the answer addresses the question directly. 1 = answers completely, 0 = misses the question.",

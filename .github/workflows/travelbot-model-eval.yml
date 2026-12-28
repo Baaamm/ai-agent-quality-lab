@@ -26,5 +26,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p reports
-          pnpm -s travelbot eval advise | tee reports/travelbot-advise.txt
+          status=0
+          pnpm -s travelbot eval advise | tee reports/travelbot-advise.txt || status=$?
           { echo '```'; cat reports/travelbot-advise.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

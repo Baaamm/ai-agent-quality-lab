@@ -70,7 +70,7 @@ const TOOLS = [
   {
     type: "function",
     function: {
-      name: "wetter",
+      name: "weather",
       description: "Average daytime temperature at a destination in a month.",
       parameters: {
         type: "object",
@@ -166,7 +166,7 @@ export async function runTool(store: Store, { name, args }: ToolUse): Promise<st
   if (name === "cancellation_fee") {
     return cancellationFee(store, args);
   }
-  if (name === "wetter") {
+  if (name === "weather") {
     return weather(args);
   }
   return "Unknown tool.";

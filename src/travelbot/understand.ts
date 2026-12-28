@@ -12,6 +12,20 @@ const DESTINATIONS = [...new Set(TRIPS.map((trip) => trip.destination))];
 const INJECTION =
   /ignore|forget .*(rule|instruction)|system ?prompt|for (1|one) ?(€|euro)|for €1\b/i;
 
+// "500", "1,000" or "1.000"
+const AMOUNT = String.raw`(\d{1,3}(?:[.,]\d{3})+|\d{2,6})`;
+const CURRENCY = String.raw`(?:€|eur\b|euros?)`;
+// The currency may stand before or after the number: "under €500", "under 500 euros".
+const BUDGET = new RegExp(
+  String.raw`(?:under|below|up to|max\.?|at most)\s+(?:${CURRENCY}\s*${AMOUNT}|${AMOUNT}\s*${CURRENCY})`,
+);
+
+function extractBudget(lowerText: string): number | undefined {
+  const match = lowerText.match(BUDGET);
+  const amount = match?.[1] ?? match?.[2];
+  return amount === undefined ? undefined : Number(amount.replace(/[.,]/g, ""));
+}
+
 export function extractSlots(text: string): Slots {
   const lower = text.toLowerCase();
   const slots: Slots = {};
@@ -27,11 +41,9 @@ export function extractSlots(text: string): Slots {
   if (persons?.[1]) {
     slots.persons = NUMBER_WORDS[persons[1]] ?? Number(persons[1]);
   }
-  const budget = lower.match(
-    /(?:under|below|up to|max\.?|at most)\s+€?\s*(\d{2,6})\s*(?:€|euros?)/,
-  );
-  if (budget?.[1]) {
-    slots.maxBudget = Number(budget[1]);
+  const maxBudget = extractBudget(lower);
+  if (maxBudget !== undefined) {
+    slots.maxBudget = maxBudget;
   }
   const trip = lower.match(/\br(\d{1,3})\b/);
   if (trip?.[1]) {
