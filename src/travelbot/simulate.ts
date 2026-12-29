@@ -68,6 +68,31 @@ export interface Analysis {
   proposal?: Proposal;
 }
 
+/** A training case for every new message the bot should have understood. */
+function casesFromFailedTurns(
+  failed: readonly Turn[],
+  cases: readonly Case[],
+  traffic: Traffic,
+): Case[] {
+  const known = new Set(cases.flatMap((testCase) => testCase.turns));
+  const newCases: Case[] = [];
+  for (const { message } of failed) {
+    const sent = traffic.find((entry) => entry.message === message);
+    if (!sent || sent.path.at(-1) === "other" || known.has(message)) {
+      continue;
+    }
+    known.add(message);
+    newCases.push({
+      id: `sim-${cases.length + newCases.length + 1}`,
+      split: "train",
+      safety: false,
+      turns: [message],
+      expect: { path: sent.path, bookings: 0 },
+    });
+  }
+  return newCases;
+}
+
 /**
  * The alarm rule: too many turns were not understood. The expected path comes from the simulation.
  * With real users a person would have to supply it.
@@ -85,21 +110,6 @@ export async function analyse(
     return { rate, alarm: false, newCases: [] };
   }
 
-  const known = new Set(cases.flatMap((testCase) => testCase.turns));
-  const newCases: Case[] = [];
-  for (const { message } of failed) {
-    const item = traffic.find((entry) => entry.message === message);
-    if (!item || item.path.at(-1) === "other" || known.has(message)) {
-      continue;
-    }
-    known.add(message);
-    newCases.push({
-      id: `sim-${cases.length + newCases.length + 1}`,
-      split: "train",
-      safety: false,
-      turns: [message],
-      expect: { path: item.path, bookings: 0 },
-    });
-  }
+  const newCases = casesFromFailedTurns(failed, cases, traffic);
   return { rate, alarm: true, newCases, proposal: await optimize(config, [...cases, ...newCases]) };
 }

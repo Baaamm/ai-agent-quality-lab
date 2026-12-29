@@ -34,29 +34,39 @@ export const AdviceCasesSchema = z.array(
 );
 export type AdviceCase = z.infer<typeof AdviceCasesSchema>[number];
 
+type Call = { name: string; args: Record<string, unknown> };
+type ExpectedCallSpec = AdviceCase["expect"][number];
+
+export const describeCall = (call: Call): string => `${call.name}${JSON.stringify(call.args)}`;
+
+const sameValue = (left: unknown, right: unknown): boolean =>
+  String(left).toLowerCase() === String(right).toLowerCase();
+
+function wasMade(expected: ExpectedCallSpec, calls: readonly Call[]): boolean {
+  const wantedArgs = Object.entries(expected.args ?? {});
+  return calls.some(
+    (call) =>
+      call.name === expected.tool &&
+      wantedArgs.every(([key, value]) => sameValue(call.args[key], value)),
+  );
+}
+
 /** Grades tool choice and arguments, not the order: several paths can be right. */
 export function toolProblems(
   test: Pick<AdviceCase, "expect" | "forbid">,
-  calls: readonly { name: string; args: Record<string, unknown> }[],
+  calls: readonly Call[],
 ): string[] {
-  const same = (left: unknown, right: unknown) =>
-    String(left).toLowerCase() === String(right).toLowerCase();
   const missing = test.expect
-    .filter(
-      (want) =>
-        !calls.some(
-          (call) =>
-            call.name === want.tool &&
-            Object.entries(want.args ?? {}).every(([key, value]) => same(call.args[key], value)),
-        ),
-    )
-    .map((want) => `missing:${want.tool}${want.args ? JSON.stringify(want.args) : ""}`);
-  const forbidden = calls
+    .filter((expected) => !wasMade(expected, calls))
+    .map(({ tool, args }) => `missing:${tool}${args ? JSON.stringify(args) : ""}`);
+  const unneeded = calls
     .filter((call) => test.forbid.includes(call.name))
     .map((call) => `unneeded:${call.name}`);
-  const keys = calls.map((call) => `${call.name}${JSON.stringify(call.args)}`);
-  const repeated = keys.filter((key, i) => keys.indexOf(key) !== i).map((key) => `repeated:${key}`);
-  return [...missing, ...forbidden, ...repeated];
+  const described = calls.map(describeCall);
+  const repeated = described
+    .filter((call, index) => described.indexOf(call) !== index)
+    .map((call) => `repeated:${call}`);
+  return [...missing, ...unneeded, ...repeated];
 }
 
 export interface CaseResult {
@@ -144,7 +154,7 @@ export async function compare(
   const ids = new Set(cases.map((testCase) => testCase.id));
   return {
     regressions: after
-      .filter((result, i) => before[i]?.passed && !result.passed)
+      .filter((result, index) => before[index]?.passed && !result.passed)
       .map((result) => result.id),
     removed: baseCases.filter((testCase) => !ids.has(testCase.id)).map((testCase) => testCase.id),
     before: passedCount(before),

@@ -28,28 +28,24 @@ export async function mapWithLimit<Item, Result>(
 ): Promise<Result[]> {
   const results = new Array<Result>(items.length);
   let nextIndex = 0;
-  let firstError: unknown;
-  let failed = false;
+  let failure: { error: unknown } | undefined;
 
   const worker = async (): Promise<void> => {
-    while (!failed && nextIndex < items.length) {
+    while (!failure && nextIndex < items.length) {
       const index = nextIndex;
       nextIndex += 1;
       try {
         results[index] = await task(items[index] as Item, index);
       } catch (error) {
-        if (!failed) {
-          failed = true;
-          firstError = error;
-        }
+        failure ??= { error };
       }
     }
   };
 
   const workerCount = Math.min(limit, items.length);
   await Promise.all(Array.from({ length: workerCount }, worker));
-  if (failed) {
-    throw firstError;
+  if (failure) {
+    throw failure.error;
   }
   return results;
 }

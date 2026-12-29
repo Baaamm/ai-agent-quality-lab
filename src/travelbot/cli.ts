@@ -3,26 +3,29 @@ import { createInterface } from "node:readline/promises";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
+import { evaluateAdvice } from "./advice-eval.js";
 import { Bot } from "./bot.js";
 import { readConcurrency } from "./concurrency.js";
-import { type BotConfig, DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
+import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
 import {
   AdviceCasesSchema,
+  type Case,
   CasesSchema,
   compare,
   evaluate,
   gateFailures,
   passedCount,
-  toolProblems,
 } from "./evaluate.js";
 import { langfuseApi, readTurns } from "./langfuse.js";
 import { optimize } from "./optimize.js";
 import { buildServer } from "./server.js";
 import { analyse, sendTraffic, TrafficSchema, waitForTurns } from "./simulate.js";
+import { formatReport, resultRecord, type SimulationOutcome } from "./simulation-report.js";
 import { PostgresStore } from "./store.js";
 import { createUnderstander, llmStats } from "./understand.js";
 
 const CASES_PATH = "data/travelbot/cases.json";
+const ADVICE_CASES_PATH = "data/travelbot/cases-advise.json";
 const readCases = () => CasesSchema.parse(JSON.parse(readFileSync(CASES_PATH, "utf8")));
 
 async function createBot(): Promise<{ bot: Bot; close: () => Promise<void> }> {
@@ -84,50 +87,12 @@ async function chat(): Promise<void> {
   await close();
 }
 
-type AdviceCase = ReturnType<typeof AdviceCasesSchema.parse>[number];
-
-/** Asks one question with a fresh bot, prints the outcome and says whether it passed. */
-async function runAdviceTrial(config: BotConfig, test: AdviceCase, trial: number) {
-  const bot = new Bot(config);
-  const turn = await bot.send(`${test.id}-${trial}`, test.question);
-  const bookings = await bot.store.bookingCount();
-  const missing = test.mentions.filter((word) => !turn.reply.includes(word));
-  const tools = toolProblems(test, turn.calls ?? []);
-  const passed = turn.path.includes("advise") && !missing.length && !tools.length && bookings === 0;
-  const used = (turn.calls ?? [])
-    .map((call) => `${call.name}${JSON.stringify(call.args)}`)
-    .join(" ");
-  const missingNote = missing.length ? ` missing=${missing.join(",")}` : "";
-  const toolNote = tools.length ? ` ${tools.join(" ")}` : "";
-  console.log(
-    `${passed ? "ok  " : "FAIL"} ${test.id} #${trial} ${turn.path.join(">")} tools=${used}${missingNote}${toolNote}`,
-  );
-  console.log(`     ${turn.reply.replace(/\s+/g, " ")}`);
-  return passed;
-}
-
-/**
- * Questions with a free answer, so the outcome is graded, not the tool calls: every expected word is
- * in the reply and nothing was booked. Each runs several times, and a case counts only if all pass.
- */
+/** "eval advise": needs Groq, because only that provider has the free "advise" step. */
 async function runEvalAdvise(): Promise<void> {
   const config = loadConfig(DEFAULT_CONFIG_PATH, { ...process.env, TRAVELBOT_PROVIDER: "groq" });
-  const cases = AdviceCasesSchema.parse(
-    JSON.parse(readFileSync("data/travelbot/cases-advise.json", "utf8")),
-  );
+  const cases = AdviceCasesSchema.parse(JSON.parse(readFileSync(ADVICE_CASES_PATH, "utf8")));
   const trials = Number(process.env.EVAL_TRIALS ?? 2);
-  let stable = 0;
-  for (const test of cases) {
-    let passedTrials = 0;
-    for (let trial = 1; trial <= trials; trial++) {
-      if (await runAdviceTrial(config, test, trial)) {
-        passedTrials += 1;
-      }
-    }
-    if (passedTrials === trials) {
-      stable += 1;
-    }
-  }
+  const stable = await evaluateAdvice(config, cases, trials);
   console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
   console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
   // A booking makes its trial fail, so this covers unwanted bookings too.
@@ -177,42 +142,6 @@ async function runOptimize(apply: boolean): Promise<void> {
   }
 }
 
-type Analysis = Awaited<ReturnType<typeof analyse>>;
-
-function simulationReport(sent: number, read: number, threshold: number, result: Analysis) {
-  const proposal = result.proposal;
-  const optimizerLines = proposal
-    ? [
-        `- optimizer: ${proposal.changes.join(", ") || "no change"}`,
-        `- hold-out: ${proposal.holdout.before} to ${proposal.holdout.after} of ${proposal.holdout.total}`,
-        `- gate: ${proposal.accepted ? "accepted" : "rejected"}`,
-      ]
-    : [];
-  return [
-    "## Travel bot simulation",
-    `- questions sent: ${sent}, read back from Langfuse: ${read}`,
-    `- not understood: ${(result.rate * 100).toFixed(1)} % (alarm above ${threshold * 100} %)`,
-    `- alarm: ${result.alarm ? "yes" : "no"}, new cases: ${result.newCases.length}`,
-    ...optimizerLines,
-  ].join("\n");
-}
-
-function simulationSummary(sent: number, read: number, result: Analysis) {
-  const proposal = result.proposal;
-  return {
-    date: new Date().toISOString(),
-    commit: process.env.GITHUB_SHA ?? null,
-    run: process.env.GITHUB_RUN_ID ?? null,
-    classifier: process.env.LLM_PROVIDER || "rules",
-    sent,
-    read,
-    notUnderstood: Number(result.rate.toFixed(3)),
-    alarm: result.alarm,
-    holdout: proposal ? proposal.holdout : null,
-    accepted: proposal?.accepted ?? false,
-  };
-}
-
 const readTraffic = () =>
   TrafficSchema.parse(
     JSON.parse(readFileSync(process.env.SIM_TRAFFIC || "data/travelbot/traffic.json", "utf8")),
@@ -235,17 +164,24 @@ async function runSimulate(): Promise<void> {
   const concurrency = readConcurrency(process.env.TRAVELBOT_CONCURRENCY);
   const sent = await sendTraffic(botUrl, traffic, rounds, fetch, concurrency);
   const turns = await waitForTurns(() => readTurns(api, from), sent);
-  const result = await analyse(config, cases, traffic, turns, threshold);
+  const analysis = await analyse(config, cases, traffic, turns, threshold);
+  saveSimulation({ sent, read: turns.length, threshold, analysis }, cases);
+}
 
-  const report = simulationReport(sent, turns.length, threshold, result);
+/** Writes the report. An accepted proposal is applied to the files, so the workflow can open a PR. */
+function saveSimulation(outcome: SimulationOutcome, cases: Case[]): void {
+  const report = formatReport(outcome);
   console.log(report);
   mkdirSync("reports", { recursive: true });
   writeFileSync("reports/travelbot-simulation.md", `${report}\n`);
-  const summary = simulationSummary(sent, turns.length, result);
-  writeFileSync("reports/travelbot-result.json", `${JSON.stringify(summary, null, 2)}\n`);
-  if (result.proposal?.accepted) {
-    writeFileSync(DEFAULT_CONFIG_PATH, `${JSON.stringify(result.proposal.config, null, 2)}\n`);
-    writeFileSync(CASES_PATH, `${JSON.stringify([...cases, ...result.newCases], null, 2)}\n`);
+  writeFileSync(
+    "reports/travelbot-result.json",
+    `${JSON.stringify(resultRecord(outcome), null, 2)}\n`,
+  );
+  const { proposal, newCases } = outcome.analysis;
+  if (proposal?.accepted) {
+    writeFileSync(DEFAULT_CONFIG_PATH, `${JSON.stringify(proposal.config, null, 2)}\n`);
+    writeFileSync(CASES_PATH, `${JSON.stringify([...cases, ...newCases], null, 2)}\n`);
   }
 }
 
@@ -266,19 +202,21 @@ async function runCompare(baseConfig?: string, baseCases?: string): Promise<void
   }
 }
 
-const [command = "serve", ...args] = process.argv.slice(2);
-if (command === "serve") {
-  await serve();
-} else if (command === "chat") {
-  await chat();
-} else if (command === "eval") {
-  await runEval(process.argv[3]);
-} else if (command === "simulate") {
-  await runSimulate();
-} else if (command === "compare") {
-  await runCompare(args[0], args[1]);
-} else if (command === "optimize") {
-  await runOptimize(args.includes("--apply"));
+type Command = (args: string[]) => Promise<void>;
+
+const COMMANDS = new Map<string, Command>([
+  ["serve", serve],
+  ["chat", chat],
+  ["eval", ([mode]) => runEval(mode)],
+  ["simulate", runSimulate],
+  ["compare", ([baseConfig, baseCases]) => runCompare(baseConfig, baseCases)],
+  ["optimize", (args) => runOptimize(args.includes("--apply"))],
+]);
+
+const [name = "serve", ...args] = process.argv.slice(2);
+const command = COMMANDS.get(name);
+if (command) {
+  await command(args);
 } else {
   console.error(
     "usage: travelbot serve | chat | eval | optimize [--apply] | simulate | compare <config> <cases>",

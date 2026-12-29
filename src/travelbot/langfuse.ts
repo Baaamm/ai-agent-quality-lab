@@ -67,6 +67,9 @@ const Observations = z.object({
   meta: Meta,
 });
 
+/** Upper bound, so a server that always returns a cursor cannot keep the loop running. */
+const MAX_PAGES = 50;
+
 async function pages<T>(
   load: (
     cursor: string,
@@ -74,7 +77,7 @@ async function pages<T>(
 ): Promise<T[]> {
   const all: T[] = [];
   let cursor = "";
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < MAX_PAGES; i++) {
     const page = await load(cursor);
     all.push(...page.data);
     if (!page.meta?.cursor) {

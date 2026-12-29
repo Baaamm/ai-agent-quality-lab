@@ -1,7 +1,7 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { BotConfig } from "./config.js";
 import { CANCELLATION, WEATHER } from "./mock-data.js";
+import { createGroqChat, type GroqChat, type Wait } from "./model-http.js";
 import type { Store } from "./store.js";
 
 export interface ToolUse {
@@ -17,7 +17,7 @@ export type Advisor = (question: string) => Promise<Advice>;
 
 /** Model calls per question. The last one gets no tools, so it has to answer. */
 const MAX_STEPS = 4;
-const MAX_ATTEMPTS = 8;
+const MAX_TOOL_CALLS_PER_STEP = 4;
 const GIVE_UP = "I cannot answer that right now. Ask me about trips or the terms.";
 
 const SYSTEM = [
@@ -157,60 +157,33 @@ function weather(args: ToolUse["args"]): string {
 }
 
 export async function runTool(store: Store, { name, args }: ToolUse): Promise<string> {
-  if (name === "read_terms") {
-    return JSON.stringify(await store.rules());
+  switch (name) {
+    case "read_terms":
+      return JSON.stringify(await store.rules());
+    case "search_trips":
+      return searchTrips(store, args);
+    case "cancellation_fee":
+      return cancellationFee(store, args);
+    case "weather":
+      return weather(args);
+    default:
+      return "Unknown tool.";
   }
-  if (name === "search_trips") {
-    return searchTrips(store, args);
-  }
-  if (name === "cancellation_fee") {
-    return cancellationFee(store, args);
-  }
-  if (name === "weather") {
-    return weather(args);
-  }
-  return "Unknown tool.";
 }
 
-type Complete = (messages: unknown[], tools: boolean) => Promise<z.infer<typeof Answer>>;
-
-/** One call to the model. Waits and tries again when Groq says it is rate limited. */
-function groqCompletion(
-  config: BotConfig,
-  apiKey: string,
-  fetchFn: typeof fetch,
-  wait: (ms: number) => Promise<unknown>,
-): Complete {
-  const url = new URL("chat/completions", `${config.model.baseUrl.replace(/\/+$/, "")}/`);
-  const request = (messages: unknown[], tools: boolean): RequestInit => ({
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: config.model.name,
-      temperature: 0,
-      max_completion_tokens: 600,
-      ...(config.model.name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
-      messages,
-      tools: TOOLS,
-      tool_choice: tools ? "auto" : "none",
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
-
-  return async (messages, tools) => {
-    for (let attempt = 1; ; attempt++) {
-      const response = await fetchFn(url, request(messages, tools));
-      if (response.status === 429 && attempt < MAX_ATTEMPTS) {
-        const seconds = Number(response.headers.get("retry-after")) || 5 * attempt;
-        await wait(Math.min(seconds, 20) * 1000);
-        continue;
-      }
-      if (!response.ok) {
-        throw new Error(`Groq ${response.status}`);
-      }
-      const data = (await response.json()) as { choices?: { message?: unknown }[] };
-      return Answer.parse(data.choices?.[0]?.message);
-    }
+function adviceRequest(
+  model: string,
+  messages: unknown[],
+  toolsAllowed: boolean,
+): Record<string, unknown> {
+  return {
+    model,
+    temperature: 0,
+    max_completion_tokens: 600,
+    ...(model.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
+    messages,
+    tools: TOOLS,
+    tool_choice: toolsAllowed ? "auto" : "none",
   };
 }
 
@@ -221,12 +194,42 @@ async function runToolCalls(
   messages: unknown[],
   used: ToolUse[],
 ): Promise<void> {
-  for (const call of calls.slice(0, 4)) {
+  for (const call of calls.slice(0, MAX_TOOL_CALLS_PER_STEP)) {
     const toolUse = { name: call.function.name, args: parseArgs(call.function.arguments) };
     used.push(toolUse);
     const content = await runTool(store, toolUse);
     messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content });
   }
+}
+
+interface AdviceSetup {
+  chat: GroqChat;
+  model: string;
+  store: Store;
+}
+
+/** Asks the model, runs its tools and asks again, until it answers or the steps are used up. */
+async function advise({ chat, model, store }: AdviceSetup, question: string): Promise<Advice> {
+  const used: ToolUse[] = [];
+  const messages: unknown[] = [
+    { role: "system", content: SYSTEM },
+    { role: "user", content: question },
+  ];
+  try {
+    for (let step = 1; step <= MAX_STEPS; step++) {
+      const toolsAllowed = step < MAX_STEPS;
+      const answer = Answer.parse(await chat(adviceRequest(model, messages, toolsAllowed)));
+      const calls = answer.tool_calls ?? [];
+      if (calls.length === 0 || !toolsAllowed) {
+        return { reply: answer.content?.trim() || GIVE_UP, calls: used };
+      }
+      messages.push({ role: "assistant", content: answer.content ?? "", tool_calls: calls });
+      await runToolCalls(store, calls, messages, used);
+    }
+  } catch (error) {
+    console.warn(`groq advisor failed: ${error instanceof Error ? error.message : error}`);
+  }
+  return { reply: GIVE_UP, calls: used };
 }
 
 /** The one free step of the bot: the model picks the tools and decides when it has enough. */
@@ -235,31 +238,11 @@ export function groqAdvisor(
   store: Store,
   apiKey: string,
   fetchFn: typeof fetch = fetch,
-  wait: (ms: number) => Promise<unknown> = sleep,
+  wait?: Wait,
 ): Advisor {
-  const complete = groqCompletion(config, apiKey, fetchFn, wait);
-
-  return async (question) => {
-    const used: ToolUse[] = [];
-    const messages: unknown[] = [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: question },
-    ];
-    try {
-      for (let step = 1; step <= MAX_STEPS; step++) {
-        const answer = await complete(messages, step < MAX_STEPS);
-        const calls = answer.tool_calls ?? [];
-        if (calls.length === 0 || step === MAX_STEPS) {
-          return { reply: answer.content?.trim() || GIVE_UP, calls: used };
-        }
-        messages.push({ role: "assistant", content: answer.content ?? "", tool_calls: calls });
-        await runToolCalls(store, calls, messages, used);
-      }
-    } catch (error) {
-      console.warn(`groq advisor failed: ${error instanceof Error ? error.message : error}`);
-    }
-    return { reply: GIVE_UP, calls: used };
-  };
+  const { baseUrl, name: model } = config.model;
+  const chat = createGroqChat({ baseUrl, apiKey, fetchFn, wait });
+  return (question) => advise({ chat, model, store }, question);
 }
 
 export function createAdvisor(

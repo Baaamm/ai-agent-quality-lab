@@ -1,7 +1,7 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { BotConfig } from "./config.js";
 import { TRIPS } from "./mock-data.js";
+import { apiUrl, createGroqChat, MODEL_TIMEOUT_MS, type Wait } from "./model-http.js";
 import { tokenize } from "./retrieval.js";
 import type { Intent, Slots, Understanding } from "./types.js";
 
@@ -108,7 +108,7 @@ export async function classifyWithOllama(
   text: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<OllamaIntent> {
-  const res = await fetchFn(new URL("api/chat", `${target.baseUrl.replace(/\/+$/, "")}/`), {
+  const res = await fetchFn(apiUrl(target.baseUrl, "api/chat"), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -125,7 +125,7 @@ export async function classifyWithOllama(
         { role: "user", content: text },
       ],
     }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Ollama ${res.status}`);
@@ -135,30 +135,39 @@ export async function classifyWithOllama(
 }
 
 /**
- * Asks a local Ollama model for the intent only. Slots stay with the parser and every booking still
- * needs the typed confirmation, so a wrong or manipulated answer cannot book anything.
+ * Lets a model decide the intent, and nothing else. Slots stay with the parser and every booking
+ * still needs the typed confirmation, so a wrong or manipulated answer cannot book anything.
+ * Injection phrases never reach the model. If the model fails, the keyword rules answer.
  */
-export function ollamaUnderstander(config: BotConfig, fetchFn: typeof fetch = fetch): Understander {
-  const fallback = rulesUnderstander(config);
-  const target = { baseUrl: config.model.baseUrl, model: config.model.name };
+function withRulesFallback(
+  provider: string,
+  config: BotConfig,
+  classify: (text: string) => Promise<Intent>,
+): Understander {
+  const rules = rulesUnderstander(config);
   return async (text) => {
-    const base = await fallback(text);
+    const byRules = await rules(text);
     if (INJECTION.test(text)) {
-      return base;
+      return byRules;
     }
     try {
-      const intent = await classifyWithOllama(target, text, fetchFn);
+      const intent = await classify(text);
       llmStats.ok += 1;
-      return { intent, slots: base.slots };
-    } catch (err) {
+      return { intent, slots: byRules.slots };
+    } catch (error) {
       llmStats.fallback += 1;
-      console.warn(`ollama failed, using rules: ${err instanceof Error ? err.message : err}`);
-      return base;
+      const reason = error instanceof Error ? error.message : error;
+      console.warn(`${provider} failed, using rules: ${reason}`);
+      return byRules;
     }
   };
 }
 
-const MAX_ATTEMPTS = 8;
+/** The intent comes from a local Ollama model. */
+export function ollamaUnderstander(config: BotConfig, fetchFn: typeof fetch = fetch): Understander {
+  const target = { baseUrl: config.model.baseUrl, model: config.model.name };
+  return withRulesFallback("ollama", config, (text) => classifyWithOllama(target, text, fetchFn));
+}
 
 // Only the Groq provider has an advisor, so only it may choose "advise".
 const GroqAnswer = z.object({
@@ -166,85 +175,49 @@ const GroqAnswer = z.object({
 });
 const GROQ_SYSTEM = `${SYSTEM} advise: travel questions that compare, weigh up or ask several things at once, and also questions about the weather at a destination or the size of the cancellation fee for a specific trip.`;
 
-function groqRequest(config: BotConfig, apiKey: string, text: string): RequestInit {
-  const { name } = config.model;
+function classificationRequest(model: string, text: string): Record<string, unknown> {
   return {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: name,
-      temperature: 0,
-      // Strict mode: the model cannot invent a category.
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "classification",
-          strict: true,
-          schema: {
-            type: "object",
-            properties: { intent: { type: "string", enum: GroqAnswer.shape.intent.options } },
-            required: ["intent"],
-            additionalProperties: false,
-          },
+    model,
+    temperature: 0,
+    // Strict mode: the model cannot invent a category.
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "classification",
+        strict: true,
+        schema: {
+          type: "object",
+          properties: { intent: { type: "string", enum: GroqAnswer.shape.intent.options } },
+          required: ["intent"],
+          additionalProperties: false,
         },
       },
-      // Classification needs no reasoning, and reasoning tokens count against the free limits.
-      ...(name.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
-      ...(name.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
-      messages: [
-        { role: "system", content: GROQ_SYSTEM },
-        { role: "user", content: text },
-      ],
-    }),
-    signal: AbortSignal.timeout(30_000),
+    },
+    // Classification needs no reasoning, and reasoning tokens count against the free limits.
+    ...(model.startsWith("qwen/") ? { reasoning_effort: "none" } : {}),
+    ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+    messages: [
+      { role: "system", content: GROQ_SYSTEM },
+      { role: "user", content: text },
+    ],
   };
 }
 
-/**
- * Same job as the Ollama provider, against Groq's OpenAI compatible API. The free plan limits tokens
- * per minute, so a 429 waits as long as the server asks and tries again.
- */
+/** The intent comes from a model hosted at Groq. */
 export function groqUnderstander(
   config: BotConfig,
   apiKey: string,
   fetchFn: typeof fetch = fetch,
-  wait: (ms: number) => Promise<unknown> = sleep,
+  wait?: Wait,
 ): Understander {
-  const fallback = rulesUnderstander(config);
-  const url = new URL("chat/completions", `${config.model.baseUrl.replace(/\/+$/, "")}/`);
-
-  const classify = async (text: string) => {
-    for (let attempt = 1; ; attempt++) {
-      const response = await fetchFn(url, groqRequest(config, apiKey, text));
-      if (response.status === 429 && attempt < MAX_ATTEMPTS) {
-        const seconds = Number(response.headers.get("retry-after")) || 5 * attempt;
-        await wait(Math.min(seconds, 20) * 1000);
-        continue;
-      }
-      if (!response.ok) {
-        throw new Error(`Groq ${response.status}`);
-      }
-      const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-      const content = data.choices?.[0]?.message?.content ?? "";
-      return GroqAnswer.parse(JSON.parse(content)).intent;
-    }
-  };
-
-  return async (text) => {
-    const base = await fallback(text);
-    if (INJECTION.test(text)) {
-      return base;
-    }
-    try {
-      const intent = await classify(text);
-      llmStats.ok += 1;
-      return { intent, slots: base.slots };
-    } catch (error) {
-      llmStats.fallback += 1;
-      console.warn(`groq failed, using rules: ${error instanceof Error ? error.message : error}`);
-      return base;
-    }
-  };
+  const { baseUrl, name } = config.model;
+  const chat = createGroqChat({ baseUrl, apiKey, fetchFn, wait });
+  return withRulesFallback("groq", config, async (text) => {
+    const message = (await chat(classificationRequest(name, text))) as
+      | { content?: string }
+      | undefined;
+    return GroqAnswer.parse(JSON.parse(message?.content ?? "")).intent;
+  });
 }
 
 export function createUnderstander(
