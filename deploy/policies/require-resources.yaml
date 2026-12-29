@@ -17,7 +17,7 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [llm-eval-lab, travelbot-gateway]
+              namespaces: [ai-evil-lab, travelbot-gateway]
       validate:
         failureAction: Enforce
         message: "CPU and memory requests and a memory limit are required."

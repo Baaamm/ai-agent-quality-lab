@@ -3,14 +3,14 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "llm-eval-lab.fullname" . }}
+  name: {{ include "ai-evil-lab.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "llm-eval-lab.labels" . | nindent 4 }}
+    {{- include "ai-evil-lab.labels" . | nindent 4 }}
 spec:
   maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
   unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
-      {{- include "llm-eval-lab.selectorLabels" . | nindent 6 }}
+      {{- include "ai-evil-lab.selectorLabels" . | nindent 6 }}
 {{- end }}

@@ -19,14 +19,14 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [llm-eval-lab]
+              namespaces: [ai-evil-lab]
       validate:
         failureAction: Enforce
-        message: "Images must come from llm-eval-lab (local build) or ghcr.io."
+        message: "Images must come from ai-evil-lab (local build) or ghcr.io."
         pattern:
           spec:
             containers:
-              - image: "llm-eval-lab:* | ghcr.io/*"
+              - image: "ai-evil-lab:* | ghcr.io/*"
     - name: allowed-registries-gateway
       match:
         any:

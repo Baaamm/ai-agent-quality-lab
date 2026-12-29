@@ -3,14 +3,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: good-pod
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab:1.0.0
+    image: ai-evil-lab:1.0.0
     resources:
       requests:
         cpu: 100m
@@ -28,14 +28,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-latest-tag
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab:latest
+    image: ai-evil-lab:latest
     resources:
       requests:
         cpu: 100m
@@ -53,14 +53,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-no-tag
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab
+    image: ai-evil-lab
     resources:
       requests:
         cpu: 100m
@@ -78,14 +78,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-no-resources
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab:1.0.0
+    image: ai-evil-lab:1.0.0
     securityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
@@ -97,13 +97,13 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-root
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: false
   containers:
   - name: app
-    image: llm-eval-lab:1.0.0
+    image: ai-evil-lab:1.0.0
     resources:
       requests:
         cpu: 100m
@@ -121,14 +121,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-privilege-escalation
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab:1.0.0
+    image: ai-evil-lab:1.0.0
     resources:
       requests:
         cpu: 100m
@@ -146,14 +146,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-writable-rootfs
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab:1.0.0
+    image: ai-evil-lab:1.0.0
     resources:
       requests:
         cpu: 100m
@@ -171,14 +171,14 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-capabilities
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
   containers:
   - name: app
-    image: llm-eval-lab:1.0.0
+    image: ai-evil-lab:1.0.0
     resources:
       requests:
         cpu: 100m
@@ -196,7 +196,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-registry
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true

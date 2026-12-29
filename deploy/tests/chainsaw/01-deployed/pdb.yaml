@@ -1,8 +1,8 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: llm-eval-lab
-  namespace: llm-eval-lab
+  name: ai-evil-lab
+  namespace: ai-evil-lab
 spec:
   maxUnavailable: 1
 status:

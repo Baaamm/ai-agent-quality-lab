@@ -1,5 +1,0 @@
-llm-eval-lab {{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
-
-Try it:
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "llm-eval-lab.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
-  curl localhost:{{ .Values.service.port }}/health

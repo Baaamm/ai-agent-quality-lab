@@ -1,6 +1,6 @@
-# Unit tests for the alert rules: promtool test rules deploy/observability/alerts/llm-eval-lab.rules.test.yml
+# Unit tests for the alert rules: promtool test rules deploy/observability/alerts/ai-evil-lab.rules.test.yml
 rule_files:
-  - llm-eval-lab.rules.yml
+  - ai-evil-lab.rules.yml
 
 evaluation_interval: 1m
 
@@ -8,7 +8,7 @@ tests:
   - interval: 1m
     name: kill switch fires after one minute and carries the pod
     input_series:
-      - series: 'llm_eval_lab_kill_switch_engaged{pod="app-1"}'
+      - series: 'ai_evil_lab_kill_switch_engaged{pod="app-1"}'
         values: "0 0 1 1 1 1"
     alert_rule_test:
       - eval_time: 2m
@@ -27,47 +27,47 @@ tests:
   - interval: 1m
     name: a healthy service raises no alert
     input_series:
-      - series: 'llm_eval_lab_kill_switch_engaged{pod="app-1"}'
+      - series: 'ai_evil_lab_kill_switch_engaged{pod="app-1"}'
         values: "0+0x10"
-      - series: 'up{job="kubernetes-pods", namespace="llm-eval-lab", pod="app-1"}'
+      - series: 'up{job="kubernetes-pods", namespace="ai-evil-lab", pod="app-1"}'
         values: "1+0x10"
-      - series: 'llm_eval_lab_http_requests_total{status="200"}'
+      - series: 'ai_evil_lab_http_requests_total{status="200"}'
         values: "0+60x10"
     alert_rule_test:
       - eval_time: 10m
         alertname: KillSwitchEngaged
         exp_alerts: []
       - eval_time: 10m
-        alertname: LlmEvalLabDown
+        alertname: AiEvilLabDown
         exp_alerts: []
       - eval_time: 10m
         alertname: HighErrorRate
         exp_alerts: []
 
   - interval: 1m
-    name: a pod that stops answering the scrape raises LlmEvalLabDown
+    name: a pod that stops answering the scrape raises AiEvilLabDown
     input_series:
-      - series: 'up{job="kubernetes-pods", namespace="llm-eval-lab", pod="app-1"}'
+      - series: 'up{job="kubernetes-pods", namespace="ai-evil-lab", pod="app-1"}'
         values: "1 1 0 0 0 0 0"
     alert_rule_test:
       - eval_time: 6m
-        alertname: LlmEvalLabDown
+        alertname: AiEvilLabDown
         exp_alerts:
           - exp_labels:
               severity: critical
               job: kubernetes-pods
-              namespace: llm-eval-lab
+              namespace: ai-evil-lab
               pod: app-1
             exp_annotations:
-              summary: "A scrape target in llm-eval-lab is down"
+              summary: "A scrape target in ai-evil-lab is down"
               description: "Pod app-1 has not answered the metrics scrape for 2 minutes."
 
   - interval: 1m
     name: error rate above five percent fires, below does not
     input_series:
-      - series: 'llm_eval_lab_http_requests_total{status="200"}'
+      - series: 'ai_evil_lab_http_requests_total{status="200"}'
         values: "0+90x15"
-      - series: 'llm_eval_lab_http_requests_total{status="503"}'
+      - series: 'ai_evil_lab_http_requests_total{status="503"}'
         values: "0+10x15"
     alert_rule_test:
       - eval_time: 12m
@@ -82,11 +82,11 @@ tests:
   - interval: 1m
     name: slow answers fire
     input_series:
-      - series: 'llm_eval_lab_http_request_duration_seconds_bucket{route="/ask", le="1"}'
+      - series: 'ai_evil_lab_http_request_duration_seconds_bucket{route="/ask", le="1"}'
         values: "0+0x15"
-      - series: 'llm_eval_lab_http_request_duration_seconds_bucket{route="/ask", le="5"}'
+      - series: 'ai_evil_lab_http_request_duration_seconds_bucket{route="/ask", le="5"}'
         values: "0+10x15"
-      - series: 'llm_eval_lab_http_request_duration_seconds_bucket{route="/ask", le="+Inf"}'
+      - series: 'ai_evil_lab_http_request_duration_seconds_bucket{route="/ask", le="+Inf"}'
         values: "0+10x15"
     alert_rule_test:
       - eval_time: 12m
@@ -101,9 +101,9 @@ tests:
   - interval: 1m
     name: a security regression is critical and a healthy run is silent
     input_series:
-      - series: 'llm_eval_lab_quality_score{suite="security", config="abc"}'
+      - series: 'ai_evil_lab_quality_score{suite="security", config="abc"}'
         values: "1 1 0.8 0.8"
-      - series: 'llm_eval_lab_quality_score{suite="overall", config="abc"}'
+      - series: 'ai_evil_lab_quality_score{suite="overall", config="abc"}'
         values: "0.91 0.91 0.91 0.91"
     alert_rule_test:
       - eval_time: 1m
@@ -126,7 +126,7 @@ tests:
   - interval: 1m
     name: a drop in overall quality fires with the config label
     input_series:
-      - series: 'llm_eval_lab_quality_score{suite="overall", config="abc"}'
+      - series: 'ai_evil_lab_quality_score{suite="overall", config="abc"}'
         values: "0.91 0.91 0.80 0.80"
     alert_rule_test:
       - eval_time: 3m
@@ -143,7 +143,7 @@ tests:
   - interval: 1h
     name: a stale evaluation is reported after 13 hours
     input_series:
-      - series: 'llm_eval_lab_eval_last_success_timestamp_seconds'
+      - series: 'ai_evil_lab_eval_last_success_timestamp_seconds'
         values: "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
     alert_rule_test:
       - eval_time: 10h
@@ -161,9 +161,9 @@ tests:
   - interval: 1m
     name: serious findings are counted per config
     input_series:
-      - series: 'llm_eval_lab_findings{severity="high", config="abc"}'
+      - series: 'ai_evil_lab_findings{severity="high", config="abc"}'
         values: "2 2 2"
-      - series: 'llm_eval_lab_findings{severity="medium", config="abc"}'
+      - series: 'ai_evil_lab_findings{severity="medium", config="abc"}'
         values: "5 5 5"
     alert_rule_test:
       - eval_time: 2m
@@ -197,7 +197,7 @@ tests:
   - interval: 1m
     name: no gateway alert while the gateway is not deployed
     input_series:
-      - series: 'up{job="kubernetes-pods", namespace="llm-eval-lab", pod="app-1"}'
+      - series: 'up{job="kubernetes-pods", namespace="ai-evil-lab", pod="app-1"}'
         values: "1+0x15"
     alert_rule_test:
       - eval_time: 12m

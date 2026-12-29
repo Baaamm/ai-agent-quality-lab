@@ -21,6 +21,6 @@ spec:
           namespace: observability
   destination:
     server: https://kubernetes.default.svc
-    namespace: llm-eval-lab
+    namespace: ai-evil-lab
   syncPolicy:
     automated: { prune: true, selfHeal: true }

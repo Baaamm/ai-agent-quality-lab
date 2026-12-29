@@ -4,21 +4,21 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: llm-eval-lab
+  name: ai-evil-lab
   namespace: argocd
 spec:
   project: default
   source:
     repoURL: https://github.com/REPO_URL.git
     targetRevision: main
-    path: deploy/helm/llm-eval-lab
+    path: deploy/helm/ai-evil-lab
     helm:
-      releaseName: llm-eval-lab
+      releaseName: ai-evil-lab
       valueFiles:
         - ../values/kind.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: llm-eval-lab
+    namespace: ai-evil-lab
   syncPolicy:
     automated:
       prune: true

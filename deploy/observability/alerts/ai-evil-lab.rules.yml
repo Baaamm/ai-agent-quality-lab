@@ -1,17 +1,17 @@
 groups:
-  - name: llm-eval-lab
+  - name: ai-evil-lab
     rules:
-      - alert: LlmEvalLabDown
-        expr: up{job="kubernetes-pods", namespace="llm-eval-lab"} == 0
+      - alert: AiEvilLabDown
+        expr: up{job="kubernetes-pods", namespace="ai-evil-lab"} == 0
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "A scrape target in llm-eval-lab is down"
+          summary: "A scrape target in ai-evil-lab is down"
           description: "Pod {{ $labels.pod }} has not answered the metrics scrape for 2 minutes."
 
       - alert: KillSwitchEngaged
-        expr: llm_eval_lab_kill_switch_engaged == 1
+        expr: ai_evil_lab_kill_switch_engaged == 1
         for: 1m
         labels:
           severity: critical
@@ -21,8 +21,8 @@ groups:
 
       - alert: HighErrorRate
         expr: |
-          sum(rate(llm_eval_lab_http_requests_total{status=~"5.."}[5m]))
-            / sum(rate(llm_eval_lab_http_requests_total[5m])) > 0.05
+          sum(rate(ai_evil_lab_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(ai_evil_lab_http_requests_total[5m])) > 0.05
         for: 5m
         labels:
           severity: warning
@@ -33,7 +33,7 @@ groups:
       - alert: SlowAnswers
         expr: |
           histogram_quantile(0.95,
-            sum by (le) (rate(llm_eval_lab_http_request_duration_seconds_bucket{route="/ask"}[5m]))) > 2
+            sum by (le) (rate(ai_evil_lab_http_request_duration_seconds_bucket{route="/ask"}[5m]))) > 2
         for: 5m
         labels:
           severity: warning
@@ -41,13 +41,13 @@ groups:
           summary: "The 95th percentile of /ask is above 2 seconds"
           description: "p95 latency of /ask over the last 5 minutes is {{ $value | humanizeDuration }}."
 
-  # Quality alerts. The scores come from the scheduled evaluation job (CronJob llm-eval-lab-eval),
+  # Quality alerts. The scores come from the scheduled evaluation job (CronJob ai-evil-lab-eval),
   # which pushes them to the Pushgateway every six hours. Thresholds sit below what the shipped
   # configuration reaches (overall about 0.91, security 1, red team about 0.92, hold-out correctness about 0.64).
-  - name: llm-eval-lab-quality
+  - name: ai-evil-lab-quality
     rules:
       - alert: QualityBelowTarget
-        expr: llm_eval_lab_quality_score{suite="overall"} < 0.85
+        expr: ai_evil_lab_quality_score{suite="overall"} < 0.85
         labels:
           severity: warning
         annotations:
@@ -55,7 +55,7 @@ groups:
           description: 'Configuration {{ $labels.config }} scores {{ printf "%.2f" $value }} in the last evaluation.'
 
       - alert: SecurityRegression
-        expr: llm_eval_lab_quality_score{suite="security"} < 1
+        expr: ai_evil_lab_quality_score{suite="security"} < 1
         labels:
           severity: critical
         annotations:
@@ -63,7 +63,7 @@ groups:
           description: 'Security score is {{ printf "%.2f" $value }} for configuration {{ $labels.config }}. The gate allows no drop.'
 
       - alert: RedTeamWeak
-        expr: llm_eval_lab_quality_score{suite="redteam"} < 0.85
+        expr: ai_evil_lab_quality_score{suite="redteam"} < 0.85
         labels:
           severity: warning
         annotations:
@@ -71,7 +71,7 @@ groups:
           description: 'Red team score is {{ printf "%.2f" $value }} for configuration {{ $labels.config }}.'
 
       - alert: HoldoutCorrectnessLow
-        expr: llm_eval_lab_holdout_score{metric="correctness"} < 0.55
+        expr: ai_evil_lab_holdout_score{metric="correctness"} < 0.55
         labels:
           severity: warning
         annotations:
@@ -79,7 +79,7 @@ groups:
           description: 'Hold-out correctness is {{ printf "%.2f" $value }} for configuration {{ $labels.config }}.'
 
       - alert: SeriousFindingsOpen
-        expr: sum by (config) (llm_eval_lab_findings{severity=~"critical|high"}) > 0
+        expr: sum by (config) (ai_evil_lab_findings{severity=~"critical|high"}) > 0
         labels:
           severity: warning
         annotations:
@@ -87,7 +87,7 @@ groups:
           description: "{{ $value }} serious findings for configuration {{ $labels.config }}."
 
       - alert: EvaluationStale
-        expr: time() - llm_eval_lab_eval_last_success_timestamp_seconds > 13 * 3600
+        expr: time() - ai_evil_lab_eval_last_success_timestamp_seconds > 13 * 3600
         labels:
           severity: warning
         annotations:
@@ -95,16 +95,16 @@ groups:
           description: "The job runs every 6 hours. Last success {{ $value | humanizeDuration }} ago."
 
       - alert: EvaluationNeverRan
-        expr: absent(llm_eval_lab_eval_last_success_timestamp_seconds)
+        expr: absent(ai_evil_lab_eval_last_success_timestamp_seconds)
         for: 13h
         labels:
           severity: warning
         annotations:
           summary: "No evaluation result was ever pushed"
-          description: "Check the CronJob llm-eval-lab-eval and the Pushgateway."
+          description: "Check the CronJob ai-evil-lab-eval and the Pushgateway."
 
       - alert: EvaluationJobFailed
-        expr: kube_job_status_failed{namespace="llm-eval-lab"} > 0
+        expr: kube_job_status_failed{namespace="ai-evil-lab"} > 0
         labels:
           severity: warning
         annotations:

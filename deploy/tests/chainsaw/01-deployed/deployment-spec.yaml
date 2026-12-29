@@ -2,8 +2,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: llm-eval-lab
-  namespace: llm-eval-lab
+  name: ai-evil-lab
+  namespace: ai-evil-lab
 spec:
   replicas: 2
   strategy:

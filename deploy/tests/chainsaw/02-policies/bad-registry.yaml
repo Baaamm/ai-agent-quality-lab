@@ -3,7 +3,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: bad-registry
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 spec:
   securityContext:
     runAsNonRoot: true

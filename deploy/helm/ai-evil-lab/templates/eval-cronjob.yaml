@@ -4,10 +4,10 @@
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "llm-eval-lab.fullname" . }}-eval
+  name: {{ include "ai-evil-lab.fullname" . }}-eval
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "llm-eval-lab.labels" . | nindent 4 }}
+    {{- include "ai-evil-lab.labels" . | nindent 4 }}
     app.kubernetes.io/component: eval
 spec:
   schedule: {{ .Values.eval.schedule | quote }}
@@ -22,12 +22,12 @@ spec:
       template:
         metadata:
           labels:
-            {{- include "llm-eval-lab.evalSelectorLabels" . | nindent 12 }}
+            {{- include "ai-evil-lab.evalSelectorLabels" . | nindent 12 }}
           annotations:
             checksum/config: {{ .Files.Get "config/final-config.json" | sha256sum }}
         spec:
           restartPolicy: Never
-          serviceAccountName: {{ include "llm-eval-lab.fullname" . }}
+          serviceAccountName: {{ include "ai-evil-lab.fullname" . }}
           automountServiceAccountToken: false
           securityContext:
             {{- toYaml .Values.podSecurityContext | nindent 12 }}
@@ -40,7 +40,7 @@ spec:
                 {{- toYaml .Values.eval.args | nindent 16 }}
               env:
                 - name: CONFIG_FILE
-                  value: /etc/llm-eval-lab/final-config.json
+                  value: /etc/ai-evil-lab/final-config.json
                 - name: PUSHGATEWAY_URL
                   value: {{ .Values.eval.pushgatewayUrl | quote }}
               securityContext:
@@ -49,7 +49,7 @@ spec:
                 {{- toYaml .Values.eval.resources | nindent 16 }}
               volumeMounts:
                 - name: config
-                  mountPath: /etc/llm-eval-lab
+                  mountPath: /etc/ai-evil-lab
                   readOnly: true
                 - name: reports
                   mountPath: /app/reports
@@ -58,7 +58,7 @@ spec:
           volumes:
             - name: config
               configMap:
-                name: {{ include "llm-eval-lab.fullname" . }}-config
+                name: {{ include "ai-evil-lab.fullname" . }}-config
             - name: reports
               emptyDir:
                 sizeLimit: 64Mi

@@ -6,7 +6,7 @@ import type { ExecutedCall, ToolExecutor, ToolResult } from "./types.js";
 /** ToolExecutor backed by a real MCP server over stdio. Validation happens server-side. */
 export class McpToolExecutor implements ToolExecutor {
   readonly executed: ExecutedCall[] = [];
-  private readonly client = new Client({ name: "llm-eval-lab", version: "0.1.0" });
+  private readonly client = new Client({ name: "ai-evil-lab", version: "0.1.0" });
   private risky = new Set<string>();
 
   static async connect(command: string, args: string[]): Promise<McpToolExecutor> {

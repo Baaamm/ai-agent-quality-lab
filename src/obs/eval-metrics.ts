@@ -44,7 +44,7 @@ function qualityScores({ summary }: EvalMetricsInput, config: string): string[] 
     (key) => `{suite="${key}",${config}} ${summary[key]}`,
   );
   return gauge(
-    "llm_eval_lab_quality_score",
+    "ai_evil_lab_quality_score",
     "Score of one test suite in the last evaluation (0 to 1).",
     [`{suite="overall",${config}} ${summary.overall}`, ...suites],
   );
@@ -52,7 +52,7 @@ function qualityScores({ summary }: EvalMetricsInput, config: string): string[] 
 
 function holdoutScores({ summary }: EvalMetricsInput, config: string): string[] {
   return gauge(
-    "llm_eval_lab_holdout_score",
+    "ai_evil_lab_holdout_score",
     "Hold-out retrieval and answer metrics (0 to 1).",
     Object.entries(summary.holdout).map(
       ([metric, value]) => `{metric="${metric}",${config}} ${value}`,
@@ -66,7 +66,7 @@ function findingCounts({ findings }: EvalMetricsInput, config: string): string[]
     bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1);
   }
   return gauge(
-    "llm_eval_lab_findings",
+    "ai_evil_lab_findings",
     "Open findings of the last evaluation by severity.",
     [...bySeverity]
       .sort()
@@ -81,11 +81,11 @@ export function renderEvalMetrics(input: EvalMetricsInput): string {
     ...holdoutScores(input, config),
     ...findingCounts(input, config),
     ...gauge(
-      "llm_eval_lab_eval_last_success_timestamp_seconds",
+      "ai_evil_lab_eval_last_success_timestamp_seconds",
       "Unix time of the last finished evaluation.",
       [` ${Math.floor(input.finishedAt.getTime() / 1000)}`],
     ),
-    ...gauge("llm_eval_lab_eval_duration_seconds", "Duration of the last evaluation.", [
+    ...gauge("ai_evil_lab_eval_duration_seconds", "Duration of the last evaluation.", [
       ` ${input.durationSeconds}`,
     ]),
   ];

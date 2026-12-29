@@ -21,10 +21,10 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [llm-eval-lab]
+              namespaces: [ai-evil-lab]
       verifyImages:
         - imageReferences:
-            - "ghcr.io/baaamm/ai-agent-eval-lab*"
+            - "ghcr.io/baaamm/ai-evil-lab*"
           failureAction: Enforce
           mutateDigest: true
           verifyDigest: true
@@ -33,6 +33,6 @@ spec:
             - entries:
                 - keyless:
                     issuer: https://token.actions.githubusercontent.com
-                    subject: "https://github.com/Baaamm/ai-agent-eval-lab/.github/workflows/image.yml@refs/tags/*"
+                    subject: "https://github.com/Baaamm/ai-evil-lab/.github/workflows/image.yml@refs/tags/*"
                     rekor:
                       url: https://rekor.sigstore.dev

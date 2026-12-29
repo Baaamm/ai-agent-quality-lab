@@ -3,7 +3,7 @@
 replicaCount: 2
 
 image:
-  repository: llm-eval-lab
+  repository: ai-evil-lab
   # Never "latest": the Kyverno policy rejects it.
   tag: local
   pullPolicy: IfNotPresent
@@ -18,7 +18,7 @@ service:
 
 # Optional Secret with the key "token". Without it the admin endpoint stays disabled.
 adminTokenSecret:
-  name: llm-eval-lab-admin
+  name: ai-evil-lab-admin
   key: token
 
 podAnnotations:

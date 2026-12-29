@@ -146,11 +146,11 @@ spec:
         - name: LANGFUSE_INIT_ORG_ID
           value: lab
         - name: LANGFUSE_INIT_ORG_NAME
-          value: LLM Eval Lab
+          value: AI Evil Lab
         - name: LANGFUSE_INIT_PROJECT_ID
           value: lab
         - name: LANGFUSE_INIT_PROJECT_NAME
-          value: llm-eval-lab
+          value: ai-evil-lab
         - name: LANGFUSE_INIT_USER_EMAIL
           value: admin@example.com
         - name: LANGFUSE_INIT_USER_NAME

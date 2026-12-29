@@ -62,8 +62,8 @@ async function connectTools(mcpCommand: string | undefined): Promise<ToolExecuto
 
 function registerMetrics(app: FastifyInstance, { killSwitch, chunks }: ServerContext): void {
   const metrics = new Metrics();
-  metrics.gauge("llm_eval_lab_kill_switch_engaged", () => (killSwitch.isEngaged() ? 1 : 0));
-  metrics.gauge("llm_eval_lab_indexed_chunks", chunks);
+  metrics.gauge("ai_evil_lab_kill_switch_engaged", () => (killSwitch.isEngaged() ? 1 : 0));
+  metrics.gauge("ai_evil_lab_indexed_chunks", chunks);
   app.addHook("onResponse", async (req, reply) => {
     // routeOptions.url is the pattern, so unknown paths cannot create new label values.
     const route = req.routeOptions?.url ?? "unmatched";

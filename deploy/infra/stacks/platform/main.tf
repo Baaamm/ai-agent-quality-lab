@@ -102,7 +102,7 @@ module "prometheus" {
   values_inline = [
     yamlencode({
       serverFiles = {
-        "alerting_rules.yml" = yamldecode(file("${local.observability}/alerts/llm-eval-lab.rules.yml"))
+        "alerting_rules.yml" = yamldecode(file("${local.observability}/alerts/ai-evil-lab.rules.yml"))
       }
     })
   ]

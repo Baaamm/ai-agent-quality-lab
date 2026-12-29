@@ -3,7 +3,7 @@
 apiVersion: chainsaw.kyverno.io/v1alpha2
 kind: Configuration
 metadata:
-  name: llm-eval-lab
+  name: ai-evil-lab
 spec:
   timeouts:
     apply: 30s

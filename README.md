@@ -1,6 +1,8 @@
-# ai-agent-eval-lab
+# ai-evil-lab
 
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6) ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
+
+*Be evil to your agent before someone else is.*
 
 A simulation that shows **how to test an LLM system, and how to let the test results improve it**.
 
@@ -10,9 +12,8 @@ Everything is TypeScript. The only exception is DeepEval (Python-only), which ru
 
 > **Heads-up, the short version:** this is my private side project. It has nothing to do with my employer:
 > not their product, not their code, not their data, not their opinion. Everything in here is made up (trips,
-> terms, documents, contacts, prices), so you can't really book anything and nobody pays for anything. I built
-> it with help from AI coding agents; the decisions and the mistakes are mine. Play with it, but please don't
-> put it on the open internet as it is: there is no login.
+> terms, documents, contacts, prices), so you can't really book anything and nobody pays for anything. Play with
+> it, but please don't put it on the open internet as it is: there is no login.
 
 The repository has two parts: the **lab**, which tests an LLM system and improves it from the results, and a
 small **[travel bot](#travel-bot-demo)** that goes from a chat message to a signed release.

@@ -2,6 +2,6 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: eval-chainsaw
-  namespace: llm-eval-lab
+  namespace: ai-evil-lab
 status:
   succeeded: 1

@@ -10,7 +10,7 @@ spec:
         - script:
             timeout: 4m
             content: |
-              url='/api/v1/namespaces/logging/services/victoria-logs-victoria-logs-single-server:9428/proxy/select/logsql/query?query=%22llm-eval-lab%22&limit=5'
+              url='/api/v1/namespaces/logging/services/victoria-logs-victoria-logs-single-server:9428/proxy/select/logsql/query?query=%22ai-evil-lab%22&limit=5'
               for _ in $(seq 1 40); do
                 lines=$(kubectl get --raw "$url" | wc -l)
                 echo "log lines found: $lines"

@@ -2,8 +2,8 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: llm-eval-lab-default-deny
-  namespace: llm-eval-lab
+  name: ai-evil-lab-default-deny
+  namespace: ai-evil-lab
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
@@ -11,11 +11,11 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: llm-eval-lab-allow-clients
-  namespace: llm-eval-lab
+  name: ai-evil-lab-allow-clients
+  namespace: ai-evil-lab
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: llm-eval-lab-allow-client-egress
-  namespace: llm-eval-lab
+  name: ai-evil-lab-allow-client-egress
+  namespace: ai-evil-lab

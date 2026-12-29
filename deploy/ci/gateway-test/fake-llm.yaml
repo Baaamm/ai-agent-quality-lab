@@ -29,7 +29,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: fake-llm
-          image: llm-eval-lab:local
+          image: ai-evil-lab:local
           imagePullPolicy: IfNotPresent
           command: ["node", "/script/fake-llm.js"]
           ports: [{ name: http, containerPort: 8080 }]

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 gateway_namespace=travelbot-gateway
-bot_namespace=llm-eval-lab
+bot_namespace=ai-evil-lab
 local_port=4000
 gateway_url="http://localhost:${local_port}"
 

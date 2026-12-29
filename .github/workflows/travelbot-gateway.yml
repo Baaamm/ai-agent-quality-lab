@@ -76,7 +76,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build the bot image
-        run: docker build -t llm-eval-lab:local .
+        run: docker build -t ai-evil-lab:local .
 
       - name: Install kind
         uses: helm/kind-action@v1
@@ -94,7 +94,7 @@ jobs:
           kubectl wait --for=condition=Ready nodes --all --timeout=5m
 
       - name: Load the bot image into the cluster
-        run: kind load docker-image llm-eval-lab:local --name gateway
+        run: kind load docker-image ai-evil-lab:local --name gateway
 
       - name: Install Kyverno and apply the policies
         run: |
@@ -128,7 +128,7 @@ jobs:
 
       - name: Deploy the bot and the gateway
         run: |
-          helm template travelbot deploy/helm/travelbot -n llm-eval-lab \
+          helm template travelbot deploy/helm/travelbot -n ai-evil-lab \
             -f deploy/ci/gateway-test/values.yaml \
             --set "gateway.image.tag=${LITELLM_TAG}" \
             --set "gateway.image.digest=${LITELLM_DIGEST}" | kubectl apply -f -
@@ -141,7 +141,7 @@ jobs:
       - name: Give the bot its virtual key
         run: |
           make -C deploy travelbot-gateway-key
-          kubectl -n llm-eval-lab rollout status deployment/travelbot --timeout 3m
+          kubectl -n ai-evil-lab rollout status deployment/travelbot --timeout 3m
 
       - name: Test the gateway
         run: deploy/gateway/test.sh
@@ -154,7 +154,7 @@ jobs:
           kubectl -n kyverno logs deployment/kyverno-admission-controller --tail=40 || true
           kubectl -n monitoring logs deployment/prometheus-server -c prometheus-server --tail=40 || true
           for target in travelbot-gateway/deployment/litellm travelbot-gateway/deployment/redis \
-            llm-eval-lab/deployment/travelbot fake-llm/deployment/fake-llm; do
+            ai-evil-lab/deployment/travelbot fake-llm/deployment/fake-llm; do
             echo "::group::logs of ${target}"
             kubectl -n "${target%%/*}" logs "${target#*/}" --tail=80 || true
             echo "::endgroup::"

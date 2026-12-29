@@ -1,6 +1,6 @@
 # Local convenience wrapper. Needs: docker, kind, kubectl, helm (for CI parity), tofu, kyverno.
-CLUSTER ?= llm-eval-lab
-IMAGE   ?= llm-eval-lab:local
+CLUSTER ?= ai-evil-lab
+IMAGE   ?= ai-evil-lab:local
 
 .PHONY: ansible-lint harden-check e2e lint policy-test cluster image policies deploy forward-app forward-logs down
 
@@ -14,7 +14,7 @@ e2e: ## Post-deploy tests against the current kubectl context (after make cluste
 	chainsaw test tests/chainsaw --config tests/chainsaw/.chainsaw.yaml
 
 lint: ## Chart, manifests, YAML, workflows and OpenTofu
-	helm lint helm/llm-eval-lab -f helm/values/kind.yaml
+	helm lint helm/ai-evil-lab -f helm/values/kind.yaml
 	yamllint -c ../.yamllint.yaml .
 	chainsaw lint configuration -f tests/chainsaw/.chainsaw.yaml
 	for t in tests/chainsaw/*/chainsaw-test.yaml; do chainsaw lint test -f $$t; done
@@ -23,10 +23,10 @@ lint: ## Chart, manifests, YAML, workflows and OpenTofu
 
 policy-test: ## Policy unit tests, no cluster needed
 	kyverno test policies/tests
-	helm template llm-eval-lab helm/llm-eval-lab -n llm-eval-lab -f helm/values/kind.yaml > /tmp/rendered.yaml
+	helm template ai-evil-lab helm/ai-evil-lab -n ai-evil-lab -f helm/values/kind.yaml > /tmp/rendered.yaml
 	kyverno apply policies/*.yaml --resource /tmp/rendered.yaml
 	kubeconform -strict -summary /tmp/rendered.yaml
-	helm template travelbot helm/travelbot -n llm-eval-lab --set gateway.enabled=true --set gateway.image.tag=ci \
+	helm template travelbot helm/travelbot -n ai-evil-lab --set gateway.enabled=true --set gateway.image.tag=ci \
 	  --set gateway.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > /tmp/rendered-gateway.yaml
 	kyverno apply policies/*.yaml --resource /tmp/rendered-gateway.yaml
 
@@ -46,10 +46,10 @@ policies:
 	  -f policies/pod-security.yaml -f policies/restrict-registries.yaml
 
 deploy: policies ## Roll out the app (or let Argo CD do it)
-	helm upgrade --install llm-eval-lab helm/llm-eval-lab -n llm-eval-lab -f helm/values/kind.yaml --wait --timeout 3m
+	helm upgrade --install ai-evil-lab helm/ai-evil-lab -n ai-evil-lab -f helm/values/kind.yaml --wait --timeout 3m
 
 forward-app:
-	kubectl -n llm-eval-lab port-forward svc/llm-eval-lab 8080:8080
+	kubectl -n ai-evil-lab port-forward svc/ai-evil-lab 8080:8080
 
 forward-logs: ## Log UI at http://localhost:9428/select/vmui
 	kubectl -n logging port-forward svc/victoria-logs-victoria-logs-single-server 9428:9428
@@ -60,18 +60,18 @@ down:
 
 .PHONY: travelbot-secrets travelbot-deploy
 travelbot-secrets: ## Random database password, kept only in the cluster
-	kubectl create namespace llm-eval-lab --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create namespace ai-evil-lab --dry-run=client -o yaml | kubectl apply -f -
 	kubectl create namespace travelbot-data --dry-run=client -o yaml | kubectl apply -f -
 	@if kubectl -n travelbot-data get secret travelbot-db >/dev/null 2>&1; then echo "secret exists"; else \
 	  pw=$$(openssl rand -hex 24); \
 	  kubectl -n travelbot-data create secret generic travelbot-db --from-literal=password=$$pw && \
-	  kubectl -n llm-eval-lab create secret generic travelbot-db \
+	  kubectl -n ai-evil-lab create secret generic travelbot-db \
 	    --from-literal=url=postgres://travelbot:$$pw@postgres.travelbot-data.svc:5432/travelbot; fi
 
 # With the LLM gateway: TRAVELBOT_VALUES="-f helm/travelbot/gateway.yaml" make travelbot-deploy
 TRAVELBOT_VALUES ?=
 travelbot-deploy: policies travelbot-secrets ## Travel bot and its Postgres (after make cluster image)
-	helm template travelbot helm/travelbot -n llm-eval-lab $(TRAVELBOT_VALUES) | kubectl apply -f -
+	helm template travelbot helm/travelbot -n ai-evil-lab $(TRAVELBOT_VALUES) | kubectl apply -f -
 
 .PHONY: travelbot-gateway-secrets travelbot-gateway-key
 travelbot-gateway-secrets: ## Random keys for the LLM gateway (needs GROQ_API_KEY in the environment)

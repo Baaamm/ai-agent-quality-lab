@@ -5,7 +5,7 @@ ignore: |
   dist/
   reports/
   pnpm-lock.yaml
-  deploy/helm/llm-eval-lab/templates/
+  deploy/helm/ai-evil-lab/templates/
   deploy/helm/travelbot/templates/
   .terraform/
 

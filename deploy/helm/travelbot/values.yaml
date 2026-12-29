@@ -1,5 +1,5 @@
 image:
-  repository: llm-eval-lab
+  repository: ai-evil-lab
   tag: local
   pullPolicy: IfNotPresent
   # Set by release.yaml (written by image.yml). Empty for the locally built image.
@@ -8,7 +8,7 @@ image:
   pullSecret: ""
 
 database:
-  # Own namespace: the registry policy of llm-eval-lab stays unchanged.
+  # Own namespace: the registry policy of ai-evil-lab stays unchanged.
   namespace: travelbot-data
   image: postgres:17-alpine
   # Secret "travelbot-db" with key "password" (database namespace) and key "url" (app namespace).
