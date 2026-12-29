@@ -58,7 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           image="ghcr.io/berriai/litellm:${LITELLM_TAG}"
-          digest="$(docker buildx imagetools inspect "$image" | awk '/^Digest:/ {print $2; exit}')"
+          # awk reads to the end: leaving early breaks the pipe and fails the step.
+          digest="$(docker buildx imagetools inspect "$image" | awk '/^Digest:/ && !found {print $2; found = 1}')"
           if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::could not read the digest of ${image}"; exit 1
           fi
