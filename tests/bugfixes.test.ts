@@ -8,6 +8,7 @@ import { LlmJudge } from "../src/eval/judge.js";
 import { runGoldenCommand } from "../src/golden-cli.js";
 import type { ChatClient } from "../src/llm/types.js";
 import { queueSchema } from "../src/sim/review-queue.js";
+import { readReviewed } from "../src/training/files.js";
 import { isMainModule } from "../src/util/main-module.js";
 import { DATA } from "./helpers.js";
 
@@ -84,5 +85,23 @@ describe("started-script check", () => {
     const file = "/tmp/my project/server.js";
     expect(isMainModule(pathToFileURL(file).href, file)).toBe(true);
     expect(isMainModule(pathToFileURL(file).href, "/tmp/other.js")).toBe(false);
+  });
+});
+
+describe("reviewed labels file", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "reviewed-"));
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it("is empty as long as nothing was reviewed", () => {
+    expect(readReviewed(join(dir, "reviewed.json"))).toEqual([]);
+  });
+
+  it("stops instead of dropping the decisions of a broken file", async () => {
+    const file = join(dir, "reviewed.json");
+    await writeFile(file, '[{"text": "Cancel?", "label": "rulez"}]');
+    expect(() => readReviewed(file)).toThrow();
   });
 });

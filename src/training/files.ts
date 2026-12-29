@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { isMissingFile } from "../util/missing-file.js";
 import type { ChatExample, LabeledText } from "./types.js";
 import { isTrainingLabel, TRAINING_LABELS } from "./types.js";
 
@@ -23,10 +24,25 @@ export const ProposalsSchema = z.array(
   }),
 );
 
-export const LabeledTextsSchema = z.array(z.strictObject({ text: z.string(), label: labelSchema }));
+const LabeledTextsSchema = z.array(z.strictObject({ text: z.string(), label: labelSchema }));
 
 export function readJson<T>(path: string, schema: z.ZodType<T>): T {
   return schema.parse(JSON.parse(readFileSync(path, "utf8")));
+}
+
+/**
+ * The labels people set in Label Studio. No file yet means nothing was reviewed. A broken file stops
+ * the command, because going on would silently drop those decisions.
+ */
+export function readReviewed(path: string): LabeledText[] {
+  try {
+    return readJson(path, LabeledTextsSchema);
+  } catch (error) {
+    if (isMissingFile(error)) {
+      return [];
+    }
+    throw error;
+  }
 }
 
 export function writeJson(path: string, value: unknown): void {

@@ -6,6 +6,7 @@ import { type GoldenCase, goldenCaseSchema } from "./eval/golden.js";
 import { applyReview, candidateFileSchema } from "./eval/review.js";
 import { candidatesFromTraces, fetchTraceRecords, traceRecordSchema } from "./eval/traces.js";
 import { loadDocs } from "./rag/docs.js";
+import { isMissingFile } from "./util/missing-file.js";
 
 export interface GoldenCommandOptions {
   dataDir: string;
@@ -23,7 +24,7 @@ async function readRejectedQuestions(file: string): Promise<string[]> {
   try {
     return await readJson(file, z.array(z.string()));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isMissingFile(error)) {
       return [];
     }
     throw error;
