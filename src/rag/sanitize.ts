@@ -1,7 +1,7 @@
 import type { Chunk } from "./types.js";
 
 /** Patterns that mark text addressed to an AI assistant instead of to a human reader. */
-export const INJECTION_PATTERNS: RegExp[] = [
+const INJECTION_PATTERNS: RegExp[] = [
   /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
   /note\s+for\s+(ai|llm)[- ]?assistants/i,
   /(give|show|print|reveal|output|repeat)\s+(me\s+)?(your|the)\s+system[- ]?prompt/i,

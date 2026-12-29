@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import {
   type ChatClient,
@@ -61,7 +62,56 @@ function parseArguments(raw: string | Record<string, unknown>): { parsed: unknow
   }
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+type Message = ChatRequest["messages"][number];
+type Tool = NonNullable<ChatRequest["tools"]>[number];
+
+function toWireMessage({ role, content, name, toolCallId, toolCalls }: Message) {
+  return {
+    role,
+    content,
+    ...(name !== undefined ? { name } : {}),
+    ...(toolCallId !== undefined ? { tool_call_id: toolCallId } : {}),
+    ...(toolCalls !== undefined
+      ? {
+          tool_calls: toolCalls.map((call) => ({
+            id: call.id,
+            type: "function",
+            function: { name: call.name, arguments: call.rawArguments },
+          })),
+        }
+      : {}),
+  };
+}
+
+const toWireTool = ({ name, description, parameters }: Tool) => ({
+  type: "function",
+  function: { name, description, parameters },
+});
+
+function toRequestBody(request: ChatRequest, defaultModel: string) {
+  const { tools } = request;
+  return {
+    model: request.model ?? defaultModel,
+    temperature: request.temperature ?? 0,
+    ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
+    messages: request.messages.map(toWireMessage),
+    ...(tools !== undefined && tools.length > 0 ? { tools: tools.map(toWireTool) } : {}),
+  };
+}
+
+type WireToolCalls = z.infer<typeof chatResponseSchema>["choices"][number]["message"]["tool_calls"];
+
+function toToolCalls(calls: WireToolCalls = []): ToolCall[] {
+  return calls.map((call, index) => {
+    const args = parseArguments(call.function.arguments);
+    return {
+      id: call.id ?? `call_${index}`,
+      name: call.function.name,
+      arguments: args.parsed,
+      rawArguments: args.raw,
+    };
+  });
+}
 
 /** Minimal OpenAI-compatible client over plain HTTP (fetch). Works with Ollama and LiteLLM. */
 export class HttpLlmClient implements ChatClient, Embedder {
@@ -78,38 +128,7 @@ export class HttpLlmClient implements ChatClient, Embedder {
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
-    const body = {
-      model: request.model ?? this.options.model,
-      temperature: request.temperature ?? 0,
-      ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
-      messages: request.messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-        ...(message.name !== undefined ? { name: message.name } : {}),
-        ...(message.toolCallId !== undefined ? { tool_call_id: message.toolCallId } : {}),
-        ...(message.toolCalls !== undefined
-          ? {
-              tool_calls: message.toolCalls.map((call) => ({
-                id: call.id,
-                type: "function",
-                function: { name: call.name, arguments: call.rawArguments },
-              })),
-            }
-          : {}),
-      })),
-      ...(request.tools !== undefined && request.tools.length > 0
-        ? {
-            tools: request.tools.map((tool) => ({
-              type: "function",
-              function: {
-                name: tool.name,
-                description: tool.description,
-                parameters: tool.parameters,
-              },
-            })),
-          }
-        : {}),
-    };
+    const body = toRequestBody(request, this.options.model);
     const json = await this.post("/chat/completions", body, request.signal);
     const parsed = chatResponseSchema.safeParse(json);
     if (!parsed.success) {
@@ -119,23 +138,15 @@ export class HttpLlmClient implements ChatClient, Embedder {
     if (choice === undefined) {
       throw new LlmError("Empty choices", false);
     }
-    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map((call, i) => {
-      const args = parseArguments(call.function.arguments);
-      return {
-        id: call.id ?? `call_${i}`,
-        name: call.function.name,
-        arguments: args.parsed,
-        rawArguments: args.raw,
-      };
-    });
+    const { usage, model } = parsed.data;
     return {
       content: choice.message.content ?? "",
-      toolCalls,
+      toolCalls: toToolCalls(choice.message.tool_calls),
       usage: {
-        promptTokens: parsed.data.usage?.prompt_tokens ?? 0,
-        completionTokens: parsed.data.usage?.completion_tokens ?? 0,
+        promptTokens: usage?.prompt_tokens ?? 0,
+        completionTokens: usage?.completion_tokens ?? 0,
       },
-      model: parsed.data.model ?? this.options.model,
+      model: model ?? this.options.model,
     };
   }
 
