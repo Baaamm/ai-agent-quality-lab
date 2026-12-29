@@ -11,7 +11,7 @@ const STOPWORDS = new Set(
 );
 
 /** Lowercase word tokens (unicode letters/digits and hyphenated ids such as CMP-1234). */
-export function tokenize(text: string): string[] {
+function tokenize(text: string): string[] {
   return (text.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? []).filter(
     (term) => term.length > 1,
   );
@@ -122,9 +122,4 @@ export function stdev(values: readonly number[]): number {
   const average = mean(values);
   const squares = values.reduce((sum, value) => sum + (value - average) ** 2, 0);
   return Math.sqrt(squares / (values.length - 1));
-}
-
-export function round(value: number, digits = 3): number {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
 }

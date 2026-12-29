@@ -55,7 +55,7 @@ export function writeJsonl(path: string, rows: readonly unknown[]): void {
   writeFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
 }
 
-export function readJsonl(path: string): unknown[] {
+function readJsonl(path: string): unknown[] {
   return readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => line.trim().length > 0)

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { describeVotes } from "./propose.js";
 import { isTrainingLabel, type LabeledText, type Proposal, TRAINING_LABELS } from "./types.js";
 
-export const PROJECT_TITLE = "Travel bot intents";
+const PROJECT_TITLE = "Travel bot intents";
 const PREDICTION_VERSION = "proposal-v1";
 
 /** The labeling screen: the message, who voted what, and one choice. */

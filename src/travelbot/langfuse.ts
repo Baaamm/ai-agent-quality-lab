@@ -6,7 +6,7 @@ export interface LangfuseApi {
   secretKey: string;
 }
 
-export const SCORE = "travelbot.notUnderstood";
+const SCORE = "travelbot.notUnderstood";
 export const SPAN = "travelbot.turn";
 
 export function langfuseApi(env: NodeJS.ProcessEnv = process.env): LangfuseApi | undefined {

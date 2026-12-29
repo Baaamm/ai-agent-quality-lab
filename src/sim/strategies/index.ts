@@ -9,7 +9,7 @@ import { viaSimulate } from "./simulate-based.js";
 
 export type Strategy = (env: Env, state: State) => Promise<void>;
 
-export const STRATEGIES = {
+const STRATEGIES = {
   rules: {
     summary: "Fixed rule table: each finding maps to one change. The baseline of every comparison.",
     run: viaSimulate("rules"),

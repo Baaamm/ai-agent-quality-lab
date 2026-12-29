@@ -123,7 +123,7 @@ export function decideGate(input: GateInput): { passed: boolean; reasons: string
   return { passed: reasons.length === 0, reasons };
 }
 
-export function percent(value: number): string {
+function percent(value: number): string {
   return `${(value * 100).toFixed(1)} %`;
 }
 
