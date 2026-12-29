@@ -19,7 +19,7 @@ jobs:
       contents: write # push the proposal branch
       pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:

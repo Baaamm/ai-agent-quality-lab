@@ -48,8 +48,8 @@ jobs:
       COSIGN_IDENTITY: https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main
       COSIGN_ISSUER: https://token.actions.githubusercontent.com
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
         with:
           version: ${{ env.HELM_VERSION }}
       - uses: sigstore/cosign-installer@v3
