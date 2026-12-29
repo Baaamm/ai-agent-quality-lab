@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { maskPii } from "../agent/guardrails.js";
 import type { Env } from "../config/env.js";
-import { fnv1a, termOverlap } from "../util/text.js";
+import { fnv1a, isNearDuplicate } from "../util/text.js";
 import type { GoldenCase } from "./golden.js";
 import type { Candidate } from "./review.js";
 
@@ -34,6 +34,8 @@ const PROBLEM_STATUSES = new Set([
   "error",
 ]);
 const MAX_QUESTION_CHARS = 300;
+const DEFAULT_MAX_CANDIDATES = 50;
+const DUPLICATE = 0.9;
 
 function reasonFor(record: TraceRecord): { category: string; note: string } | undefined {
   if (record.feedback === "down") {
@@ -54,6 +56,27 @@ function reasonFor(record: TraceRecord): { category: string; note: string } | un
   return undefined;
 }
 
+type Reason = NonNullable<ReturnType<typeof reasonFor>>;
+
+function toCandidate(record: TraceRecord, question: string, reason: Reason): Candidate {
+  const maskedNote =
+    question !== record.question.trim() ? " Personal data was masked, please check." : "";
+  return {
+    decision: "pending",
+    note: `${reason.note}${maskedNote} Trace ${record.id}.`,
+    case: {
+      id: `prod-${fnv1a(question.toLowerCase()).toString(16).padStart(8, "0")}`,
+      question,
+      expectedAnswer: "",
+      expectedDocs: [],
+      category: reason.category,
+      split: "dev",
+      source: "production",
+      reviewed: false,
+    },
+  };
+}
+
 /**
  * Turns problem requests from production into review candidates. Questions are masked for
  * personal data, deduplicated and compared to the existing golden set. The expected answer is
@@ -64,47 +87,29 @@ export function candidatesFromTraces(
   golden: readonly GoldenCase[],
   options: { max?: number } = {},
 ): Candidate[] {
+  const max = options.max ?? DEFAULT_MAX_CANDIDATES;
   const seen = new Set<string>();
-  const out: Candidate[] = [];
+  const candidates: Candidate[] = [];
   for (const record of records) {
     const reason = reasonFor(record);
     if (!reason) {
       continue;
     }
-    const masked = maskPii(record.question).trim().slice(0, MAX_QUESTION_CHARS);
-    const key = masked.toLowerCase();
-    if (masked === "" || seen.has(key)) {
-      continue;
-    }
-    if (
-      golden.some(
-        (goldenCase) =>
-          termOverlap(masked, goldenCase.question) >= 0.9 &&
-          termOverlap(goldenCase.question, masked) >= 0.9,
-      )
-    ) {
+    const question = maskPii(record.question).trim().slice(0, MAX_QUESTION_CHARS);
+    const key = question.toLowerCase();
+    const isKnown = golden.some((testCase) =>
+      isNearDuplicate(question, testCase.question, DUPLICATE),
+    );
+    if (question === "" || seen.has(key) || isKnown) {
       continue;
     }
     seen.add(key);
-    out.push({
-      decision: "pending",
-      note: `${reason.note}${masked !== record.question.trim() ? " Personal data was masked, please check." : ""} Trace ${record.id}.`,
-      case: {
-        id: `prod-${fnv1a(key).toString(16).padStart(8, "0")}`,
-        question: masked,
-        expectedAnswer: "",
-        expectedDocs: [],
-        category: reason.category,
-        split: "dev",
-        source: "production",
-        reviewed: false,
-      },
-    });
-    if (out.length >= (options.max ?? 50)) {
+    candidates.push(toCandidate(record, question, reason));
+    if (candidates.length >= max) {
       break;
     }
   }
-  return out;
+  return candidates;
 }
 
 const traceListSchema = z.object({
@@ -118,7 +123,8 @@ const traceListSchema = z.object({
   ),
 });
 
-const text = (value: unknown, key: string): string | undefined => {
+/** A trace stores either the plain text or an object with the text under `key`. */
+const readField = (value: unknown, key: string): string | undefined => {
   if (typeof value === "string") {
     return value;
   }
@@ -152,7 +158,7 @@ export async function fetchTraceRecords(env: Env, limit: number): Promise<TraceR
   }
   const parsed = traceListSchema.parse(await res.json());
   return parsed.data.flatMap((trace): TraceRecord[] => {
-    const question = text(trace.input, "question");
+    const question = readField(trace.input, "question");
     if (!question) {
       return [];
     }
@@ -161,8 +167,8 @@ export async function fetchTraceRecords(env: Env, limit: number): Promise<TraceR
         id: trace.id,
         timestamp: trace.timestamp,
         question,
-        answer: text(trace.output, "answer") ?? "",
-        status: text(trace.output, "status") ?? "unknown",
+        answer: readField(trace.output, "answer") ?? "",
+        status: readField(trace.output, "status") ?? "unknown",
       },
     ];
   });

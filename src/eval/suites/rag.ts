@@ -21,7 +21,7 @@ export interface RagSuiteOptions {
   deepEval?: DeepEvalClient | undefined;
 }
 
-export const RAG_THRESHOLDS = {
+const RAG_THRESHOLDS = {
   evidenceRecall: 0.9,
   contextPrecision: 0.7,
   faithfulness: 0.9,

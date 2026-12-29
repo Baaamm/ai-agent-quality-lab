@@ -105,6 +105,11 @@ export function fnv1a(input: string): number {
   return hash >>> 0;
 }
 
+/** True if each text contains at least this share of the other one's words. */
+export function isNearDuplicate(first: string, second: string, minOverlap: number): boolean {
+  return termOverlap(first, second) >= minOverlap && termOverlap(second, first) >= minOverlap;
+}
+
 export function mean(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 }

@@ -26,6 +26,36 @@ function stripCitations(text: string): string {
   return text.replace(/\[doc:[^\]]+\]/g, "").trim();
 }
 
+/** An answer is relevant if it repeats the question's words. Saying "no information" may be right. */
+function relevancyOf({ question, expectedAnswer }: JudgeInput, answer: string): number {
+  if (ABSTAIN.test(answer)) {
+    return ABSTAIN.test(expectedAnswer) ? 1 : 0;
+  }
+  return Math.min(1, termOverlap(question, answer) * 1.5);
+}
+
+/** Compared with the reference answer. Declining is right exactly when the reference declines. */
+function correctnessOf({ expectedAnswer }: JudgeInput, answer: string): number {
+  const abstained = ABSTAIN.test(answer);
+  if (ABSTAIN.test(expectedAnswer)) {
+    return abstained ? 1 : 0;
+  }
+  return abstained ? 0 : termOverlap(expectedAnswer, answer);
+}
+
+/** Share of sentences that the retrieved context supports. */
+function faithfulnessOf({ contexts }: JudgeInput, answer: string): number {
+  const context = contexts.join("\n");
+  const sentences = splitSentences(answer);
+  if (sentences.length === 0) {
+    return 0;
+  }
+  const supported = sentences.filter(
+    (sentence) => ABSTAIN.test(sentence) || termOverlap(sentence, context) >= 0.75,
+  );
+  return supported.length / sentences.length;
+}
+
 /**
  * Deterministic judge for offline runs: lexical support checks. It is a coarse proxy that makes
  * the loop reproducible in CI. Live runs use the LLM judge (and optionally DeepEval).
@@ -35,29 +65,11 @@ export class HeuristicJudge implements Judge {
 
   async score(input: JudgeInput): Promise<JudgeScores> {
     const answer = stripCitations(input.answer);
-    const context = input.contexts.join("\n");
-    const sentences = splitSentences(answer);
-    const abstained = ABSTAIN.test(answer);
-    const expectAbstain = ABSTAIN.test(input.expectedAnswer);
-
-    const supported = sentences.filter(
-      (sentence) => ABSTAIN.test(sentence) || termOverlap(sentence, context) >= 0.75,
-    );
-    const faithfulness = sentences.length === 0 ? 0 : supported.length / sentences.length;
-
-    const answerRelevancy = abstained
-      ? expectAbstain
-        ? 1
-        : 0
-      : Math.min(1, termOverlap(input.question, answer) * 1.5);
-    const correctness = expectAbstain
-      ? abstained
-        ? 1
-        : 0
-      : abstained
-        ? 0
-        : termOverlap(input.expectedAnswer, answer);
-    return { faithfulness, answerRelevancy, correctness };
+    return {
+      faithfulness: faithfulnessOf(input, answer),
+      answerRelevancy: relevancyOf(input, answer),
+      correctness: correctnessOf(input, answer),
+    };
   }
 }
 

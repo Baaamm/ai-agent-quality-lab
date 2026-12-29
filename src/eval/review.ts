@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { termOverlap } from "../util/text.js";
+import { isNearDuplicate } from "../util/text.js";
 import { type GoldenCase, goldenCaseSchema } from "./golden.js";
 
 /**
@@ -19,7 +19,7 @@ export type Candidate = z.infer<typeof candidateSchema>;
 
 export const candidateFileSchema = z.array(candidateSchema);
 
-export const needsReview = (testCase: GoldenCase): boolean =>
+const needsReview = (testCase: GoldenCase): boolean =>
   testCase.source !== "manual" && !testCase.reviewed;
 
 export function pendingCandidates(golden: readonly GoldenCase[]): Candidate[] {
@@ -38,12 +38,12 @@ export interface ReviewOutcome {
 
 const DUPLICATE = 0.95;
 
-function duplicateOf(question: string, existing: readonly GoldenCase[]): GoldenCase | undefined {
-  return existing.find(
-    (existing) =>
-      existing.question.trim().toLowerCase() === question.trim().toLowerCase() ||
-      (termOverlap(question, existing.question) >= DUPLICATE &&
-        termOverlap(existing.question, question) >= DUPLICATE),
+function duplicateOf(question: string, golden: readonly GoldenCase[]): GoldenCase | undefined {
+  const wanted = question.trim().toLowerCase();
+  return golden.find(
+    (testCase) =>
+      testCase.question.trim().toLowerCase() === wanted ||
+      isNearDuplicate(question, testCase.question, DUPLICATE),
   );
 }
 
