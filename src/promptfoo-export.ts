@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CONTROLS, generateAttacks } from "./eval/redteam.js";
+import { isMainModule } from "./util/main-module.js";
 
 /**
  * Writes the lab's own attack set as Promptfoo test cases, so the same attacks can be replayed
@@ -56,7 +57,7 @@ export async function writeTests(file: string): Promise<number> {
   return tests.length;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url)) {
   const file = process.argv[2] ?? "evals/promptfoo/tests.generated.json";
   console.log(`Wrote ${await writeTests(file)} Promptfoo test cases to ${file}`);
 }

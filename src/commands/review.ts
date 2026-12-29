@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { applyApproved, buildQueue, type Queue } from "../sim/review-queue.js";
+import { applyApproved, buildQueue, queueSchema } from "../sim/review-queue.js";
 import {
   ACTIVE_CONFIG,
   type CommandContext,
@@ -24,7 +24,7 @@ export async function reviewQueueCommand(context: CommandContext): Promise<void>
 /** Applies the proposals a person approved. */
 export async function reviewApplyCommand({ values }: CommandContext): Promise<void> {
   const file = values.file ?? `${REPORT_DIR}/review-queue.json`;
-  const queue = JSON.parse(await readFile(file, "utf8")) as Queue;
+  const queue = queueSchema.parse(JSON.parse(await readFile(file, "utf8")));
   const { config, applied, skipped } = applyApproved(await loadActiveConfig(), queue);
   await writeJson(ACTIVE_CONFIG, config);
   console.log(

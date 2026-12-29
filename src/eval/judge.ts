@@ -63,6 +63,26 @@ export class HeuristicJudge implements Judge {
 
 const verdictSchema = z.object({ score: z.number().min(0).max(1) });
 
+/** Reads the {"score": n} object of a judge answer, also when text surrounds it. */
+function parseScore(answer: string): number {
+  const unparsable = new Error(`Judge returned unparsable output: ${answer.slice(0, 120)}`);
+  const json = /\{[\s\S]*\}/.exec(answer)?.[0];
+  if (json === undefined) {
+    throw unparsable;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    throw unparsable;
+  }
+  const verdict = verdictSchema.safeParse(value);
+  if (!verdict.success) {
+    throw unparsable;
+  }
+  return verdict.data.score;
+}
+
 /** LLM-as-judge over any ChatClient (use a different model than the generator). */
 export class LlmJudge implements Judge {
   readonly name: string;
@@ -104,11 +124,6 @@ export class LlmJudge implements Judge {
         { role: "user", content: body },
       ],
     });
-    const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
-    const parsed = json ? verdictSchema.safeParse(JSON.parse(json)) : undefined;
-    if (!parsed?.success) {
-      throw new Error(`Judge returned unparsable output: ${res.content.slice(0, 120)}`);
-    }
-    return parsed.data.score;
+    return parseScore(res.content);
   }
 }

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { isMainModule } from "../util/main-module.js";
 import { defaultTools, type ToolDef } from "./tools.js";
 
 /** Real MCP server (stdio). The SDK validates arguments against each tool's zod schema. */
@@ -22,6 +23,6 @@ export function createMcpServer(defs: ToolDef[] = defaultTools): McpServer {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url)) {
   await createMcpServer().connect(new StdioServerTransport());
 }
