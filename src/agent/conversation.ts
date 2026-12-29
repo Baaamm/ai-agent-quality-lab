@@ -53,10 +53,9 @@ function subjectOf(question: string): string | undefined {
 }
 
 /**
- * Turns a topic-less follow-up ("And what about that?") into a standalone question by
- * naming the subject of the previous turn. This is a transparent heuristic for simple English follow-ups; with a real model a
- * "condense question" prompt is the usual replacement. Anything it is unsure about is returned
- * unchanged.
+ * Turns a follow-up without a topic ("And what about that?") into a standalone question by naming
+ * the subject of the previous turn. A simple heuristic for English; with a real model a "condense
+ * question" prompt is the usual replacement. If in doubt, the question stays unchanged.
  */
 export function condenseQuestion(question: string, history: readonly Turn[]): string {
   const last = history[history.length - 1];

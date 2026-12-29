@@ -26,18 +26,10 @@ export const SUITE_NAMES = [
 ] as const;
 export type SuiteName = (typeof SUITE_NAMES)[number];
 
-export const AREAS = [
-  "stability",
-  "security",
-  "agent",
-  "retrieval",
-  "quality",
-  "ops",
-  "golden",
-] as const;
+const AREAS = ["stability", "security", "agent", "retrieval", "quality", "ops", "golden"] as const;
 
 /** Single strategies first, then chains that the comparison is most interested in. */
-export const DEFAULT_BENCHMARK_STRATEGIES = [
+const DEFAULT_BENCHMARK_STRATEGIES = [
   "rules",
   "llm",
   "review",
@@ -221,6 +213,36 @@ export async function loadSettings(file: string): Promise<LabSettings> {
   return parseSettings(JSON.parse(await readFile(file, "utf8")));
 }
 
+function assertKnownSuites(names: readonly string[]): void {
+  const known = new Set<string>(SUITE_NAMES);
+  const unknown = names.filter((name) => !known.has(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Unknown suite: ${unknown.join(", ")}. Known suites: ${SUITE_NAMES.join(", ")}`,
+    );
+  }
+}
+
+/** `only` switches every other suite off, `disable` switches single suites off afterwards. */
+function selectSuites(
+  current: LabSettings["suites"],
+  only: readonly string[] = [],
+  disable: readonly string[] = [],
+): LabSettings["suites"] {
+  assertKnownSuites(only);
+  assertKnownSuites(disable);
+  const suites = { ...current };
+  if (only.length > 0) {
+    for (const name of SUITE_NAMES) {
+      suites[name] = only.includes(name);
+    }
+  }
+  for (const name of disable) {
+    suites[name as SuiteName] = false;
+  }
+  return suites;
+}
+
 /** Applies command-line shortcuts on top of the settings file. */
 export function withOverrides(
   settings: LabSettings,
@@ -232,26 +254,7 @@ export function withOverrides(
     formats?: readonly string[];
   },
 ): LabSettings {
-  const known = new Set<string>(SUITE_NAMES);
-  const check = (names: readonly string[]) => {
-    const bad = names.filter((name) => !known.has(name));
-    if (bad.length > 0) {
-      throw new Error(`Unknown suite: ${bad.join(", ")}. Known suites: ${SUITE_NAMES.join(", ")}`);
-    }
-  };
-  const suites = { ...settings.suites };
-  if (overrides.only && overrides.only.length > 0) {
-    check(overrides.only);
-    for (const name of SUITE_NAMES) {
-      suites[name] = overrides.only.includes(name);
-    }
-  }
-  if (overrides.disable) {
-    check(overrides.disable);
-    for (const name of overrides.disable) {
-      suites[name as SuiteName] = false;
-    }
-  }
+  const suites = selectSuites(settings.suites, overrides.only, overrides.disable);
   return parseSettings({
     ...settings,
     suites,

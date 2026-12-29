@@ -1,5 +1,8 @@
 import type { Session } from "./conversation.js";
 
+const DEFAULT_MAX_SESSIONS = 500;
+const DEFAULT_IDLE_MS = 30 * 60_000;
+
 /**
  * Keeps conversations in memory with an upper bound and an idle timeout, so unbounded client
  * input cannot exhaust memory. Sessions are lost on restart; use an external store to persist.
@@ -25,19 +28,22 @@ export class SessionStore {
     const entry = existing ?? { session: this.create(), lastUsed: now };
     entry.lastUsed = now;
     this.sessions.set(id, entry);
-    const max = this.options.maxSessions ?? 500;
-    while (this.sessions.size > max) {
-      const oldest = this.sessions.keys().next().value;
-      if (oldest === undefined) {
-        break;
-      }
-      this.sessions.delete(oldest);
-    }
+    this.evictOldest();
     return entry.session;
   }
 
+  private evictOldest(): void {
+    const max = this.options.maxSessions ?? DEFAULT_MAX_SESSIONS;
+    for (const id of this.sessions.keys()) {
+      if (this.sessions.size <= max) {
+        break;
+      }
+      this.sessions.delete(id);
+    }
+  }
+
   private expire(now: number): void {
-    const idle = this.options.idleMs ?? 30 * 60_000;
+    const idle = this.options.idleMs ?? DEFAULT_IDLE_MS;
     for (const [id, entry] of this.sessions) {
       if (now - entry.lastUsed > idle) {
         this.sessions.delete(id);
