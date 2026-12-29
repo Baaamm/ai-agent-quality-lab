@@ -1,4 +1,4 @@
 deepeval>=4.3.7,<5
-fastapi>=0.168.3
+fastapi>=0.168.5
 uvicorn[standard]>=0.58.0
 httpx>=0.29.0
