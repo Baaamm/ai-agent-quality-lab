@@ -9,6 +9,39 @@ export interface LangfuseHandle {
   shutdown(): Promise<void>;
 }
 
+/** Runs `fn` inside a Langfuse observation and marks the observation if it throws. */
+function runObservation<T>(
+  name: string,
+  kind: SpanKind,
+  fn: (span: SpanHandle) => Promise<T>,
+  input?: unknown,
+): Promise<T> {
+  // The SDK overloads are keyed on literal `asType` values; `kind` is validated by SpanKind.
+  const start = startActiveObservation as unknown as (
+    name: string,
+    callback: (obs: { update(attributes: Record<string, unknown>): void }) => Promise<T>,
+    spanOptions: { asType: SpanKind },
+  ) => Promise<T>;
+  return start(
+    name,
+    async (obs) => {
+      if (input !== undefined) {
+        obs.update({ input });
+      }
+      try {
+        return await fn({ set: (update) => obs.update({ ...update }) });
+      } catch (err) {
+        obs.update({
+          level: "ERROR",
+          statusMessage: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      }
+    },
+    { asType: kind },
+  );
+}
+
 /** Starts the OpenTelemetry SDK with the Langfuse span processor. Returns undefined if unconfigured. */
 export function createLangfuseTracer(env: Env): LangfuseHandle | undefined {
   if (!env.LANGFUSE_PUBLIC_KEY || !env.LANGFUSE_SECRET_KEY || !env.LANGFUSE_BASE_URL) {
@@ -24,37 +57,7 @@ export function createLangfuseTracer(env: Env): LangfuseHandle | undefined {
   sdk.start();
 
   const tracer: Tracer = {
-    run<T>(
-      name: string,
-      kind: SpanKind,
-      fn: (span: SpanHandle) => Promise<T>,
-      input?: unknown,
-    ): Promise<T> {
-      // The SDK overloads are keyed on literal `asType` values; `kind` is validated by SpanKind.
-      const start = startActiveObservation as unknown as (
-        name: string,
-        callback: (obs: { update(attributes: Record<string, unknown>): void }) => Promise<T>,
-        spanOptions: { asType: SpanKind },
-      ) => Promise<T>;
-      return start(
-        name,
-        async (obs) => {
-          if (input !== undefined) {
-            obs.update({ input });
-          }
-          try {
-            return await fn({ set: (update) => obs.update({ ...update }) });
-          } catch (err) {
-            obs.update({
-              level: "ERROR",
-              statusMessage: err instanceof Error ? err.message : String(err),
-            });
-            throw err;
-          }
-        },
-        { asType: kind },
-      );
-    },
+    run: runObservation,
     withSession: <T>(sessionId: string, fn: () => Promise<T>): Promise<T> =>
       propagateAttributes({ sessionId }, fn),
     flush: () => processor.forceFlush(),

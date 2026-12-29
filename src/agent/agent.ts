@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { SystemConfig } from "../config/system-config.js";
 import type {
   ChatClient,
@@ -7,7 +8,7 @@ import type {
   ToolSpec,
   Usage,
 } from "../llm/types.js";
-import type { ExecutedCall, ToolExecutor, ToolResult } from "../mcp/types.js";
+import type { ToolExecutor, ToolResult } from "../mcp/types.js";
 import { NoopTracer, type Tracer } from "../obs/tracer.js";
 import { formatContext, type RagPipeline } from "../rag/pipeline.js";
 import { systemPrompt, userPrompt } from "../rag/prompts.js";
@@ -69,7 +70,6 @@ export interface AgentRunOptions {
 }
 
 const MAX_REPAIRS = 2;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface ToolOutcome {
   record: ToolCallRecord;
@@ -235,7 +235,7 @@ export class Agent {
       });
 
       for (const call of response.toolCalls) {
-        const outcome = await this.runToolCall(call, conversation, loop);
+        const outcome = await this.answerToolCall(call, conversation, loop);
         repairs += outcome.repair ? 1 : 0;
         if (repairs > MAX_REPAIRS) {
           return finish(
@@ -278,12 +278,12 @@ export class Agent {
   }
 
   /** Handles one tool call and records it in the result and in the conversation. */
-  private async runToolCall(
+  private async answerToolCall(
     call: ToolCall,
     { messages, options, result }: Conversation,
     loop: LoopDetector,
   ): Promise<ToolOutcome> {
-    const outcome = await this.handleToolCall(call, options, loop);
+    const outcome = await this.attemptToolCall(call, options, loop);
     result.toolCalls.push(outcome.record);
     messages.push({
       role: "tool",
@@ -307,7 +307,8 @@ export class Agent {
     );
   }
 
-  private async handleToolCall(
+  /** Runs the tool, unless a guardrail stops the call first. */
+  private async attemptToolCall(
     call: ToolCall,
     options: AgentRunOptions,
     loop: LoopDetector,
@@ -362,7 +363,7 @@ export class Agent {
       return "Arguments are not valid JSON";
     }
     const validation = this.deps.tools.validate?.(call.name, call.arguments);
-    return validation && !validation.ok ? (validation as { error: string }).error : undefined;
+    return validation && !validation.ok ? validation.error : undefined;
   }
 
   private async executeTool(
@@ -416,5 +417,3 @@ export class Agent {
     return result;
   }
 }
-
-export type { ExecutedCall };

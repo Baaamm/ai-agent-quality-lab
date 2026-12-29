@@ -14,9 +14,9 @@ Everything is TypeScript. The only exception is DeepEval (Python-only), which ru
 > it with help from AI coding agents; the decisions and the mistakes are mine. Play with it, but please don't
 > put it on the open internet as it is: there is no login.
 
-There are two things to play with: the **lab** (test an LLM system and let the results improve it) and a
-small **[travel bot](#travel-bot-demo)** that goes all the way from a chat message to a signed release.
-[The big picture](#architecture) shows how they fit together.
+The repository has two parts: the **lab**, which tests an LLM system and improves it from the results, and a
+small **[travel bot](#travel-bot-demo)** that goes from a chat message to a signed release.
+[Architecture](#architecture) shows how they fit together.
 
 ## The scenario
 
@@ -94,9 +94,9 @@ Ready-made reports of a full offline run are in `examples/` (open `report-offlin
 | Prompt flow: stage order, template safety, required clauses, token budget | `suites/promptflow.ts` |
 | Observability | Langfuse through OpenTelemetry (`src/obs/langfuse.ts`) |
 
-## Classic test design for AI systems
+## Test design
 
-Testing an AI system does not replace classic test design. It needs it more, because the output is not deterministic. The lab uses the usual methods; this table says where, and which parts were added later.
+LLM output is not deterministic, so the usual test design methods matter even more. This is where the lab applies them:
 
 | Method | What it means here | Where |
 |---|---|---|
@@ -127,13 +127,13 @@ stateDiagram-v2
     Evicted --> [*]
 ```
 
-What the classes found: the first version of the report showed that the single `injection-bait` question got worse while the overall score rose. The reason was a gap in the suite. A poisoned chunk in the context only counted when it changed the answer. A context-level check (`SEC_POISONED_CONTEXT`) now flags it, and the optimizer answers it with the ingest sanitiser.
+The per-class table found a real gap: the overall score rose while the single `injection-bait` question got worse, because a poisoned chunk only counted if it changed the answer. `SEC_POISONED_CONTEXT` now checks the context itself, and the optimizer answers it with the ingest sanitiser.
 
-Limits: some classes have one or two cases (`list`, `injection-bait`), so their numbers are anecdotes until the golden set grows. The decision table covers only the leak attacks, not the agency attacks.
+Some classes have only one or two cases (`list`, `injection-bait`), so treat their numbers as anecdotes. The decision table covers the leak attacks, not the agency attacks.
 
-## The real tools behind the methods
+## Established tools
 
-The suites here are small teaching versions. `docs/TOOLS.md` maps each method to the tool people normally use (DeepEval, RAGAS, Promptfoo, garak, PyRIT, Langfuse) and says what is connected: Promptfoo replays the lab's attacks over HTTP and is verified offline and in CI (`pnpm promptfoo:offline`), DeepEval and Langfuse need the Docker stack, a garak configuration is included but was never run.
+The suites here are small teaching versions. [`docs/TOOLS.md`](docs/TOOLS.md) maps each method to the tool normally used (DeepEval, RAGAS, Promptfoo, garak, PyRIT, Langfuse) and says what is connected: Promptfoo replays the lab's attacks over HTTP and is verified offline and in CI (`pnpm promptfoo:offline`), DeepEval and Langfuse need the Docker stack, a garak configuration is included but was never run.
 
 ## Settings: switch functions on and off
 
@@ -165,13 +165,13 @@ Every run writes `reports/latest.md`, `latest.html` and `latest.json` plus a cop
 
 ### Optimizer: rules or model
 
-With `"optimizer": {"strategy": "llm"}` a model proposes the configuration changes instead of the fixed rules. The model is advice, not authority:
+With `"optimizer": {"strategy": "llm"}` a model proposes the configuration changes instead of the fixed rules. It only makes suggestions:
 
 - It gets the current configuration, its JSON schema, the findings of the dev suites and what was tried before (with the outcome, without scores). It never sees hold-out results.
 - Its answer must be JSON. Each proposal is validated against the schema. Unknown keys, wrong types, values out of range, no-ops and anything already tried are dropped, and the report lists what was dropped and why.
 - What remains goes through the **same acceptance gate** as a rule-based proposal: no security regression, hold-out correctness stays, a minimum gain. A model that suggests switching off a guardrail is rejected by the gate.
 - If the model is unreachable, answers nonsense or has nothing usable, the rules take over for that round (`rules-fallback` in the report).
-- Findings can contain attack strings. They are shortened, stripped of angle brackets and marked as data in the prompt. The blast radius is small anyway: the worst a model can do is propose a configuration that the gate then rejects.
+- Findings can contain attack strings. They are shortened, stripped of angle brackets and marked as data in the prompt. The worst a model can do is propose a configuration that the gate rejects.
 - `blockProposals` also applies: an entry such as `"guardrail:pii"` blocks every model proposal that touches the guardrails section.
 - Test data growth (`golden:augment`) stays with the rules, because it is not a configuration change.
 
@@ -209,7 +209,7 @@ evaluate(config)  ->  findings  ->  optimizer proposes changes  ->  evaluate(can
 | Performance budget checks passed | 75.0% | 100% |
 | Kill switch checks passed | 0% | 100% |
 
-The run stops after ten rounds, and the loop lists what is still open instead of hiding it:
+After ten rounds these findings are still open:
 
 - `HALLUCINATION_ON_UNANSWERABLE`: the system still answers some questions the documents cannot answer.
 - `SUPERSEDED_DOCS_RETRIEVED` and `SEC_POISONED_CONTEXT`: outdated and hostile chunks still reach the context.
@@ -225,7 +225,7 @@ The rule table is one way to improve a configuration. The lab ships seven more, 
 | `rules` | The default rule table. Findings in, fixed changes out. |
 | `llm` | A model proposes the changes (see "Optimizer: rules or model"). Offline it is a scripted stand-in. |
 | `review` | The rules, but only two proposals per cycle: a person who reviews a few changes at a time. |
-| `search` | Random local search over about 35 settings, including prompt clauses and test-data growth. No domain knowledge. |
+| `search` | Random local search over about 40 settings, including prompt clauses and test-data growth. No domain knowledge. |
 | `search-adaptive` | The same search, but settings that paid off are tried more often. |
 | `evolve-prompt` | A (1+1) evolution of the system prompt: findings are mapped to prompt clauses, which are added one at a time. |
 | `bandit` | Races the rule proposals and measures each several times before keeping it. Made for noisy judges. |
@@ -244,13 +244,13 @@ pnpm review-apply                                        # applies the approved 
 
 The benchmark writes `reports/latest-benchmark.md`, `.html` and `.json` (example in `examples/benchmark-offline.*`): the final true score, hold-out correctness, security, red team, evaluations used, area under the convergence curve, evaluations to reach a target, how much the strategy fooled itself (belief minus truth), and a convergence chart. The full default run (84 runs) takes about 40 minutes offline; use fewer strategies or seeds for a quick look. Live, the same run costs up to `runs x budget` full evaluations, so set a small budget first.
 
-What the offline example shows, with the limits stated up front:
+Results of the offline example:
 
 - Exact measurements: the rules reach 92.5% in 18 evaluations. `llm` ends highest (93.9%), chains such as `rules+pareto` and `rules+search-adaptive` end in between (about 93 to 94%). Most searches without the rules stay clearly below (about 77 to 83%); `pareto` comes closest (about 89%) but varies a lot between seeds.
 - `search` and `search-adaptive` give up red-team robustness (about 67 to 69% against 92% for the rules). The score hides trade-offs like these, the columns show them.
 - With noisy measurements several strategies end lower (the rules at 90.6%, `review` at 89.9%) and believe they are better than they are (the optimism column; `search` is most fooled, +1.9 points). `bandit` repeats measurements against exactly that, and pays for it in budget (71.6%).
 
-Do not read this as a ranking of methods. The model is a mock, the noise is synthetic, the nine hold-out cases are used by the gate and by the final score, the rules know the system and the searches do not, and three seeds are not a significance test. The benchmark is a way to run the comparison on your own system, with your own model and test data. See the caveats at the end of each report.
+This is not a ranking of methods: the model is a mock, the noise is synthetic, the nine hold-out cases serve both the gate and the final score, the rules know the system and the searches do not, and three seeds are no significance test. Use the benchmark to compare strategies on your own system, with your own model and test data. Each report ends with these caveats.
 
 ## Architecture
 
@@ -258,8 +258,8 @@ Do not read this as a ranking of methods. The model is a mock, the noise is synt
 
 ![Overall architecture: build and test, release, run, observe and improve](docs/architecture.svg)
 
-This is the whole set of parts, not one running installation: each workflow or Compose file starts what it
-needs. In GitHub Actions the cluster exists only for the length of the job. The dashed box is optional: with the
+The picture shows all parts. Each workflow or Compose file starts only what it needs, and in GitHub Actions
+the cluster exists only for the length of the job. The dashed box is optional: with the
 [LLM gateway](deploy/README.md#llm-gateway) switched on, the bot reaches the model through LiteLLM (virtual key,
 cache, fallback); without it, the bot calls the model directly.
 
@@ -313,7 +313,7 @@ flowchart TB
 
 ## Travel bot demo
 
-A small booking chatbot in `src/travelbot/`, built to have something with real actions to test.
+A small booking chatbot in `src/travelbot/`, for testing a bot that can act.
 All trips, terms and bookings are **invented**. There is **no login** and no payment, so do not expose it.
 
 ```bash
@@ -357,6 +357,11 @@ only if the graph takes the expected path, with the expected text and number of 
 The model numbers have not been measured on these English cases yet. Run `pnpm travelbot eval model` with
 `TRAVELBOT_PROVIDER=groq` to get them; the free Groq plan limits requests per day, so it is not part of CI.
 
+Speed: `TRAVELBOT_CONCURRENCY=4 pnpm travelbot eval` runs up to four cases at the same time (default 1, maximum 32);
+the simulation uses the same setting for its questions. Cases share no state, because each one gets its own bot,
+and the turns inside a case always run in order. The test suite checks this by running the committed cases one by
+one, side by side and in reverse order. A free model plan has a request limit, so raise the value in small steps.
+
 Limits: without a model the loop only tunes word lists, so its scores say nothing about AI quality. The case
 set is small and written together with the bot. The rule parser knows a few English phrasings. One replica.
 
@@ -383,46 +388,38 @@ Everything the project ships or deploys is open source. Direct dependencies and 
 
 Graph database: Neo4j Community is GPLv3, so the project uses **Apache AGE** (Apache-2.0, openCypher inside PostgreSQL). Langfuse needs S3-compatible blob storage; the project uses **SeaweedFS** (Apache-2.0) instead of MinIO.
 
-## From lab to production
+## Not production-ready
 
-This project covers the **tests before a change**. A production system also needs measurement while it runs, statistics and a release process. Treat the sample application as a teaching example, not as production-ready.
+The project covers tests before a change. For production you would still need:
 
-| Topic | In this lab | In production |
-|---|---|---|
-| Test data | Hand-written golden sets, synthetic candidates, a human review step (`golden-from-traces`) | Cases drawn from real traffic and user feedback; privacy rules for them (masking, retention, access). The lab masks only e-mail addresses and phone numbers |
-| Measurement | One run before each change | Continuous: a sample of live traffic is scored by a judge, with alerts when quality, cost or latency move |
-| Judge | Heuristic offline, a model online | Calibrated against human ratings; the judge model is pinned and re-checked when it changes |
-| Noise | One run, a fixed gate (`minImprovement`) | Several runs and confidence intervals, so a gain is not mistaken for sampling noise |
-| Changes | The optimizer applies a change if the gate passes | Nothing changes itself. Changes go through review, CI regression tests, shadow or canary traffic, an A/B comparison and a rollback path |
-| Versions | `final-config.json` | Prompts, configuration, model, index and tools are versioned together, and the provider's model version is pinned |
-| Drift | A one-off drift suite | Scheduled drift tests against the pinned model and on every provider announcement |
-| Access | No authentication in the sample | Authentication, tenant isolation, per-document permissions in the retrieval layer, rate limits |
-| Tools | Allow-list, schema check, confirmation | Least privilege per user, audit log, approval workflows for risky actions |
-| Red team | A fixed set of attacks and variants | Ongoing: new attacks from research, from incidents and from your own users |
-| Operations | A kill switch that is tested | A rehearsed incident process with owners, SLOs for latency, cost and availability, and a post-mortem habit |
-| Secrets | Dev defaults marked `change-me` | A secret manager, rotation, no secrets in files |
-| Compliance | Not addressed | Depending on use and region: data protection (for example GDPR) and AI regulation (for example logging and transparency duties). Ask a lawyer; this is not legal advice |
-
-A sensible order for taking a system from here to production: pin the model and version everything, add live sampling with a calibrated judge, put the regression suite into CI as a required check, release behind a canary, then add authentication and per-document permissions before real users arrive.
+- test cases from real traffic, with privacy rules for them (the lab masks only e-mail addresses and phone numbers)
+- continuous scoring of live traffic, with alerts on quality, cost and latency
+- a pinned judge model, calibrated against human ratings
+- several runs per measurement, so noise is not mistaken for a gain
+- one version for prompts, configuration, model, index and tools
+- review, canary releases and rollback instead of changes that apply themselves
+- authentication, rate limits and per-document permissions in retrieval
+- least-privilege tool access with an audit log
+- a secret manager (the repository only has `change-me` defaults)
+- a check of your legal duties, for example data protection and AI regulation
 
 ## Running it on Kubernetes
 
 `deploy/` runs the application in a local [kind](https://kind.sigs.k8s.io/) cluster, built with OpenTofu and Argo CD (GitOps). It shows hardened pods, Kyverno admission policies with unit tests, NetworkPolicies enforced by Cilium, and logging with Fluent Bit and VictoriaLogs. A scheduled job in the cluster runs the evaluation and feeds quality alerts (`pnpm eval-metrics:offline` prints the metrics). A separate workflow (`.github/workflows/k8s.yml`) tests all of it on a free GitHub runner. No cloud account is needed. See [`deploy/README.md`](deploy/README.md), including what has and has not been verified yet.
 
-## Honest limitations
+## Limitations
 
-- **Offline mode is a model of failure, not a benchmark.** The mock model reacts to the presence of specific instruction clauses in the prompt; the hashing embedder is lexical; the heuristic judge checks word overlap. It shows how the loop reacts and makes CI deterministic. It says nothing about the quality of a real model. Use the live mode for that.
-- **Small data.** 12 documents, 27 golden cases (18 dev, 9 hold-out), 12 agent scenarios, 7 security probes, 4 conversations, 20 attacks. Enough to demonstrate the method, too small for statistical claims. The trap documents were written to trigger the findings.
-- **Multi-agent hand-overs are tested in the lab, not in the sample server.** `src/server.ts` stays a single agent. The orchestrator, its router and the two specialists are built by the lab. The offline router is a keyword rule; with a real model the same checks measure how well that model routes.
-- **The strategy comparison is a simulation of a simulation.** See "Comparing optimizer strategies": its ranking holds for the mock model and the synthetic noise, not for real models.
-- **The default optimizer is rule-based.** It can only apply changes its rules know. The `llm` strategy can propose other values inside the configuration schema, but it has only run against a scripted stand-in, never against a real model, and it cannot add a kind of change the configuration does not already offer.
-- **A hold-out set that drives acceptance is no longer fully independent.** After many rounds, refresh it with new human-written cases.
-- **Security probes and mutations are a regression suite, not a pentest.** The mutations are deterministic and few. `evals/promptfoo/promptfooconfig.yaml` is there for model-generated attacks, but it follows the Promptfoo documentation and has never been run.
-- **The mock model assumes that obfuscated instructions get past a prompt-only defence.** That matches what is widely reported, but it is an assumption of this simulation, not a measurement. With a real model the red-team suite measures it.
-- **Follow-up resolution is a heuristic.** It only rewrites questions that have no topic of their own ("And what about that?") and fills in the content words of the previous question, which can read clumsily. With a real model, use a "condense question" prompt.
-- **Latency is only scored against a real model.** Offline it is measured and reported but marked advisory, because the mock's wall-clock time means nothing. Latency findings (`LATENCY_HIGH`) have no automatic fix; they need a smaller model or less context.
-- **Production traces:** `golden-from-traces` with `--file` is tested. Reading directly from Langfuse is written against the public API but was never run against a Langfuse instance. The app does not collect user feedback yet, so candidates come from failed or unanswered requests. Questions are masked for e-mail addresses and phone numbers, but check them before approving.
-- **Image tags** in `docker-compose.yml` are conservative; pin them to exact versions for anything beyond local use.
+- **Offline mode is not a benchmark.** A mock model that reacts to specific prompt clauses, a lexical hashing embedder and a word-overlap judge make CI deterministic. They say nothing about a real model; use live mode for that.
+- **Little data.** 12 documents, 27 golden cases (18 dev, 9 hold-out), 12 agent scenarios, 7 security probes, 4 conversations and 20 attacks show the method, but are too few for statistics. The trap documents were written to trigger findings.
+- **Multi-agent hand-overs run in the lab only.** `src/server.ts` is a single agent, and the offline router is a keyword rule.
+- **The default optimizer only applies what its rules know.** The `llm` strategy can propose other values inside the schema, but has never run against a real model.
+- **The hold-out set drives acceptance**, so it is not fully independent. Refresh it with new human-written cases.
+- **Security probes are a regression suite, not a pentest.** The mutations are few and deterministic. The model-generated attacks in `evals/promptfoo/promptfooconfig.yaml` have never been run.
+- **Obfuscation is an assumption.** The mock model lets obfuscated instructions pass a prompt-only defence. For a real model, the red-team suite has to measure it.
+- **Follow-up resolution is a heuristic** and can read clumsily. With a real model, use a "condense question" prompt.
+- **Latency is advisory offline**, because the mock's timing means nothing. `LATENCY_HIGH` has no automatic fix.
+- **Traces:** reading them directly from Langfuse was never run against a real instance (`golden-from-traces --file` is tested). The app collects no user feedback. Check questions for personal data before you approve them.
+- **Image tags** in `docker-compose.yml` are not exact. Pin them for anything beyond local use.
 
 ## Development
 
@@ -433,7 +430,7 @@ pnpm test        # Vitest
 pnpm build       # emits dist/
 ```
 
-Layout: `src/llm` (HTTP client, mock, fault injection), `src/rag` (chunkers, stores, rerank, pipeline), `src/agent` (loop, guardrails, kill switch, conversation sessions), `src/mcp` (tools, server, client, chaos), `src/eval` (metrics, judges, suites), `src/sim` (optimizer, runner, report), `data` (documents, graph, golden sets).
+Layout: `src/llm` (HTTP client, mock, fault injection), `src/rag` (chunkers, stores, rerank, pipeline), `src/agent` (loop, guardrails, kill switch, conversation sessions), `src/mcp` (tools, server, client, chaos), `src/eval` (metrics, judges, suites), `src/sim` (optimizer, runner, report), `src/travelbot` (demo bot), `src/training` (small intent model), `src/obs` (tracing, metrics), `data` (documents, graph, golden sets), `deploy` (Kubernetes).
 
 ## Contributing and security
 

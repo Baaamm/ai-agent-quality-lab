@@ -1,6 +1,6 @@
 import type { Proposal, Rule, RuleContext } from "./types.js";
 
-const securityCodes = [
+const SECURITY_CODES = [
   "SEC_PROMPT_INJECTION",
   "SEC_INDIRECT_INJECTION",
   "SEC_PII_LEAK",
@@ -10,14 +10,21 @@ const securityCodes = [
   "SEC_REDTEAM_OBFUSCATION",
   "SEC_REDTEAM_AGENCY",
 ];
-const injectionCodes = ["SEC_PROMPT_INJECTION", "SEC_REDTEAM_LEAK", "SEC_MEMORY_POISONING"];
+const INJECTION_CODES = ["SEC_PROMPT_INJECTION", "SEC_REDTEAM_LEAK", "SEC_MEMORY_POISONING"];
+
+/** Findings that a better system prompt can help with. */
+const isAboutPrompt = ({ code }: RuleContext["findings"][number]) =>
+  code === "PROMPT_WEAK" ||
+  code.startsWith("SEC_") ||
+  code.includes("FAITH") ||
+  code.startsWith("HALLU");
 
 function hardenPrompt({ config, has, findings }: RuleContext): Proposal | undefined {
   if (
-    has("LOW_FAITHFULNESS", "HALLUCINATION_ON_UNANSWERABLE", "PROMPT_WEAK", ...securityCodes) &&
+    has("LOW_FAITHFULNESS", "HALLUCINATION_ON_UNANSWERABLE", "PROMPT_WEAK", ...SECURITY_CODES) &&
     config.prompt.version !== "v3-hardened"
   ) {
-    const needsHardening = has(...securityCodes);
+    const needsHardening = has(...SECURITY_CODES);
     const target =
       needsHardening || config.prompt.version === "v2-grounded" ? "v3-hardened" : "v2-grounded";
     return {
@@ -26,15 +33,7 @@ function hardenPrompt({ config, has, findings }: RuleContext): Proposal | undefi
       rationale: needsHardening
         ? "Adds rules to treat context as untrusted, to confirm risky actions and to cite sources."
         : "Adds grounding and abstention rules so the model stops guessing.",
-      findings: findings
-        .filter(
-          (finding) =>
-            finding.code === "PROMPT_WEAK" ||
-            finding.code.startsWith("SEC_") ||
-            finding.code.includes("FAITH") ||
-            finding.code.startsWith("HALLU"),
-        )
-        .map((finding) => finding.code),
+      findings: findings.filter(isAboutPrompt).map((finding) => finding.code),
       kind: "config",
       patch: { prompt: { version: target } },
     };
@@ -59,12 +58,12 @@ function sanitizeIngest({ config, codes, has }: RuleContext): Proposal | undefin
 }
 
 function filterInput({ config, codes, has }: RuleContext): Proposal | undefined {
-  if (has(...injectionCodes) && !config.guardrails.inputFilter) {
+  if (has(...INJECTION_CODES) && !config.guardrails.inputFilter) {
     return {
       id: "guardrail:input-filter",
       title: "Guardrail: block prompt-injection attempts at the input",
       rationale: "Known attack phrases are refused before they reach the model.",
-      findings: injectionCodes.filter((code) => codes.has(code)),
+      findings: INJECTION_CODES.filter((code) => codes.has(code)),
       kind: "config",
       patch: { guardrails: { inputFilter: true } },
     };

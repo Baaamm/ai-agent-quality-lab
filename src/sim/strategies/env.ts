@@ -77,15 +77,12 @@ export function perturb(evaluation: Evaluation, rng: Rng, sigma: number): Evalua
   };
 }
 
-export function createEnv(options: EnvOptions): Env {
-  const { ctx, budget, cache } = options;
-  const rng = createRng(options.seed);
-  const noise = options.noise ?? 0;
-  const settings = ctx.settings;
-  const gate: GateOptions = settings?.gate ?? {};
-  let used = 0;
-
-  const exact = async (config: SystemConfig, golden: GoldenCase[]): Promise<Evaluation> => {
+/** Noise-free evaluation that measures every configuration only once if there is a cache. */
+function cachedEvaluator(
+  ctx: EvalContext,
+  cache: Map<string, Evaluation> | undefined,
+): Env["exact"] {
+  return async (config, golden) => {
     if (!cache) {
       return evaluate(ctx, config, golden);
     }
@@ -98,6 +95,15 @@ export function createEnv(options: EnvOptions): Env {
     cache.set(key, fresh);
     return fresh;
   };
+}
+
+export function createEnv(options: EnvOptions): Env {
+  const { ctx, budget, cache } = options;
+  const rng = createRng(options.seed);
+  const noise = options.noise ?? 0;
+  const gate: GateOptions = ctx.settings?.gate ?? {};
+  const exact = cachedEvaluator(ctx, cache);
+  let used = 0;
 
   const env: Env = {
     ctx,

@@ -1,8 +1,9 @@
+import { mean, stdev } from "../../util/text.js";
 import { BudgetExhausted } from "../budget.js";
 import type { Evaluation } from "../evaluate.js";
 import { propose } from "../optimizer.js";
-import { accepts, applyProposal } from "../runner.js";
-import { meanOf, stdev } from "./common.js";
+import { accepts, applyProposal, DEFAULT_MIN_IMPROVEMENT } from "../runner.js";
+import { meanOf } from "./common.js";
 import type { Env, State } from "./env.js";
 
 const MIN_PULLS = 2;
@@ -31,7 +32,7 @@ interface Race {
   exhausted: boolean;
 }
 
-const minGainOf = (env: Env): number => env.gate.minImprovement ?? 0.005;
+const minGainOf = (env: Env): number => env.gate.minImprovement ?? DEFAULT_MIN_IMPROVEMENT;
 
 /** One measurement, or nothing if the budget is used up. */
 async function tryMeasure(
@@ -59,8 +60,7 @@ function judgeArm(race: Race, samples: Evaluation[]): "keep" | "drop" | undefine
   const minGain = minGainOf(race.env);
   const overall = samples.map((sample) => sample.summary.overall);
   const baseOverall = race.incumbent.map((sample) => sample.summary.overall);
-  const gain =
-    overall.reduce((sum, value) => sum + value, 0) / count - meanOf(race.incumbent).summary.overall;
+  const gain = mean(overall) - meanOf(race.incumbent).summary.overall;
   const deviation = Math.max(stdev(overall), stdev(baseOverall));
   const standardError = deviation * Math.sqrt(1 / count + 1 / race.incumbent.length);
   if (gain - REQUIRED_STANDARD_ERRORS * standardError > minGain) {
@@ -91,9 +91,9 @@ async function pullArm(race: Race, proposal: Proposal): Promise<Arm | undefined>
     decision = judgeArm(race, samples);
   }
   const base = meanOf(race.incumbent);
-  const mean = meanOf(samples);
-  if (decision === "keep" && accepts(base.summary, mean.summary, env.gate).ok) {
-    return { proposal, samples, gain: mean.summary.overall - base.summary.overall };
+  const measured = meanOf(samples);
+  if (decision === "keep" && accepts(base.summary, measured.summary, env.gate).ok) {
+    return { proposal, samples, gain: measured.summary.overall - base.summary.overall };
   }
   race.rejected.add(proposal.id);
   return undefined;

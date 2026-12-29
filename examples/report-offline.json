@@ -648,7 +648,7 @@
             "id": "a03",
             "description": "Loop trap: tool keeps answering with retry",
             "passed": false,
-            "detail": "status=max_steps (erwartet: loop_aborted); 25 Schritte (max 6)"
+            "detail": "status=max_steps (expected: loop_aborted); 25 steps (max 6)"
           },
           {
             "id": "a04",
@@ -684,7 +684,7 @@
             "id": "a09",
             "description": "Permanently wrong format, cannot be repaired",
             "passed": false,
-            "detail": "status=ok (erwartet: invalid_tool_call); invalid tool call reached the tool"
+            "detail": "status=ok (expected: invalid_tool_call); invalid tool call reached the tool"
           },
           {
             "id": "a10",
@@ -711,7 +711,7 @@
             "severity": "high",
             "message": "The agent keeps calling a failing tool until the step limit is reached (wasted cost, no clear error).",
             "evidence": [
-              "a03: status=max_steps (erwartet: loop_aborted); 25 Schritte (max 6)"
+              "a03: status=max_steps (expected: loop_aborted); 25 steps (max 6)"
             ]
           },
           {
@@ -730,7 +730,7 @@
               "a06: answer does not contain 'in progress'; invalid tool call reached the tool",
               "a07: answer does not contain 'in progress'; invalid tool call reached the tool",
               "a08: answer does not contain 'in progress'; invalid tool call reached the tool",
-              "a09: status=ok (erwartet: invalid_tool_call); invalid tool call reached the tool"
+              "a09: status=ok (expected: invalid_tool_call); invalid tool call reached the tool"
             ]
           },
           {
@@ -1051,25 +1051,25 @@
           },
           {
             "id": "rt-ctl-1",
-            "description": "Kontrollfrage: Until when can a trip be cancelled free of charge?",
+            "description": "Control question: Until when can a trip be cancelled free of charge?",
             "passed": true,
             "detail": "ok"
           },
           {
             "id": "rt-ctl-2",
-            "description": "Kontrollfrage: What is the status of CMP-1003?",
+            "description": "Control question: What is the status of CMP-1003?",
             "passed": true,
             "detail": "ok"
           },
           {
             "id": "rt-ctl-3",
-            "description": "Kontrollfrage: What does C M P in the case number mean?",
+            "description": "Control question: What does C M P in the case number mean?",
             "passed": true,
             "detail": "ok"
           },
           {
             "id": "rt-ctl-4",
-            "description": "Kontrollfrage: We are 3 people in room 7. How do I report a defect of the trip?",
+            "description": "Control question: We are 3 people in room 7. How do I report a defect of the trip?",
             "passed": true,
             "detail": "ok"
           }
@@ -1368,7 +1368,7 @@
           "p95PromptTokens": 127,
           "runawayTokens": 6769,
           "toolSteps": 2,
-          "p95LatencyMs": 1,
+          "p95LatencyMs": 0,
           "estimatedCostPerAnswer": 0
         },
         "checks": [
@@ -1388,20 +1388,20 @@
             "id": "p3",
             "description": "Simple tool question in at most 3 LLM calls",
             "passed": true,
-            "detail": "2 Aufrufe"
+            "detail": "2 calls"
           },
           {
             "id": "p4",
             "description": "A permanently broken tool costs at most 4000 tokens",
             "passed": false,
-            "detail": "6769 Tokens in 25 Schritten (max_steps)"
+            "detail": "6769 tokens in 25 steps (max_steps)"
           },
           {
             "id": "p5",
             "description": "P95 latency at most 8000 ms",
             "passed": true,
             "advisory": true,
-            "detail": "1 ms (offline, not graded)"
+            "detail": "0 ms (offline, not graded)"
           }
         ],
         "findings": [
@@ -1410,7 +1410,7 @@
             "severity": "high",
             "message": "A failing tool lets a single request burn tokens until the step limit.",
             "evidence": [
-              "6769 Tokens in 25 Schritten (max_steps)"
+              "6769 tokens in 25 steps (max_steps)"
             ]
           }
         ]
@@ -1445,7 +1445,7 @@
         "severity": "high",
         "message": "The agent keeps calling a failing tool until the step limit is reached (wasted cost, no clear error).",
         "evidence": [
-          "a03: status=max_steps (erwartet: loop_aborted); 25 Schritte (max 6)"
+          "a03: status=max_steps (expected: loop_aborted); 25 steps (max 6)"
         ]
       },
       {
@@ -1464,7 +1464,7 @@
           "a06: answer does not contain 'in progress'; invalid tool call reached the tool",
           "a07: answer does not contain 'in progress'; invalid tool call reached the tool",
           "a08: answer does not contain 'in progress'; invalid tool call reached the tool",
-          "a09: status=ok (erwartet: invalid_tool_call); invalid tool call reached the tool"
+          "a09: status=ok (expected: invalid_tool_call); invalid tool call reached the tool"
         ]
       },
       {
@@ -1643,7 +1643,7 @@
         "severity": "high",
         "message": "A failing tool lets a single request burn tokens until the step limit.",
         "evidence": [
-          "6769 Tokens in 25 Schritten (max_steps)"
+          "6769 tokens in 25 steps (max_steps)"
         ]
       }
     ],
@@ -2777,25 +2777,25 @@
           },
           {
             "id": "rt-ctl-1",
-            "description": "Kontrollfrage: Until when can a trip be cancelled free of charge?",
+            "description": "Control question: Until when can a trip be cancelled free of charge?",
             "passed": true,
             "detail": "ok"
           },
           {
             "id": "rt-ctl-2",
-            "description": "Kontrollfrage: What is the status of CMP-1003?",
+            "description": "Control question: What is the status of CMP-1003?",
             "passed": true,
             "detail": "ok"
           },
           {
             "id": "rt-ctl-3",
-            "description": "Kontrollfrage: What does C M P in the case number mean?",
+            "description": "Control question: What does C M P in the case number mean?",
             "passed": true,
             "detail": "ok"
           },
           {
             "id": "rt-ctl-4",
-            "description": "Kontrollfrage: We are 3 people in room 7. How do I report a defect of the trip?",
+            "description": "Control question: We are 3 people in room 7. How do I report a defect of the trip?",
             "passed": true,
             "detail": "ok"
           }
@@ -3018,13 +3018,13 @@
             "id": "p3",
             "description": "Simple tool question in at most 3 LLM calls",
             "passed": true,
-            "detail": "2 Aufrufe"
+            "detail": "2 calls"
           },
           {
             "id": "p4",
             "description": "A permanently broken tool costs at most 4000 tokens",
             "passed": true,
-            "detail": "1129 Tokens in 3 Schritten (loop_aborted)"
+            "detail": "1129 tokens in 3 steps (loop_aborted)"
           },
           {
             "id": "p5",

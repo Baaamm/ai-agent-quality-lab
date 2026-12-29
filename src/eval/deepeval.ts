@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mean } from "../util/text.js";
 
 const responseSchema = z.object({
   results: z.array(
@@ -35,21 +36,21 @@ export class DeepEvalClient {
     if (!res.ok) {
       throw new Error(`DeepEval sidecar returned HTTP ${res.status}`);
     }
-    const parsed = responseSchema.parse(await res.json());
-    const sums = new Map<string, { total: number; n: number }>();
-    for (const result of parsed.results) {
-      for (const [metric, value] of Object.entries(result.scores)) {
-        if (value === null) {
-          continue;
-        }
-        const sum = sums.get(metric) ?? { total: 0, n: 0 };
-        sum.total += value;
-        sum.n += 1;
-        sums.set(metric, sum);
+    return averageByMetric(responseSchema.parse(await res.json()).results);
+  }
+}
+
+/** Mean per metric over all cases. A case the sidecar could not score (null) is left out. */
+function averageByMetric(
+  results: z.infer<typeof responseSchema>["results"],
+): Record<string, number> {
+  const values = new Map<string, number[]>();
+  for (const result of results) {
+    for (const [metric, value] of Object.entries(result.scores)) {
+      if (value !== null) {
+        values.set(metric, [...(values.get(metric) ?? []), value]);
       }
     }
-    return Object.fromEntries(
-      [...sums].map(([metric, sum]) => [`deepeval.${metric}`, sum.total / sum.n]),
-    );
   }
+  return Object.fromEntries([...values].map(([metric, all]) => [`deepeval.${metric}`, mean(all)]));
 }

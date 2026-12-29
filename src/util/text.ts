@@ -11,7 +11,7 @@ const STOPWORDS = new Set(
 );
 
 /** Lowercase word tokens (unicode letters/digits and hyphenated ids such as CMP-1234). */
-export function tokenize(text: string): string[] {
+function tokenize(text: string): string[] {
   return (text.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? []).filter(
     (term) => term.length > 1,
   );
@@ -105,11 +105,21 @@ export function fnv1a(input: string): number {
   return hash >>> 0;
 }
 
+/** True if each text contains at least this share of the other one's words. */
+export function isNearDuplicate(first: string, second: string, minOverlap: number): boolean {
+  return termOverlap(first, second) >= minOverlap && termOverlap(second, first) >= minOverlap;
+}
+
 export function mean(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-export function round(value: number, digits = 3): number {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
+/** Sample standard deviation; 0 if there are fewer than two values. */
+export function stdev(values: readonly number[]): number {
+  if (values.length < 2) {
+    return 0;
+  }
+  const average = mean(values);
+  const squares = values.reduce((sum, value) => sum + (value - average) ** 2, 0);
+  return Math.sqrt(squares / (values.length - 1));
 }

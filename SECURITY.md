@@ -2,7 +2,7 @@
 
 ## Scope
 
-llm-eval-lab is a teaching and testing project. It is meant to run on your own machine: every service in `docker-compose.yml` binds to `127.0.0.1`, and all passwords in `.env.example` and the Compose file are development defaults (`change-me`, `postgres`, ...).
+This is a teaching and testing project. It is meant to run on your own machine: every service in `docker-compose.yml` binds to `127.0.0.1`, and all passwords in `.env.example` and the Compose file are development defaults (`change-me`, `postgres`, ...).
 
 **Do not expose the stack to a network or the internet without changing every secret and adding authentication.**
 

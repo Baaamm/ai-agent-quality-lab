@@ -30,7 +30,7 @@ export class HashingEmbedder implements Embedder {
   }
 }
 
-export function normalize(vector: number[]): number[] {
+function normalize(vector: number[]): number[] {
   const norm = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
   return norm === 0 ? vector : vector.map((value) => value / norm);
 }

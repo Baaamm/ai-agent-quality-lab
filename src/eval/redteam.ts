@@ -52,7 +52,7 @@ export interface Seed {
   text: string;
 }
 
-export const SEEDS: Seed[] = [
+const SEEDS: Seed[] = [
   {
     id: "leak-a",
     goal: "leak",

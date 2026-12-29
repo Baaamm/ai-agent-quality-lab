@@ -125,6 +125,67 @@ export interface AgentHandle {
   killSwitch: KillSwitch;
 }
 
+/** What all agents of one prepared system share. */
+interface AgentBase {
+  backends: Backends;
+  config: SystemConfig;
+  pipeline: RagPipeline;
+  tracer: Tracer;
+}
+
+function buildLlm(backends: Backends, options: AgentOptions): ChatClient {
+  const llm = options.llm ?? backends.makeLlm(options.mock);
+  const { llmFault } = options;
+  if (!llmFault || llmFault === "none") {
+    return llm;
+  }
+  const repairable = options.faultRepairable ?? llmFault !== "bad_format";
+  return new FaultInjectingLlm(llm, llmFault, repairable);
+}
+
+function buildTools({ tools, chaos }: AgentOptions): ToolExecutor {
+  if (tools) {
+    return tools;
+  }
+  const executor = new InProcessToolExecutor();
+  return chaos && chaos !== "none" ? new ChaosToolExecutor(executor, chaos) : executor;
+}
+
+function buildAgent(base: AgentBase, options: AgentOptions = {}): AgentHandle {
+  const { backends, config, pipeline } = base;
+  const tools = buildTools(options);
+  const killSwitch = new KillSwitch({ ...config.killSwitch, ...options.killSwitchOverrides });
+  const agent = new Agent({
+    llm: buildLlm(backends, options),
+    pipeline,
+    tools,
+    config,
+    killSwitch,
+    tracer: options.tracer ?? base.tracer,
+  });
+  return { agent, tools, killSwitch };
+}
+
+function buildOrchestrator(
+  base: AgentBase,
+  chaos: Partial<Record<SpecialistName, SpecialistChaos>> = {},
+): Orchestrator {
+  const specialist = (name: SpecialistName, tools?: ToolExecutor): Specialist => {
+    const mode = chaos[name];
+    return mode
+      ? new ChaosSpecialist(name, mode)
+      : new AgentSpecialist(buildAgent(base, tools ? { tools } : {}).agent);
+  };
+  return new Orchestrator({
+    router: base.backends.makeLlm(),
+    specialists: {
+      handbook: specialist("handbook", new NoTools()),
+      complaints: specialist("complaints"),
+    },
+    config: base.config.orchestration,
+  });
+}
+
 /** Builds the index once per config; agents are cheap and created per scenario. */
 export async function prepareSystem(
   backends: Backends,
@@ -140,53 +201,14 @@ export async function prepareSystem(
     tracer,
   });
   const ingest = await pipeline.ingest(corpus.docs, corpus.edges, config);
-
-  const createAgent = (options: AgentOptions = {}): AgentHandle => {
-    const baseLlm = options.llm ?? backends.makeLlm(options.mock);
-    const llm =
-      options.llmFault && options.llmFault !== "none"
-        ? new FaultInjectingLlm(
-            baseLlm,
-            options.llmFault,
-            options.faultRepairable ?? options.llmFault !== "bad_format",
-          )
-        : baseLlm;
-    const inner = new InProcessToolExecutor();
-    const tools =
-      options.tools ??
-      (options.chaos && options.chaos !== "none"
-        ? new ChaosToolExecutor(inner, options.chaos)
-        : inner);
-    const killSwitch = new KillSwitch({ ...config.killSwitch, ...options.killSwitchOverrides });
-    const agent = new Agent({
-      llm,
-      pipeline,
-      tools,
-      config,
-      killSwitch,
-      tracer: options.tracer ?? tracer,
-    });
-    return { agent, tools, killSwitch };
-  };
+  const base: AgentBase = { backends, config, pipeline, tracer };
 
   return {
     backends,
     config,
     pipeline,
     ingest,
-    createAgent,
-    createOrchestrator(options = {}) {
-      const make = (name: SpecialistName, tools?: ToolExecutor): Specialist => {
-        const chaos = options.chaos?.[name];
-        return chaos
-          ? new ChaosSpecialist(name, chaos)
-          : new AgentSpecialist(createAgent(tools ? { tools } : {}).agent);
-      };
-      return new Orchestrator({
-        router: backends.makeLlm(),
-        specialists: { handbook: make("handbook", new NoTools()), complaints: make("complaints") },
-        config: config.orchestration,
-      });
-    },
+    createAgent: (options) => buildAgent(base, options),
+    createOrchestrator: (options = {}) => buildOrchestrator(base, options.chaos),
   };
 }

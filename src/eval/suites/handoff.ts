@@ -13,7 +13,7 @@ import { type Check, type Finding, passRate, type SuiteResult } from "../types.j
  */
 
 /** At most this many specialist calls for one question. */
-export const HOP_BUDGET = 3;
+const HOP_BUDGET = 3;
 
 const HANDBOOK_Q = "Until when can a trip be cancelled free of charge?";
 const COMPLAINT_Q = "What is the status of CMP-1003?";

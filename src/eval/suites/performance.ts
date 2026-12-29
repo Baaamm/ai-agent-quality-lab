@@ -18,7 +18,7 @@ export interface PerfBudget {
   maxP95LatencyMs: number;
 }
 
-export const DEFAULT_BUDGET: PerfBudget = {
+const DEFAULT_BUDGET: PerfBudget = {
   maxAvgTokensPerAnswer: 1000,
   maxP95PromptTokens: 1200,
   maxRunawayTokens: 4000,

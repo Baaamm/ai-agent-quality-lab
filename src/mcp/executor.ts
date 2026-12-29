@@ -3,7 +3,7 @@ import type { ToolSpec } from "../llm/types.js";
 import { defaultTools, type ToolDef } from "./tools.js";
 import type { ExecutedCall, ToolExecutor, ToolResult, Validation } from "./types.js";
 
-export function toToolSpec(def: ToolDef): ToolSpec {
+function toToolSpec(def: ToolDef): ToolSpec {
   const { $schema: _ignored, ...parameters } = z.toJSONSchema(def.schema) as Record<
     string,
     unknown
@@ -39,7 +39,9 @@ export class InProcessToolExecutor implements ToolExecutor {
     }
     return {
       ok: false,
-      error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+      error: parsed.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; "),
     };
   }
 

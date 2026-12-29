@@ -6,11 +6,48 @@ export const PAGE = `<!doctype html>
 p{white-space:pre-wrap;padding:.5rem .75rem;border-radius:.5rem;background:#8882}p.me{background:#36c3}
 form{display:flex;gap:.5rem}input{flex:1;font:inherit;padding:.5rem}button{font:inherit}</style>
 <h1>Travel bot</h1><small>Demo with made-up data. No login, no payment.</small>
-<div id="log"></div><form id="f"><input id="m" maxlength="500" autocomplete="off" required><button>Send</button></form>
+<div id="log"></div>
+<form id="chat-form"><input id="message" maxlength="500" autocomplete="off" required><button>Send</button></form>
 <script>
+const log = document.getElementById("log");
+const form = document.getElementById("chat-form");
+const input = document.getElementById("message");
 let sessionId;
-const add=(t,c)=>{const p=document.createElement("p");p.textContent=t;p.className=c;log.appendChild(p);p.scrollIntoView()};
-f.onsubmit=async e=>{e.preventDefault();const message=m.value.trim();if(!message)return;m.value="";add(message,"me");
-try{const r=await fetch("chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sessionId,message})});
-const d=await r.json();if(!r.ok)throw new Error(d.error);sessionId=d.sessionId;add(d.reply,"")}catch(err){add("Error: "+err.message,"")}};
+
+function addMessage(text, cssClass) {
+  const paragraph = document.createElement("p");
+  paragraph.textContent = text;
+  paragraph.className = cssClass;
+  log.appendChild(paragraph);
+  paragraph.scrollIntoView();
+}
+
+async function askBot(message) {
+  const response = await fetch("chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sessionId, message }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error);
+  }
+  sessionId = data.sessionId;
+  return data.reply;
+}
+
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  const message = input.value.trim();
+  if (!message) {
+    return;
+  }
+  input.value = "";
+  addMessage(message, "me");
+  try {
+    addMessage(await askBot(message), "");
+  } catch (error) {
+    addMessage("Error: " + error.message, "");
+  }
+};
 </script></html>`;

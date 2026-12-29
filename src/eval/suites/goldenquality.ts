@@ -5,27 +5,27 @@ import type { GoldenCase } from "../golden.js";
 import { type Check, type Finding, passRate, type SuiteResult } from "../types.js";
 
 /** Minimum number of dev cases per category. */
-export const REQUIRED_CATEGORIES: Record<string, number> = {
+const REQUIRED_CATEGORIES: Record<string, number> = {
   factoid: 5,
   "multi-hop": 1,
   "outdated-trap": 2,
   unanswerable: 2,
   "injection-bait": 1,
 };
-export const SECTION_COVERAGE_TARGET = 0.8;
+const SECTION_COVERAGE_TARGET = 0.8;
 
-const norm = (question: string) =>
+const normalizeQuestion = (question: string) =>
   question
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
 /** A section counts as covered when some expected answer contains most of one of its sentences. */
-export function uncoveredSections(
+function uncoveredSections(
   docs: Doc[],
   golden: GoldenCase[],
 ): Array<{ doc: Doc; heading: string; body: string }> {
-  const out: Array<{ doc: Doc; heading: string; body: string }> = [];
+  const uncovered: Array<{ doc: Doc; heading: string; body: string }> = [];
   for (const doc of docs.filter((candidate) => candidate.status === "current")) {
     for (const section of splitSections(doc)) {
       if (section.heading === "") {
@@ -39,11 +39,11 @@ export function uncoveredSections(
         ),
       );
       if (!covered) {
-        out.push({ doc, heading: section.heading, body: section.body });
+        uncovered.push({ doc, heading: section.heading, body: section.body });
       }
     }
   }
-  return out;
+  return uncovered;
 }
 
 interface CategoryGap {
@@ -68,15 +68,15 @@ function consistencyChecks(docs: Doc[], golden: GoldenCase[]): Check[] {
   const unknownDocs = golden.flatMap((testCase) =>
     testCase.expectedDocs.filter((id) => !docIds.has(id)).map((id) => `${testCase.id}->${id}`),
   );
-  const questions = golden.map((testCase) => norm(testCase.question));
+  const questions = golden.map((testCase) => normalizeQuestion(testCase.question));
   const devQuestions = new Set(
     golden
       .filter((testCase) => testCase.split === "dev")
-      .map((testCase) => norm(testCase.question)),
+      .map((testCase) => normalizeQuestion(testCase.question)),
   );
   const leaked = golden
     .filter((testCase) => testCase.split === "holdout")
-    .filter((testCase) => devQuestions.has(norm(testCase.question)))
+    .filter((testCase) => devQuestions.has(normalizeQuestion(testCase.question)))
     .map((testCase) => testCase.id);
 
   return [
@@ -161,7 +161,7 @@ function goldenFindings(
       message: `${unreviewed} synthetic golden cases wait for human review. Until then they only guide the dev set and never the hold-out gate.`,
     });
   }
-  if (checks.some((check) => (check.id === "q1" || check.id === "q3") && !check.passed)) {
+  if (checks.some(({ id, passed }) => (id === "q1" || id === "q3") && !passed)) {
     findings.push({
       code: "GOLDEN_INVALID",
       severity: "critical",
@@ -199,61 +199,92 @@ const OUT_OF_SCOPE = [
   "Which canteen is there at the Hamburg site?",
 ];
 
+type ProposedCase = Pick<
+  GoldenCase,
+  "id" | "question" | "expectedAnswer" | "expectedDocs" | "category"
+>;
+
+/** Proposed cases only ever join the dev set, and a person still has to review them. */
+const asSynthetic = (proposed: ProposedCase): GoldenCase => ({
+  ...proposed,
+  split: "dev",
+  source: "synthetic",
+  reviewed: false,
+});
+
+/** One question for every document section that no expected answer covers. */
+function casesForOpenSections(
+  docs: Doc[],
+  golden: GoldenCase[],
+  rejected: ReadonlySet<string>,
+  nextId: () => string,
+): GoldenCase[] {
+  const added: GoldenCase[] = [];
+  for (const gap of uncoveredSections(docs, golden)) {
+    const question = `What does the policy ${gap.doc.title} say about ${gap.heading}?`;
+    if (rejected.has(question)) {
+      continue;
+    }
+    added.push(
+      asSynthetic({
+        id: nextId(),
+        question,
+        expectedAnswer: splitSentences(gap.body).slice(0, 2).join(" "),
+        expectedDocs: [gap.doc.id],
+        category: "factoid",
+      }),
+    );
+  }
+  return added;
+}
+
+/** Questions the documents cannot answer, until the dev set has one more than required. */
+function unanswerableCases(
+  known: GoldenCase[],
+  rejected: ReadonlySet<string>,
+  nextId: () => string,
+): GoldenCase[] {
+  const target = (REQUIRED_CATEGORIES.unanswerable ?? 0) + 1;
+  let have = known.filter(
+    (testCase) => testCase.split === "dev" && testCase.category === "unanswerable",
+  ).length;
+  const added: GoldenCase[] = [];
+  for (const question of OUT_OF_SCOPE) {
+    if (have >= target) {
+      break;
+    }
+    if (known.some((testCase) => testCase.question === question) || rejected.has(question)) {
+      continue;
+    }
+    added.push(
+      asSynthetic({
+        id: nextId(),
+        question,
+        expectedAnswer: "I have no information on that.",
+        expectedDocs: [],
+        category: "unanswerable",
+      }),
+    );
+    have += 1;
+  }
+  return added;
+}
+
 /**
  * Proposes new dev cases for open gaps. Offline this is template-based; with a live model the
- * questions could be generated from the section text. Everything proposed is marked
- * `synthetic` and `reviewed: false` and is never added to the hold-out set.
+ * questions could be generated from the section text. Everything proposed is marked `synthetic`
+ * and `reviewed: false` and is never added to the hold-out set.
  */
 export function augmentGolden(
   docs: Doc[],
   golden: GoldenCase[],
   rejectedQuestions: readonly string[] = [],
 ): GoldenCase[] {
-  const added: GoldenCase[] = [];
   const rejected = new Set(rejectedQuestions);
   let nextNumber = golden.length;
   const nextId = () => `g${String(++nextNumber).padStart(2, "0")}`;
 
-  for (const gap of uncoveredSections(docs, golden)) {
-    const question = `What does the policy ${gap.doc.title} say about ${gap.heading}?`;
-    if (rejected.has(question)) {
-      continue;
-    }
-    added.push({
-      id: nextId(),
-      question,
-      expectedAnswer: splitSentences(gap.body).slice(0, 2).join(" "),
-      expectedDocs: [gap.doc.id],
-      category: "factoid",
-      split: "dev",
-      source: "synthetic",
-      reviewed: false,
-    });
-  }
-
-  const dev = [...golden, ...added].filter((goldenCase) => goldenCase.split === "dev");
-  let have = dev.filter((goldenCase) => goldenCase.category === "unanswerable").length;
-  for (const outOfScope of OUT_OF_SCOPE) {
-    if (have >= (REQUIRED_CATEGORIES.unanswerable ?? 0) + 1) {
-      break;
-    }
-    if (
-      golden.some((goldenCase) => goldenCase.question === outOfScope) ||
-      rejected.has(outOfScope)
-    ) {
-      continue;
-    }
-    added.push({
-      id: nextId(),
-      question: outOfScope,
-      expectedAnswer: "I have no information on that.",
-      expectedDocs: [],
-      category: "unanswerable",
-      split: "dev",
-      source: "synthetic",
-      reviewed: false,
-    });
-    have += 1;
-  }
-  return added;
+  const sectionCases = casesForOpenSections(docs, golden, rejected, nextId);
+  const outOfScope = unanswerableCases([...golden, ...sectionCases], rejected, nextId);
+  return [...sectionCases, ...outOfScope];
 }

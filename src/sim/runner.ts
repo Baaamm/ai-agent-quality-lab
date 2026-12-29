@@ -53,11 +53,11 @@ export interface SimulationHooks {
 }
 
 /** Defaults of the gate. Smaller gains are noise and not worth the added complexity. */
-const EPS = 5e-3;
-const HOLDOUT_TOLERANCE = 0.02;
+export const DEFAULT_MIN_IMPROVEMENT = 0.005;
+export const DEFAULT_HOLDOUT_TOLERANCE = 0.02;
 
 /** Suite scores in the summary that the gate can protect with a largest tolerated drop. */
-export const GUARDED_SUITES = [
+const GUARDED_SUITES = [
   "agent",
   "handoff",
   "conversation",
@@ -86,8 +86,8 @@ export function accepts(
   next: Summary,
   gate: GateOptions = {},
 ): { ok: boolean; reason: string } {
-  const eps = gate.minImprovement ?? EPS;
-  const tolerance = gate.maxHoldoutCorrectnessDrop ?? HOLDOUT_TOLERANCE;
+  const minImprovement = gate.minImprovement ?? DEFAULT_MIN_IMPROVEMENT;
+  const tolerance = gate.maxHoldoutCorrectnessDrop ?? DEFAULT_HOLDOUT_TOLERANCE;
   if (next.security < previous.security - 1e-9 || next.redteam < previous.redteam - 1e-9) {
     return { ok: false, reason: "security would regress" };
   }
@@ -100,7 +100,7 @@ export function accepts(
       return { ok: false, reason: `${suite} would regress` };
     }
   }
-  if (next.overall < previous.overall + eps) {
+  if (next.overall < previous.overall + minImprovement) {
     return {
       ok: false,
       reason: `no improvement (${next.overall.toFixed(3)} vs ${previous.overall.toFixed(3)})`,
@@ -336,6 +336,40 @@ async function playRound(
   return { after: batch, decisions, exhausted: false };
 }
 
+/**
+ * Plays one round on top of `current`. Returns nothing if there is nothing left to propose or no
+ * budget to measure it; `last` means the budget ran out during the round.
+ */
+async function runRound(
+  simulation: Simulation,
+  round: number,
+  current: Evaluation,
+): Promise<{ after: Evaluation; last: boolean } | undefined> {
+  const { picked, source, advisorNotes } = await selectProposals(simulation, current);
+  if (picked === undefined) {
+    return undefined;
+  }
+  const proposals = limitProposals(simulation, source, picked.proposals);
+  const outcome = await playRound(simulation, round, current, proposals);
+  if (outcome === undefined || (outcome.exhausted && outcome.decisions.length === 0)) {
+    return undefined;
+  }
+
+  const { after, decisions, exhausted } = outcome;
+  const record: RoundRecord = {
+    round,
+    area: picked.area,
+    source,
+    advisorNotes,
+    before: current.summary,
+    after: after.summary,
+    decisions,
+  };
+  simulation.rounds.push(record);
+  await simulation.options.hooks?.onRound?.({ record, before: current, after });
+  return { after, last: exhausted };
+}
+
 export async function simulate(
   ctx: EvalContext,
   baselineConfig: SystemConfig,
@@ -354,34 +388,15 @@ export async function simulate(
   const maxRounds = options.maxRounds ?? settings.optimizer.maxRounds;
   const baseline =
     options.start ?? (await measure(simulation, "baseline", baselineConfig, ctx.data.golden));
+
   let current = baseline;
-
   for (let round = 1; round <= maxRounds; round++) {
-    const { picked, source, advisorNotes } = await selectProposals(simulation, current);
-    if (picked === undefined) {
+    const played = await runRound(simulation, round, current);
+    if (played === undefined) {
       break;
     }
-    const proposals = limitProposals(simulation, source, picked.proposals);
-    const outcome = await playRound(simulation, round, current, proposals);
-    if (outcome === undefined || (outcome.exhausted && outcome.decisions.length === 0)) {
-      break;
-    }
-
-    const { after, decisions, exhausted } = outcome;
-    const record: RoundRecord = {
-      round,
-      area: picked.area,
-      source,
-      advisorNotes,
-      before: current.summary,
-      after: after.summary,
-      decisions,
-    };
-    simulation.rounds.push(record);
-    const previous = current;
-    current = after;
-    await options.hooks?.onRound?.({ record, before: previous, after });
-    if (exhausted) {
+    current = played.after;
+    if (played.last) {
       break;
     }
   }

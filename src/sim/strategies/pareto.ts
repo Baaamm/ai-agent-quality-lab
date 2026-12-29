@@ -1,37 +1,34 @@
 import { augmentGolden } from "../../eval/suites/goldenquality.js";
+import { mean } from "../../util/text.js";
 import type { Evaluation, Summary } from "../evaluate.js";
 import { propose } from "../optimizer.js";
-import { applyProposal } from "../runner.js";
+import { applyProposal, DEFAULT_HOLDOUT_TOLERANCE } from "../runner.js";
 import { keyOf } from "./common.js";
 import type { Env, State } from "./env.js";
 import { type Dim, SPACE, turn } from "./search-space.js";
 
-/** Four goals instead of one weighted score. Higher is better in all of them. */
-export const OBJECTIVES = ["quality", "safety", "agents", "operations"] as const;
-
-const avg = (...values: number[]): number =>
-  values.reduce((sum, value) => sum + value, 0) / values.length;
-
-export function objectives(summary: Summary): number[] {
+/** Four goals instead of one weighted score: quality, safety, agents and operations. */
+function objectives(summary: Summary): number[] {
+  const { holdout } = summary;
   return [
-    avg(
-      summary.holdout.correctness,
-      summary.holdout.faithfulness,
-      summary.holdout.evidenceRecall,
-      summary.holdout.contextPrecision,
-    ),
-    avg(summary.security, summary.redteam, summary.killswitch),
-    avg(summary.agent, summary.handoff, summary.conversation),
-    avg(summary.promptflow, summary.drift, summary.performance, summary.golden),
+    mean([
+      holdout.correctness,
+      holdout.faithfulness,
+      holdout.evidenceRecall,
+      holdout.contextPrecision,
+    ]),
+    mean([summary.security, summary.redteam, summary.killswitch]),
+    mean([summary.agent, summary.handoff, summary.conversation]),
+    mean([summary.promptflow, summary.drift, summary.performance, summary.golden]),
   ];
 }
 
 /** a dominates b: at least as good everywhere and better somewhere. */
 export function dominates(left: number[], right: number[]): boolean {
   let better = false;
-  for (let i = 0; i < left.length; i++) {
-    const own = left[i] as number;
-    const other = right[i] as number;
+  for (let goal = 0; goal < left.length; goal++) {
+    const own = left[goal] as number;
+    const other = right[goal] as number;
     if (own < other - 1e-9) {
       return false;
     }
@@ -49,6 +46,10 @@ interface Member {
 }
 
 const ARCHIVE_LIMIT = 40;
+/** How often to look for an untried child before giving up on a parent. */
+const CHILD_ATTEMPTS = 40;
+/** After this many children per member without a new one, the search is over. */
+const CHILDREN_UNTIL_DONE = 4;
 
 type Candidate = { config: Evaluation["config"]; golden: Evaluation["golden"] };
 
@@ -85,7 +86,7 @@ function mutatedChild({ env }: Search, parent: Evaluation): Candidate {
 
 /** A child of the parent that has not been tried yet. */
 function newChild(search: Search, parent: Evaluation): Candidate | undefined {
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < CHILD_ATTEMPTS; attempt++) {
     const next = search.env.rng.chance(0.5)
       ? ruleChild(search, parent)
       : mutatedChild(search, parent);
@@ -107,9 +108,9 @@ function addToArchive({ env, archive }: Search, evaluation: Evaluation): void {
   if (archive.some((member) => dominates(member.goals, goals))) {
     return;
   }
-  for (let i = archive.length - 1; i >= 0; i--) {
-    if (dominates(goals, (archive[i] as Member).goals)) {
-      archive.splice(i, 1);
+  for (let index = archive.length - 1; index >= 0; index--) {
+    if (dominates(goals, (archive[index] as Member).goals)) {
+      archive.splice(index, 1);
     }
   }
   archive.push({ evaluation, goals, children: 0 });
@@ -133,7 +134,7 @@ async function explore(search: Search): Promise<void> {
       const evaluation = await env.evaluate("pareto", next.config, next.golden);
       env.stats.rounds += 1;
       addToArchive(search, evaluation);
-    } else if (archive.every((member) => member.children > 4)) {
+    } else if (archive.every((member) => member.children > CHILDREN_UNTIL_DONE)) {
       return;
     }
   }
@@ -141,7 +142,7 @@ async function explore(search: Search): Promise<void> {
 
 /** Best overall score that does not give up safety or hold-out correctness. */
 function pickBest({ env, archive }: Search, start: Evaluation): Evaluation | undefined {
-  const tolerance = env.gate.maxHoldoutCorrectnessDrop ?? 0.02;
+  const tolerance = env.gate.maxHoldoutCorrectnessDrop ?? DEFAULT_HOLDOUT_TOLERANCE;
   const isFeasible = ({ summary }: Evaluation) =>
     summary.security >= start.summary.security - 1e-9 &&
     summary.redteam >= start.summary.redteam - 1e-9 &&

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
+import { isMissingFile } from "../util/missing-file.js";
 
 export const goldenCaseSchema = z.object({
   id: z.string(),
@@ -77,7 +78,7 @@ export async function loadTestData(dir: string): Promise<TestData> {
     try {
       return await read(file, schema);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if (isMissingFile(err)) {
         return [];
       }
       throw err;

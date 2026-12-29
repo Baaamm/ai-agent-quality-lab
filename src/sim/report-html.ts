@@ -12,7 +12,7 @@ import {
 import type { SimulationResult } from "./runner.js";
 
 /** Escapes text for HTML. Every value that comes from data goes through this. */
-export function esc(value: unknown): string {
+function esc(value: unknown): string {
   return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -36,49 +36,50 @@ ul{padding-left:20px;margin:6px 0}li{margin:4px 0}code{background:var(--card);pa
 details{background:var(--card);border-radius:10px;padding:8px 14px;margin:8px 0}summary{cursor:pointer}.note{background:var(--card);border-left:4px solid var(--warn);padding:10px 14px;border-radius:4px;margin:16px 0}
 `;
 
-const sev = (finding: Finding) =>
-  `<span class="badge ${esc(finding.severity)}">${esc(finding.severity)}</span>`;
+const severityBadge = ({ severity }: Finding) =>
+  `<span class="badge ${esc(severity)}">${esc(severity)}</span>`;
+
+function evidenceList(evidence: string[]): string {
+  if (evidence.length === 0) {
+    return "";
+  }
+  const items = evidence.map((entry) => `<li class="muted">${esc(entry)}</li>`);
+  return `<ul>${items.join("")}</ul>`;
+}
 
 function findingList(findings: Finding[], evidenceLimit = 4): string {
   if (findings.length === 0) {
     return "<p>None.</p>";
   }
-  return `<ul>${findings
-    .map(
-      (finding) =>
-        `<li>${sev(finding)}<b>${esc(finding.code)}</b> ${esc(finding.message)}${
-          finding.evidence && finding.evidence.length > 0
-            ? `<ul>${finding.evidence
-                .slice(0, evidenceLimit)
-                .map((entry) => `<li class="muted">${esc(entry)}</li>`)
-                .join("")}</ul>`
-            : ""
-        }</li>`,
-    )
-    .join("")}</ul>`;
+  const items = findings.map((finding) => {
+    const evidence = evidenceList((finding.evidence ?? []).slice(0, evidenceLimit));
+    return `<li>${severityBadge(finding)}<b>${esc(finding.code)}</b> ${esc(finding.message)}${evidence}</li>`;
+  });
+  return `<ul>${items.join("")}</ul>`;
 }
 
 type ReportRows = ReturnType<typeof reportRows>;
 
+/** The numbers shown big at the top of the report. */
+const HEADLINE_ROWS = ["Overall score", "Security probes", "Agent scenarios", "Red-team"];
+
+function kpiCard({ name, before, after }: ReportRows[number]): string {
+  return `<div class="kpi"><b>${esc(pct(after))}</b><span>${esc(name)}<br>from ${esc(pct(before))}</span></div>`;
+}
+
 function kpiCards(rows: ReportRows): string {
-  const kpi = (label: string, before: number, after: number) =>
-    `<div class="kpi"><b>${esc(pct(after))}</b><span>${esc(label)}<br>from ${esc(pct(before))}</span></div>`;
-  const pick = (name: string) => rows.find((row) => row.name.startsWith(name));
-  return ["Overall score", "Security probes", "Agent scenarios", "Red-team"]
-    .map((name) => pick(name))
-    .filter((row): row is NonNullable<typeof row> => row !== undefined)
-    .map((row) => kpi(row.name, row.before, row.after))
+  return HEADLINE_ROWS.map((headline) => rows.find((row) => row.name.startsWith(headline)))
+    .filter((row) => row !== undefined)
+    .map(kpiCard)
     .join("");
 }
 
-function comparisonRows(rows: ReportRows): string {
-  return rows
-    .map((row) => {
-      const dir = arrow(row.before, row.after);
-      const cls = dir === "▲" ? "up" : dir === "▼" ? "down" : "";
-      return `<tr><td>${esc(row.name)}</td><td class="n">${esc(pct(row.before))}</td><td class="n">${esc(pct(row.after))}</td><td class="${cls}">${dir}</td><td><div class="bar"><i style="width:${Math.max(0, Math.min(100, row.after * 100)).toFixed(1)}%"></i></div></td></tr>`;
-    })
-    .join("");
+const TREND_CLASS = { "▲": "up", "▼": "down", "=": "" } as const;
+
+function comparisonRow({ name, before, after }: ReportRows[number]): string {
+  const trend = arrow(before, after);
+  const barWidth = Math.max(0, Math.min(100, after * 100)).toFixed(1);
+  return `<tr><td>${esc(name)}</td><td class="n">${esc(pct(before))}</td><td class="n">${esc(pct(after))}</td><td class="${TREND_CLASS[trend]}">${trend}</td><td><div class="bar"><i style="width:${barWidth}%"></i></div></td></tr>`;
 }
 
 function classTable({ baseline, final }: SimulationResult): string {
@@ -94,19 +95,24 @@ function classTable({ baseline, final }: SimulationResult): string {
     .join("")}</tbody></table>`;
 }
 
-function roundsHtml({ rounds }: SimulationResult): string {
-  return rounds
-    .map(
-      (round) =>
-        `<h3>Round ${esc(round.round)} · ${esc(round.area)}${round.source === "rules" ? "" : ` · ${esc(round.source)}`}: ${esc(pct(round.before.overall))} → ${esc(pct(round.after.overall))}</h3>${round.advisorNotes.length > 0 ? `<p class="muted">Advisor: ${round.advisorNotes.map(esc).join("; ")}</p>` : ""}<ul>${round.decisions
-          .map(
-            (decision) =>
-              `<li><span class="badge ${decision.accepted ? "accepted" : "rejected"}">${decision.accepted ? "accepted" : "rejected"}</span><b>${esc(decision.proposal.title)}</b><br><span class="muted">${esc(decision.proposal.rationale)} (${esc(decision.mode)}; ${esc(decision.reason)})</span></li>`,
-          )
-          .join("")}</ul>`,
-    )
-    .join("");
+type Round = SimulationResult["rounds"][number];
+
+function decisionItem({ proposal, mode, accepted, reason }: Round["decisions"][number]): string {
+  const verdict = accepted ? "accepted" : "rejected";
+  return `<li><span class="badge ${verdict}">${verdict}</span><b>${esc(proposal.title)}</b><br><span class="muted">${esc(proposal.rationale)} (${esc(mode)}; ${esc(reason)})</span></li>`;
 }
+
+function roundBlock(round: Round): string {
+  const source = round.source === "rules" ? "" : ` · ${esc(round.source)}`;
+  const notes =
+    round.advisorNotes.length > 0
+      ? `<p class="muted">Advisor: ${round.advisorNotes.map(esc).join("; ")}</p>`
+      : "";
+  const scores = `${esc(pct(round.before.overall))} → ${esc(pct(round.after.overall))}`;
+  return `<h3>Round ${esc(round.round)} · ${esc(round.area)}${source}: ${scores}</h3>${notes}<ul>${round.decisions.map(decisionItem).join("")}</ul>`;
+}
+
+const roundsHtml = ({ rounds }: SimulationResult): string => rounds.map(roundBlock).join("");
 
 export function renderHtmlReport(result: SimulationResult, meta: ReportMeta): string {
   const { baseline, final, rounds } = result;
@@ -131,7 +137,7 @@ ${meta.mode === "offline" ? `<div class="note">Offline mode uses a deterministic
 <div class="kpis">${kpiCards(rows)}</div>
 ${final.summary.skipped.length > 0 ? `<p class="muted">Switched off: ${final.summary.skipped.map((name) => `<code>${esc(name)}</code>`).join(", ")}</p>` : ""}
 <h2>Before and after</h2>
-<table><thead><tr><th>Metric</th><th class="n">Baseline</th><th class="n">Final</th><th></th><th>Final</th></tr></thead><tbody>${comparisonRows(rows)}</tbody></table>
+<table><thead><tr><th>Metric</th><th class="n">Baseline</th><th class="n">Final</th><th></th><th>Final</th></tr></thead><tbody>${rows.map(comparisonRow).join("")}</tbody></table>
 ${classTable(result)}
 <h2>Rounds</h2>${roundsHtml(result) || "<p>No rounds were run.</p>"}
 <h2>Lab settings</h2>${custom.length === 0 ? "<p>All defaults.</p>" : `<ul>${custom.map(([key, value]) => `<li><code>${esc(key)}</code>: <b>${esc(value)}</b></li>`).join("")}</ul>`}

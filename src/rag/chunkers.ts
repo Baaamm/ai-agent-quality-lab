@@ -4,7 +4,7 @@ import type { Chunk, Doc } from "./types.js";
 
 type ChunkingConfig = SystemConfig["chunking"];
 
-function make(doc: Doc, ordinal: number, heading: string, text: string): Chunk {
+function toChunk(doc: Doc, ordinal: number, heading: string, text: string): Chunk {
   return {
     id: `${doc.id}#${ordinal}`,
     docId: doc.id,
@@ -20,8 +20,8 @@ function fixed(doc: Doc, cfg: ChunkingConfig): Chunk[] {
   const step = Math.max(1, cfg.size - cfg.overlap);
   const flat = doc.text.replace(/\s+/g, " ").trim();
   const chunks: Chunk[] = [];
-  for (let start = 0, i = 0; start < flat.length; start += step, i++) {
-    chunks.push(make(doc, i, "", flat.slice(start, start + cfg.size)));
+  for (let start = 0; start < flat.length; start += step) {
+    chunks.push(toChunk(doc, chunks.length, "", flat.slice(start, start + cfg.size)));
     if (start + cfg.size >= flat.length) {
       break;
     }
@@ -31,22 +31,22 @@ function fixed(doc: Doc, cfg: ChunkingConfig): Chunk[] {
 
 /** Packs whole sentences into chunks of at most `size` characters with sentence overlap. */
 function packSentences(sentences: string[], size: number, overlap: number): string[] {
-  const out: string[] = [];
+  const packed: string[] = [];
   let current: string[] = [];
   let length = 0;
   for (const sentence of sentences) {
     if (length + sentence.length + 1 > size && current.length > 0) {
-      out.push(current.join(" "));
+      packed.push(current.join(" "));
       current = overlap > 0 ? current.slice(-overlap) : [];
-      length = current.reduce((total, sentence) => total + sentence.length + 1, 0);
+      length = current.reduce((total, kept) => total + kept.length + 1, 0);
     }
     current.push(sentence);
     length += sentence.length + 1;
   }
   if (current.length > 0) {
-    out.push(current.join(" "));
+    packed.push(current.join(" "));
   }
-  return out;
+  return packed;
 }
 
 /** Plain text without markdown markers. A heading becomes a short sentence of its own. */
@@ -61,8 +61,8 @@ function plainText(doc: Doc): string {
 }
 
 function sentenceChunks(doc: Doc, cfg: ChunkingConfig): Chunk[] {
-  return packSentences(splitSentences(plainText(doc)), cfg.size, cfg.overlap).map((text, i) =>
-    make(doc, i, "", text),
+  return packSentences(splitSentences(plainText(doc)), cfg.size, cfg.overlap).map((text, index) =>
+    toChunk(doc, index, "", text),
   );
 }
 
@@ -103,7 +103,7 @@ function sectionChunks(doc: Doc, cfg: ChunkingConfig): Chunk[] {
     const prefix = `${doc.title}${section.heading ? ` > ${section.heading}` : ""}: `;
     const room = Math.max(60, cfg.size - prefix.length);
     for (const piece of packSentences(splitSentences(section.body), room, cfg.overlap)) {
-      chunks.push(make(doc, chunks.length, section.heading, prefix + piece));
+      chunks.push(toChunk(doc, chunks.length, section.heading, prefix + piece));
     }
   }
   return chunks;

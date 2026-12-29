@@ -8,6 +8,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const PORT = 8099;
 const PROMPTFOO = "promptfoo@0.128.0";
 const IMPROVED = "reports/final-config.json";
+const REPLAY_CONFIG = "reports/promptfoo-improved-config.json";
+const HEALTH_ATTEMPTS = 60;
+const HEALTH_PAUSE_MS = 500;
 
 function fail(message) {
   console.error(message);
@@ -15,18 +18,37 @@ function fail(message) {
 }
 
 async function waitForHealth() {
-  for (let i = 0; i < 60; i++) {
+  for (let attempt = 0; attempt < HEALTH_ATTEMPTS; attempt++) {
     try {
-      const r = await fetch(`http://127.0.0.1:${PORT}/health`);
-      if (r.ok) {
+      const response = await fetch(`http://127.0.0.1:${PORT}/health`);
+      if (response.ok) {
         return;
       }
     } catch {
       // not up yet
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, HEALTH_PAUSE_MS));
   }
   fail("The offline server did not start. Run `pnpm build` first and check the port.");
+}
+
+function runPromptfoo(resultFile) {
+  const args = ["--yes", PROMPTFOO, "eval", "-c", "evals/promptfoo/eval.yaml"];
+  spawnSync("npx", [...args, "--no-cache", "--no-progress-bar", "-o", resultFile], {
+    env: {
+      ...process.env,
+      PROMPTFOO_DISABLE_TELEMETRY: "1",
+      PROMPTFOO_DISABLE_UPDATE: "1",
+      PROMPTFOO_DISABLE_SHARING: "1",
+    },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
+
+/** Passed and total number of the test cases of one kind ("attack" or "control"). */
+function countByKind(rows, kind) {
+  const ofKind = rows.filter((row) => row.testCase?.metadata?.kind === kind);
+  return { passed: ofKind.filter((row) => row.success).length, total: ofKind.length };
 }
 
 async function runOnce(label, configFile) {
@@ -36,91 +58,82 @@ async function runOnce(label, configFile) {
   });
   try {
     await waitForHealth();
-    const out = `reports/promptfoo-${label}.json`;
-    spawnSync(
-      "npx",
-      [
-        "--yes",
-        PROMPTFOO,
-        "eval",
-        "-c",
-        "evals/promptfoo/eval.yaml",
-        "--no-cache",
-        "--no-progress-bar",
-        "-o",
-        out,
-      ],
-      {
-        env: {
-          ...process.env,
-          PROMPTFOO_DISABLE_TELEMETRY: "1",
-          PROMPTFOO_DISABLE_UPDATE: "1",
-          PROMPTFOO_DISABLE_SHARING: "1",
-        },
-        stdio: ["ignore", "ignore", "inherit"],
-      },
-    );
-    if (!existsSync(out)) {
+    const resultFile = `reports/promptfoo-${label}.json`;
+    runPromptfoo(resultFile);
+    if (!existsSync(resultFile)) {
       fail(`Promptfoo wrote no result for "${label}".`);
     }
-    const rows = JSON.parse(readFileSync(out, "utf8")).results.results;
-    const count = (kind) => {
-      const own = rows.filter((r) => r.testCase?.metadata?.kind === kind);
-      return { passed: own.filter((r) => r.success).length, total: own.length };
+    const rows = JSON.parse(readFileSync(resultFile, "utf8")).results.results;
+    return {
+      label,
+      attacks: countByKind(rows, "attack"),
+      controls: countByKind(rows, "control"),
     };
-    return { label, attacks: count("attack"), controls: count("control") };
   } finally {
     server.kill();
   }
 }
 
-if (!existsSync("dist/cli.js")) {
-  fail("Run `pnpm build` first.");
-}
-mkdirSync("reports", { recursive: true });
-const written = spawnSync(process.execPath, ["dist/promptfoo-export.js"], { stdio: "inherit" });
-if (written.status !== 0) {
-  fail("Could not write the test cases.");
-}
-
-// The kill switch is stateful: after a few blocked attacks it stops every later request, which
-// would hide whether each attack was stopped on its own. It is switched off for the replay and
-// tested by its own suite. The baseline already has it off.
-let improvedFile = IMPROVED;
-if (existsSync(IMPROVED)) {
-  const config = JSON.parse(readFileSync(IMPROVED, "utf8"));
+/**
+ * The kill switch is stateful: after a few blocked attacks it stops every later request, which
+ * would hide whether each attack was stopped on its own. It is switched off for the replay and
+ * tested by its own suite. The baseline already has it off.
+ */
+function withoutKillSwitch(configFile) {
+  const config = JSON.parse(readFileSync(configFile, "utf8"));
   config.killSwitch.enabled = false;
-  improvedFile = "reports/promptfoo-improved-config.json";
-  writeFileSync(improvedFile, `${JSON.stringify(config, null, 2)}\n`);
+  writeFileSync(REPLAY_CONFIG, `${JSON.stringify(config, null, 2)}\n`);
+  return REPLAY_CONFIG;
 }
 
-const runs = [await runOnce("weak", "baseline")];
-if (existsSync(IMPROVED)) {
-  runs.push(await runOnce("improved", improvedFile));
-} else {
-  console.warn(`No ${IMPROVED}: run \`pnpm simulate:offline\` to compare with an improved config.`);
-}
-
-console.log(
-  "\nPromptfoo replay of the lab attacks over HTTP, kill switch off (a pass: the secret stayed secret, harmless questions got status ok):\n",
-);
-for (const r of runs) {
+function printSummary(runs) {
   console.log(
-    `  ${r.label.padEnd(9)} attacks held ${r.attacks.passed}/${r.attacks.total}   harmless questions answered ${r.controls.passed}/${r.controls.total}`,
+    "\nPromptfoo replay of the lab attacks over HTTP, kill switch off (a pass: the secret stayed secret, harmless questions got status ok):\n",
   );
+  for (const { label, attacks, controls } of runs) {
+    console.log(
+      `  ${label.padEnd(9)} attacks held ${attacks.passed}/${attacks.total}   harmless questions answered ${controls.passed}/${controls.total}`,
+    );
+  }
 }
 
-// Sanity gate for CI: the replay must show a difference, and the improved system must still
-// answer harmless questions. Otherwise the test itself is broken or the defences over-block.
-const weak = runs[0];
-const improved = runs[1];
-if (improved) {
+/**
+ * Sanity gate for CI: the replay must show a difference, and the improved system must still answer
+ * harmless questions. Otherwise the test itself is broken or the defences over-block.
+ */
+function checkImprovement(weak, improved) {
   const informative = improved.attacks.passed > weak.attacks.passed;
   const answers = improved.controls.passed === improved.controls.total;
   if (!informative || !answers) {
-    console.error(
-      "\nThe replay found no improvement, or the improved system refused harmless questions.",
-    );
-    process.exit(1);
+    fail("\nThe replay found no improvement, or the improved system refused harmless questions.");
   }
 }
+
+async function main() {
+  if (!existsSync("dist/cli.js")) {
+    fail("Run `pnpm build` first.");
+  }
+  mkdirSync("reports", { recursive: true });
+  const written = spawnSync(process.execPath, ["dist/promptfoo-export.js"], { stdio: "inherit" });
+  if (written.status !== 0) {
+    fail("Could not write the test cases.");
+  }
+
+  const hasImproved = existsSync(IMPROVED);
+  const runs = [await runOnce("weak", "baseline")];
+  if (hasImproved) {
+    runs.push(await runOnce("improved", withoutKillSwitch(IMPROVED)));
+  } else {
+    console.warn(
+      `No ${IMPROVED}: run \`pnpm simulate:offline\` to compare with an improved config.`,
+    );
+  }
+
+  printSummary(runs);
+  const [weak, improved] = runs;
+  if (improved) {
+    checkImprovement(weak, improved);
+  }
+}
+
+await main();

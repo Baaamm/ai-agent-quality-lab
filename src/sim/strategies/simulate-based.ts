@@ -5,7 +5,7 @@ import type { Env, State } from "./env.js";
 type Mode = "rules" | "llm" | "review";
 
 /** Most proposals a reviewer works through per cycle. */
-export const REVIEW_CAPACITY = 2;
+const REVIEW_CAPACITY = 2;
 
 /**
  * The existing loop, run under the same budget as every other strategy.

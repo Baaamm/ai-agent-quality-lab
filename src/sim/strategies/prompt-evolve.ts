@@ -23,29 +23,23 @@ const REFLECT: Array<{ codes: string[]; clause: ClauseKey }> = [
 ];
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
+const RANDOM_EDITS = 6;
+/** Stop after this many children in a row that the gate refused. */
+const MAX_MISSES = 6;
 
 const present = (config: SystemConfig, clause: ClauseKey): boolean =>
   systemPrompt(config.prompt).includes(CLAUSES[clause]);
 
 /** Clauses that the findings ask for and the prompt does not contain yet, most severe first. */
-export function wantedClauses(findings: Finding[], config: SystemConfig): ClauseKey[] {
+function wantedClauses(findings: Finding[], config: SystemConfig): ClauseKey[] {
   const ranked = [...findings].sort(
     (first, second) =>
       SEVERITY_ORDER.indexOf(first.severity) - SEVERITY_ORDER.indexOf(second.severity),
   );
-  const out: ClauseKey[] = [];
-  for (const finding of ranked) {
-    for (const reflection of REFLECT) {
-      if (
-        reflection.codes.includes(finding.code) &&
-        !present(config, reflection.clause) &&
-        !out.includes(reflection.clause)
-      ) {
-        out.push(reflection.clause);
-      }
-    }
-  }
-  return out;
+  const wanted = ranked.flatMap((finding) =>
+    REFLECT.filter(({ codes }) => codes.includes(finding.code)).map(({ clause }) => clause),
+  );
+  return [...new Set(wanted)].filter((clause) => !present(config, clause));
 }
 
 const withClauses = (config: SystemConfig, extraClauses: ClauseKey[]): SystemConfig =>
@@ -76,16 +70,16 @@ function withoutClause(config: SystemConfig, clause: ClauseKey): SystemConfig {
 /** A few random edits, so the search can leave what the findings suggest. */
 function randomChildren(env: Env, config: SystemConfig): SystemConfig[] {
   const extras = config.prompt.extraClauses;
-  const out: SystemConfig[] = [];
-  for (let i = 0; i < 6; i++) {
+  const children: SystemConfig[] = [];
+  for (let edit = 0; edit < RANDOM_EDITS; edit++) {
     const clause = env.rng.pick(CLAUSE_KEYS);
     if (extras.includes(clause)) {
-      out.push(withoutClause(config, clause));
+      children.push(withoutClause(config, clause));
     } else if (!present(config, clause)) {
-      out.push(withClauses(config, [...extras, clause]));
+      children.push(withClauses(config, [...extras, clause]));
     }
   }
-  return out;
+  return children;
 }
 
 function childrenOf(env: Env, parent: Evaluation): SystemConfig[] {
@@ -107,7 +101,7 @@ export async function promptEvolve(env: Env, state: State): Promise<void> {
   const seen = new Set<string>([keyOf(state.best.config, state.best.golden)]);
   let misses = 0;
 
-  while (env.left() > 0 && misses < 6) {
+  while (env.left() > 0 && misses < MAX_MISSES) {
     const next = childrenOf(env, state.best).find(
       (child) => !seen.has(keyOf(child, state.best.golden)),
     );

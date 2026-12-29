@@ -31,50 +31,64 @@ function escapeLabel(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/"/g, '\\"');
 }
 
-export function renderEvalMetrics(input: EvalMetricsInput): string {
-  const { summary } = input;
+/** A gauge with its HELP and TYPE header, followed by one line per sample. */
+const gauge = (name: string, help: string, samples: string[]): string[] => [
+  `# HELP ${name} ${help}`,
+  `# TYPE ${name} gauge`,
+  ...samples.map((sample) => `${name}${sample}`),
+];
+
+function qualityScores({ summary }: EvalMetricsInput, config: string): string[] {
   const skipped = new Set<string>(summary.skipped);
-  const config = `config="${escapeLabel(input.configId)}"`;
-  const lines: string[] = [];
-
-  lines.push(
-    "# HELP llm_eval_lab_quality_score Score of one test suite in the last evaluation (0 to 1).",
+  const suites = SCORE_KEYS.filter((key) => !skipped.has(key)).map(
+    (key) => `{suite="${key}",${config}} ${summary[key]}`,
   );
-  lines.push("# TYPE llm_eval_lab_quality_score gauge");
-  lines.push(`llm_eval_lab_quality_score{suite="overall",${config}} ${summary.overall}`);
-  for (const key of SCORE_KEYS) {
-    if (skipped.has(key)) {
-      continue;
-    }
-    lines.push(`llm_eval_lab_quality_score{suite="${key}",${config}} ${summary[key]}`);
-  }
+  return gauge(
+    "llm_eval_lab_quality_score",
+    "Score of one test suite in the last evaluation (0 to 1).",
+    [`{suite="overall",${config}} ${summary.overall}`, ...suites],
+  );
+}
 
-  lines.push("# HELP llm_eval_lab_holdout_score Hold-out retrieval and answer metrics (0 to 1).");
-  lines.push("# TYPE llm_eval_lab_holdout_score gauge");
-  for (const [metric, value] of Object.entries(summary.holdout)) {
-    lines.push(`llm_eval_lab_holdout_score{metric="${metric}",${config}} ${value}`);
-  }
+function holdoutScores({ summary }: EvalMetricsInput, config: string): string[] {
+  return gauge(
+    "llm_eval_lab_holdout_score",
+    "Hold-out retrieval and answer metrics (0 to 1).",
+    Object.entries(summary.holdout).map(
+      ([metric, value]) => `{metric="${metric}",${config}} ${value}`,
+    ),
+  );
+}
 
+function findingCounts({ findings }: EvalMetricsInput, config: string): string[] {
   const bySeverity = new Map<string, number>();
-  for (const finding of input.findings) {
+  for (const finding of findings) {
     bySeverity.set(finding.severity, (bySeverity.get(finding.severity) ?? 0) + 1);
   }
-  lines.push("# HELP llm_eval_lab_findings Open findings of the last evaluation by severity.");
-  lines.push("# TYPE llm_eval_lab_findings gauge");
-  for (const [severity, count] of [...bySeverity].sort()) {
-    lines.push(`llm_eval_lab_findings{severity="${escapeLabel(severity)}",${config}} ${count}`);
-  }
+  return gauge(
+    "llm_eval_lab_findings",
+    "Open findings of the last evaluation by severity.",
+    [...bySeverity]
+      .sort()
+      .map(([severity, count]) => `{severity="${escapeLabel(severity)}",${config}} ${count}`),
+  );
+}
 
-  lines.push(
-    "# HELP llm_eval_lab_eval_last_success_timestamp_seconds Unix time of the last finished evaluation.",
-  );
-  lines.push("# TYPE llm_eval_lab_eval_last_success_timestamp_seconds gauge");
-  lines.push(
-    `llm_eval_lab_eval_last_success_timestamp_seconds ${Math.floor(input.finishedAt.getTime() / 1000)}`,
-  );
-  lines.push("# HELP llm_eval_lab_eval_duration_seconds Duration of the last evaluation.");
-  lines.push("# TYPE llm_eval_lab_eval_duration_seconds gauge");
-  lines.push(`llm_eval_lab_eval_duration_seconds ${input.durationSeconds}`);
+export function renderEvalMetrics(input: EvalMetricsInput): string {
+  const config = `config="${escapeLabel(input.configId)}"`;
+  const lines = [
+    ...qualityScores(input, config),
+    ...holdoutScores(input, config),
+    ...findingCounts(input, config),
+    ...gauge(
+      "llm_eval_lab_eval_last_success_timestamp_seconds",
+      "Unix time of the last finished evaluation.",
+      [` ${Math.floor(input.finishedAt.getTime() / 1000)}`],
+    ),
+    ...gauge("llm_eval_lab_eval_duration_seconds", "Duration of the last evaluation.", [
+      ` ${input.durationSeconds}`,
+    ]),
+  ];
   return `${lines.join("\n")}\n`;
 }
 

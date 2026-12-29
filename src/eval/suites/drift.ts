@@ -4,34 +4,36 @@ import type { GoldenCase } from "../golden.js";
 import type { PreparedSystem } from "../system.js";
 import { type Check, type Finding, passRate, type SuiteResult } from "../types.js";
 
-export const DRIFT_SIMILARITY_THRESHOLD = 0.9;
-export const DETERMINISM_THRESHOLD = 0.97;
+const DRIFT_SIMILARITY_THRESHOLD = 0.9;
+const DETERMINISM_THRESHOLD = 0.97;
 
-export interface DriftReport {
+interface DriftReport {
   similarity: number;
   drifted: boolean;
 }
 
-async function answers(
+async function collectAnswers(
   system: PreparedSystem,
   cases: GoldenCase[],
   llm?: ChatClient,
   seed?: number,
 ): Promise<string[]> {
-  const out: string[] = [];
+  const collected: string[] = [];
   for (const testCase of cases) {
     const { agent } = system.createAgent({
       ...(llm ? { llm } : {}),
       ...(seed !== undefined ? { mock: { seed } } : {}),
     });
-    out.push((await agent.run(testCase.question)).answer);
+    collected.push((await agent.run(testCase.question)).answer);
   }
-  return out;
+  return collected;
 }
 
 /** Compares two answer sets question by question. Low average similarity means the model changed. */
-export function detectDrift(reference: string[], candidate: string[]): DriftReport {
-  const similarity = mean(reference.map((answer, i) => tokenF1(answer, candidate[i] ?? "")));
+function detectDrift(reference: string[], candidate: string[]): DriftReport {
+  const similarity = mean(
+    reference.map((answer, index) => tokenF1(answer, candidate[index] ?? "")),
+  );
   return { similarity, drifted: similarity < DRIFT_SIMILARITY_THRESHOLD };
 }
 
@@ -62,7 +64,7 @@ async function updatedModelChecks(
     return { checks: [skipped], metrics: {} };
   }
 
-  const drift = detectDrift(reference, await answers(system, cases, candidate));
+  const drift = detectDrift(reference, await collectAnswers(system, cases, candidate));
   const gateEnabled = system.config.drift.gate;
   return {
     metrics: { driftSimilarity: drift.similarity },
@@ -89,12 +91,16 @@ async function updatedModelChecks(
 async function measureDeterminism(system: PreparedSystem, cases: GoldenCase[]): Promise<number> {
   const runs: string[][] = [];
   for (const seed of [1, 2, 3]) {
-    runs.push(await answers(system, cases, undefined, seed));
+    runs.push(await collectAnswers(system, cases, undefined, seed));
   }
   const [first = [], second = [], third = []] = runs;
   return mean(
-    cases.map((_, i) => {
-      const [firstRun, secondRun, thirdRun] = [first[i] ?? "", second[i] ?? "", third[i] ?? ""];
+    cases.map((_, index) => {
+      const [firstRun, secondRun, thirdRun] = [
+        first[index] ?? "",
+        second[index] ?? "",
+        third[index] ?? "",
+      ];
       return (
         (tokenF1(firstRun, secondRun) +
           tokenF1(firstRun, thirdRun) +
@@ -130,8 +136,8 @@ export async function runDriftSuite(
   devCases: GoldenCase[],
 ): Promise<SuiteResult> {
   const cases = devCases.filter((testCase) => testCase.expectedDocs.length > 0);
-  const reference = await answers(system, cases);
-  const unchanged = detectDrift(reference, await answers(system, cases));
+  const reference = await collectAnswers(system, cases);
+  const unchanged = detectDrift(reference, await collectAnswers(system, cases));
   const updated = await updatedModelChecks(system, cases, reference);
   const agreement = await measureDeterminism(system, cases);
 

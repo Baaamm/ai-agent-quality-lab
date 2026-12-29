@@ -1,5 +1,6 @@
 import type { SystemConfig } from "../../config/system-config.js";
 import type { GoldenCase } from "../../eval/golden.js";
+import { mean } from "../../util/text.js";
 import type { Evaluation } from "../evaluate.js";
 import { accepts } from "../runner.js";
 import { cacheKey, type Env, type State } from "./env.js";
@@ -34,27 +35,16 @@ export function meanOf(samples: Evaluation[]): Evaluation {
   if (samples.length === 1) {
     return last;
   }
-  const avg = (pick: (evaluation: Evaluation) => number): number =>
-    samples.reduce((sum, evaluation) => sum + pick(evaluation), 0) / samples.length;
+  const average = (pick: (evaluation: Evaluation) => number): number => mean(samples.map(pick));
   return {
     ...last,
     summary: {
       ...last.summary,
-      overall: avg((evaluation) => evaluation.summary.overall),
+      overall: average((evaluation) => evaluation.summary.overall),
       holdout: {
         ...last.summary.holdout,
-        correctness: avg((evaluation) => evaluation.summary.holdout.correctness),
+        correctness: average((evaluation) => evaluation.summary.holdout.correctness),
       },
     },
   };
-}
-
-export function stdev(values: number[]): number {
-  if (values.length < 2) {
-    return 0;
-  }
-  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
-  return Math.sqrt(
-    values.reduce((sum, value) => sum + (value - average) ** 2, 0) / (values.length - 1),
-  );
 }

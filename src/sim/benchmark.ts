@@ -1,4 +1,5 @@
 import { BASELINE_CONFIG, type SystemConfig } from "../config/system-config.js";
+import { mean, stdev } from "../util/text.js";
 import type { EvalContext, Evaluation } from "./evaluate.js";
 import { createEnv, type Env, perturb } from "./strategies/env.js";
 import { runSpec, type StageResult } from "./strategies/index.js";
@@ -81,15 +82,7 @@ export interface BenchmarkResult {
   curves: Array<{ strategy: string; noise: number; values: number[] }>;
 }
 
-const average = (values: number[]): number =>
-  values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
-
-const stat = (values: number[]): Stat => {
-  const mean = average(values);
-  const squares = values.reduce((sum, value) => sum + (value - mean) ** 2, 0);
-  const deviation = values.length < 2 ? 0 : Math.sqrt(squares / (values.length - 1));
-  return { mean, sd: deviation };
-};
+const stat = (values: number[]): Stat => ({ mean: mean(values), sd: stdev(values) });
 
 const truthOf = (evaluation: Evaluation): Truth => ({
   overall: evaluation.summary.overall,
@@ -156,7 +149,7 @@ async function runOnce(setup: Setup, { strategy, noise, seed }: Cell): Promise<R
 
 function meanCurve(runs: RunRecord[], budget: number): number[] {
   return Array.from({ length: Math.max(0, budget + 1) }, (_, step) =>
-    average(runs.map((run) => run.curve[step] as number)),
+    mean(runs.map((run) => run.curve[step] as number)),
   );
 }
 
@@ -188,8 +181,8 @@ function aggregate({ cell, runs, curve, baseline, target }: Summarized): Aggrega
     evaluations: statOf((run) => run.evaluations),
     accepted: statOf((run) => run.accepted),
     rounds: statOf((run) => run.rounds),
-    auc: average(curve),
-    toTarget: reached.length === 0 ? null : average(reached),
+    auc: mean(curve),
+    toTarget: reached.length === 0 ? null : mean(reached),
     reachedTarget: reached.length,
     optimism: statOf((run) => run.believed - run.truth.overall),
     unsafe: runs.filter(isUnsafe).length,

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { applyPatch, type SystemConfig } from "../config/system-config.js";
 import type { Evaluation } from "./evaluate.js";
 import { propose } from "./optimizer.js";
@@ -7,23 +8,24 @@ import { propose } from "./optimizer.js";
  * why; a person sets each decision; `applyApproved` turns the approved patches into a new
  * configuration. Nothing changes the system by itself, which is how a production setup should work.
  */
-export type Decision = "pending" | "approve" | "reject";
+const queueItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  rationale: z.string(),
+  findings: z.array(z.string()),
+  patch: z.unknown(),
+  decision: z.enum(["pending", "approve", "reject"]),
+});
 
-export interface QueueItem {
-  id: string;
-  title: string;
-  rationale: string;
-  findings: string[];
-  patch: unknown;
-  decision: Decision;
-}
-
-export interface Queue {
-  createdAt: string;
+/** The file is edited by hand, so it is validated: a typo in "decision" must not be ignored. */
+export const queueSchema = z.object({
+  createdAt: z.string(),
   /** Overall score of the configuration the proposals were made for. */
-  baseOverall: number;
-  items: QueueItem[];
-}
+  baseOverall: z.number(),
+  items: z.array(queueItemSchema),
+});
+
+export type Queue = z.infer<typeof queueSchema>;
 
 export function buildQueue(evaluation: Evaluation, createdAt: string): Queue {
   const items = propose(evaluation.findings, evaluation.config, new Set())

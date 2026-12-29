@@ -13,6 +13,7 @@ import type { Backends } from "../eval/system.js";
 import type { Tracer } from "../obs/tracer.js";
 import { loadDocs, loadEdges } from "../rag/docs.js";
 import type { EvalContext } from "../sim/evaluate.js";
+import { isMissingFile } from "../util/missing-file.js";
 
 export const DATA_DIR = resolve(process.env.DATA_DIR ?? "data");
 export const REPORT_DIR = resolve(process.env.REPORT_DIR ?? "reports");
@@ -70,8 +71,7 @@ export async function loadActiveConfig(): Promise<SystemConfig> {
   try {
     return systemConfigSchema.parse(JSON.parse(await readFile(file, "utf8")));
   } catch (error) {
-    const isMissing = (error as NodeJS.ErrnoException).code === "ENOENT";
-    if (requested || !isMissing) {
+    if (requested || !isMissingFile(error)) {
       throw new Error(`Cannot load the config from ${file}`, { cause: error });
     }
     console.warn(
@@ -118,7 +118,7 @@ export async function resolveSettings(values: CliValues): Promise<LabSettings> {
     base = await loadSettings(file);
   } catch (err) {
     // A missing default file means "defaults". A file that was asked for must exist and be valid.
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT" || explicit) {
+    if (!isMissingFile(err) || explicit) {
       throw err;
     }
   }

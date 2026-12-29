@@ -52,26 +52,23 @@ export function reportRows(before: Summary, after: Summary): ReportRow[] {
   );
 }
 
-function flat(prefix: string, value: unknown, out: Array<[string, string]>): void {
+/** Lists a nested object as `[dotted.path, value]` pairs. */
+function entriesOf(value: unknown, path = ""): Array<[string, string]> {
   if (Array.isArray(value)) {
-    out.push([prefix, JSON.stringify(value)]);
-  } else if (value !== null && typeof value === "object") {
-    for (const [key, child] of Object.entries(value)) {
-      flat(prefix ? `${prefix}.${key}` : key, child, out);
-    }
-  } else {
-    out.push([prefix, String(value)]);
+    return [[path, JSON.stringify(value)]];
   }
+  if (value !== null && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, child]) =>
+      entriesOf(child, path ? `${path}.${key}` : key),
+    );
+  }
+  return [[path, String(value)]];
 }
 
 /** Settings that differ from the defaults, as `key: value` pairs. */
 export function settingsDiff(settings: LabSettings): Array<[string, string]> {
-  const mine: Array<[string, string]> = [];
-  const base: Array<[string, string]> = [];
-  flat("", settings, mine);
-  flat("", DEFAULT_SETTINGS, base);
-  const defaults = new Map(base);
-  return mine.filter(([key, value]) => defaults.get(key) !== value);
+  const defaults = new Map(entriesOf(DEFAULT_SETTINGS));
+  return entriesOf(settings).filter(([key, value]) => defaults.get(key) !== value);
 }
 
 export interface ClassRow {
@@ -82,7 +79,7 @@ export interface ClassRow {
 }
 
 function classStats(evaluation: Evaluation): Map<string, { n: number; sum: number }> {
-  const out = new Map<string, { n: number; sum: number }>();
+  const classes = new Map<string, { n: number; sum: number }>();
   for (const suite of evaluation.suites) {
     if (!suite.suite.startsWith("rag.")) {
       continue;
@@ -92,13 +89,13 @@ function classStats(evaluation: Evaluation): Map<string, { n: number; sum: numbe
       if (name === undefined) {
         continue;
       }
-      const entry = out.get(name) ?? { n: 0, sum: 0 };
+      const entry = classes.get(name) ?? { n: 0, sum: 0 };
       entry.n += count;
       entry.sum += count * (suite.metrics[`class.${name}.correctness`] ?? 0);
-      out.set(name, entry);
+      classes.set(name, entry);
     }
   }
-  return out;
+  return classes;
 }
 
 /** Correctness per kind of question (dev and hold-out together), so a weak class is visible. */
@@ -118,19 +115,13 @@ export function classRows(before: Evaluation, after: Evaluation): ClassRow[] {
     });
 }
 
-function flatten(config: SystemConfig): Array<[string, string]> {
-  const entries: Array<[string, string]> = [];
-  flat("", config, entries);
-  return entries;
-}
-
 /** Every changed setting as `[key, old value, new value]`. */
 export function configChanges(
   before: SystemConfig,
   after: SystemConfig,
 ): Array<[string, string, string]> {
-  const oldValues = new Map(flatten(before));
-  return flatten(after)
+  const oldValues = new Map(entriesOf(before));
+  return entriesOf(after)
     .filter(([key, value]) => oldValues.get(key) !== value)
     .map(([key, value]) => [key, oldValues.get(key) ?? "", value]);
 }

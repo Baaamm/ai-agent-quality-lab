@@ -31,8 +31,8 @@ export class InMemoryVectorStore implements VectorStore {
 
   async search(vector: number[], limit: number, filter?: SearchFilter): Promise<ScoredChunk[]> {
     return this.items
-      .filter((i) => matches(i.chunk, filter))
-      .map((i) => ({ chunk: i.chunk, score: cosine(vector, i.vector) }))
+      .filter((item) => matches(item.chunk, filter))
+      .map((item) => ({ chunk: item.chunk, score: cosine(vector, item.vector) }))
       .sort(
         (first, second) =>
           second.score - first.score || first.chunk.id.localeCompare(second.chunk.id),
@@ -50,32 +50,26 @@ export class InMemoryGraphStore implements GraphStore {
 
   async load(docIds: string[], edges: GraphEdge[]): Promise<void> {
     for (const id of docIds) {
-      if (!this.adjacency.has(id)) {
-        this.adjacency.set(id, new Set());
-      }
+      this.linksOf(id);
     }
     for (const edge of edges) {
-      if (!this.adjacency.has(edge.from)) {
-        this.adjacency.set(edge.from, new Set());
-      }
-      if (!this.adjacency.has(edge.to)) {
-        this.adjacency.set(edge.to, new Set());
-      }
-      this.adjacency.get(edge.from)?.add(edge.to);
-      this.adjacency.get(edge.to)?.add(edge.from);
+      this.linksOf(edge.from).add(edge.to);
+      this.linksOf(edge.to).add(edge.from);
     }
   }
 
   async neighbors(docIds: string[]): Promise<string[]> {
-    const out = new Set<string>();
+    const found = new Set(docIds.flatMap((id) => [...(this.adjacency.get(id) ?? [])]));
     for (const id of docIds) {
-      for (const neighbor of this.adjacency.get(id) ?? []) {
-        out.add(neighbor);
-      }
+      found.delete(id);
     }
-    for (const id of docIds) {
-      out.delete(id);
-    }
-    return [...out].sort();
+    return [...found].sort();
+  }
+
+  /** The documents linked to `id`. An unknown document is added without links. */
+  private linksOf(id: string): Set<string> {
+    const links = this.adjacency.get(id) ?? new Set<string>();
+    this.adjacency.set(id, links);
+    return links;
   }
 }

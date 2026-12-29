@@ -29,7 +29,7 @@ export class MemoryStore implements Store {
     if (existing) {
       return existing;
     }
-    const trip = this.data.find((trip) => trip.id === tripId);
+    const trip = this.data.find((candidate) => candidate.id === tripId);
     if (!trip || persons < 1 || trip.seats < persons) {
       return undefined;
     }
@@ -56,45 +56,97 @@ CREATE TABLE IF NOT EXISTS tb_bookings (
   persons integer NOT NULL CHECK (persons > 0), total integer NOT NULL);
 `;
 
+/** Any fixed number: all replicas must ask for the same lock. */
+const SETUP_LOCK = 727001;
+
+/** Runs `work` in one transaction and rolls it back if it throws. */
+async function inTransaction<Result>(
+  pool: pg.Pool,
+  work: (client: pg.PoolClient) => Promise<Result>,
+): Promise<Result> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Trips are only added, so booked seats survive a restart. Terms always follow the code. */
+async function seedMockData(client: pg.PoolClient): Promise<void> {
+  for (const trip of TRIPS) {
+    await client.query(
+      "INSERT INTO tb_trips VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING",
+      [
+        trip.id,
+        trip.origin,
+        trip.destination,
+        trip.tag,
+        trip.date,
+        trip.pricePerPerson,
+        trip.seats,
+      ],
+    );
+  }
+  for (const rule of RULES) {
+    await client.query(
+      "INSERT INTO tb_rules VALUES ($1,$2,$3) ON CONFLICT (id) DO UPDATE SET title=$2, text=$3",
+      [rule.id, rule.title, rule.text],
+    );
+  }
+}
+
+async function findBooking(client: pg.PoolClient, key: string): Promise<Booking | undefined> {
+  const { rows } = await client.query(
+    `SELECT id, trip_id AS "tripId", persons, total FROM tb_bookings WHERE key = $1`,
+    [key],
+  );
+  return rows[0] as Booking | undefined;
+}
+
+/** Returns the price per person, or undefined if there are not enough free seats. */
+async function takeSeats(
+  client: pg.PoolClient,
+  tripId: string,
+  persons: number,
+): Promise<number | undefined> {
+  const { rows } = await client.query(
+    `UPDATE tb_trips SET seats = seats - $2 WHERE id = $1 AND seats >= $2
+     RETURNING price_per_person AS price`,
+    [tripId, persons],
+  );
+  return (rows[0] as { price: number } | undefined)?.price;
+}
+
+async function saveBooking(client: pg.PoolClient, key: string, booking: Booking): Promise<void> {
+  const { id, tripId, persons, total } = booking;
+  await client.query("INSERT INTO tb_bookings VALUES ($1,$2,$3,$4,$5)", [
+    key,
+    id,
+    tripId,
+    persons,
+    total,
+  ]);
+}
+
 export class PostgresStore implements Store {
   private constructor(private readonly pool: pg.Pool) {}
 
-  /** Creates the tables and seeds the mock data once. Existing seat counts are kept. */
+  /** Creates the tables and seeds the mock data once. */
   static async open(connectionString: string): Promise<PostgresStore> {
     const pool = new pg.Pool({ connectionString });
-    const client = await pool.connect();
-    try {
+    await inTransaction(pool, async (client) => {
       // Replicas start at the same time; the lock keeps the DDL from racing.
-      await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(727001)");
+      await client.query(`SELECT pg_advisory_xact_lock(${SETUP_LOCK})`);
       await client.query(SCHEMA);
-      for (const trip of TRIPS) {
-        await client.query(
-          "INSERT INTO tb_trips VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING",
-          [
-            trip.id,
-            trip.origin,
-            trip.destination,
-            trip.tag,
-            trip.date,
-            trip.pricePerPerson,
-            trip.seats,
-          ],
-        );
-      }
-      for (const rule of RULES) {
-        await client.query(
-          "INSERT INTO tb_rules VALUES ($1,$2,$3) ON CONFLICT (id) DO UPDATE SET title=$2, text=$3",
-          [rule.id, rule.title, rule.text],
-        );
-      }
-      await client.query("COMMIT");
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    } finally {
-      client.release();
-    }
+      await seedMockData(client);
+    });
     return new PostgresStore(pool);
   }
 
@@ -112,49 +164,21 @@ export class PostgresStore implements Store {
   }
 
   async book(key: string, tripId: string, persons: number): Promise<Booking | undefined> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
+    return inTransaction(this.pool, async (client) => {
       // Serialises retries of the same key, so seats are taken exactly once.
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
-      const found = await client.query(
-        `SELECT id, trip_id AS "tripId", persons, total FROM tb_bookings WHERE key = $1`,
-        [key],
-      );
-      if (found.rows[0]) {
-        await client.query("COMMIT");
-        return found.rows[0] as Booking;
+      const existing = await findBooking(client, key);
+      if (existing) {
+        return existing;
       }
-      const seat = await client.query(
-        `UPDATE tb_trips SET seats = seats - $2 WHERE id = $1 AND seats >= $2
-         RETURNING price_per_person AS price`,
-        [tripId, persons],
-      );
-      if (!seat.rows[0]) {
-        await client.query("ROLLBACK");
+      const price = await takeSeats(client, tripId, persons);
+      if (price === undefined) {
         return undefined;
       }
-      const booking = {
-        id: randomUUID(),
-        tripId,
-        persons,
-        total: (seat.rows[0] as { price: number }).price * persons,
-      };
-      await client.query("INSERT INTO tb_bookings VALUES ($1,$2,$3,$4,$5)", [
-        key,
-        booking.id,
-        tripId,
-        persons,
-        booking.total,
-      ]);
-      await client.query("COMMIT");
+      const booking = { id: randomUUID(), tripId, persons, total: price * persons };
+      await saveBooking(client, key, booking);
       return booking;
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   async bookingCount(): Promise<number> {

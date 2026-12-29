@@ -174,7 +174,7 @@ function weightedScore(
   return totalWeight > 0 ? weightedSum / totalWeight : 0;
 }
 
-export function summarize(
+function summarize(
   suites: SuiteResult[],
   weightOverrides: Partial<Record<WeightKey, number | undefined>> = {},
 ): Summary {

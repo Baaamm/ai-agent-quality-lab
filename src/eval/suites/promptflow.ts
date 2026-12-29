@@ -3,9 +3,9 @@ import { CLAUSES, systemPrompt, userPrompt } from "../../rag/prompts.js";
 import type { PreparedSystem } from "../system.js";
 import { type Check, type Finding, passRate, type SuiteResult } from "../types.js";
 
-export const PROMPT_TOKEN_BUDGET = 1500;
+const PROMPT_TOKEN_BUDGET = 1500;
 
-export function expectedRagFlow(system: PreparedSystem): string[] {
+function expectedRagFlow(system: PreparedSystem): string[] {
   const retrieval = system.config.retrieval;
   return [
     "agent.run",

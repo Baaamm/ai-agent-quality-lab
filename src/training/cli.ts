@@ -13,11 +13,11 @@ import {
   scoreContender,
 } from "./evaluate.js";
 import {
-  LabeledTextsSchema,
   ProposalsSchema,
   QuestionsSchema,
   readJson,
   readLabeledChat,
+  readReviewed,
   writeJson,
   writeJsonl,
 } from "./files.js";
@@ -77,14 +77,6 @@ async function reviewExport(): Promise<void> {
   console.log(`Exported ${reviewed.length} reviewed messages.`);
 }
 
-function readReviewed(): LabeledText[] {
-  try {
-    return readJson(PATHS.reviewed, LabeledTextsSchema);
-  } catch {
-    return [];
-  }
-}
-
 function buildData(options: {
   acceptUnreviewed: boolean;
   validationShare: number;
@@ -93,7 +85,7 @@ function buildData(options: {
   const testSet = readTestSet();
   const { split, report } = buildDataset({
     proposals: readJson(PATHS.proposals, ProposalsSchema),
-    reviewed: readReviewed(),
+    reviewed: readReviewed(PATHS.reviewed),
     testTexts: testSet.map((example) => example.text),
     ...options,
   });

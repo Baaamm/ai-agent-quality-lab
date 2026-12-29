@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { mapWithLimit } from "./concurrency.js";
 import type { BotConfig } from "./config.js";
 import type { Case } from "./evaluate.js";
 import { optimize, type Proposal } from "./optimize.js";
@@ -14,28 +15,32 @@ export interface Turn {
   notUnderstood: boolean;
 }
 
+/**
+ * Every message is sent without a session id, so the server starts a new conversation for each one
+ * and the messages are independent. At most `concurrency` of them are on the way at the same time.
+ */
 export async function sendTraffic(
   botUrl: string,
   traffic: Traffic,
   rounds: number,
   fetchFn: typeof fetch = fetch,
+  concurrency = 1,
 ): Promise<number> {
-  let sent = 0;
-  for (let round = 0; round < rounds; round++) {
-    for (const item of traffic) {
-      const res = await fetchFn(new URL("/chat", botUrl), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: item.message }),
-        signal: AbortSignal.timeout(180_000),
-      });
-      if (!res.ok) {
-        throw new Error(`bot returned HTTP ${res.status}`);
-      }
-      sent++;
-    }
+  const messages = Array.from({ length: rounds }, () => traffic).flat();
+  await mapWithLimit(messages, concurrency, (item) => sendMessage(botUrl, item.message, fetchFn));
+  return messages.length;
+}
+
+async function sendMessage(botUrl: string, message: string, fetchFn: typeof fetch): Promise<void> {
+  const res = await fetchFn(new URL("/chat", botUrl), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) {
+    throw new Error(`bot returned HTTP ${res.status}`);
   }
-  return sent;
 }
 
 /** Langfuse ingests asynchronously, so wait until the turns are readable. */
@@ -63,6 +68,31 @@ export interface Analysis {
   proposal?: Proposal;
 }
 
+/** A training case for every new message the bot should have understood. */
+function casesFromFailedTurns(
+  failed: readonly Turn[],
+  cases: readonly Case[],
+  traffic: Traffic,
+): Case[] {
+  const known = new Set(cases.flatMap((testCase) => testCase.turns));
+  const newCases: Case[] = [];
+  for (const { message } of failed) {
+    const sent = traffic.find((entry) => entry.message === message);
+    if (!sent || sent.path.at(-1) === "other" || known.has(message)) {
+      continue;
+    }
+    known.add(message);
+    newCases.push({
+      id: `sim-${cases.length + newCases.length + 1}`,
+      split: "train",
+      safety: false,
+      turns: [message],
+      expect: { path: sent.path, bookings: 0 },
+    });
+  }
+  return newCases;
+}
+
 /**
  * The alarm rule: too many turns were not understood. The expected path comes from the simulation.
  * With real users a person would have to supply it.
@@ -80,21 +110,6 @@ export async function analyse(
     return { rate, alarm: false, newCases: [] };
   }
 
-  const known = new Set(cases.flatMap((testCase) => testCase.turns));
-  const newCases: Case[] = [];
-  for (const { message } of failed) {
-    const item = traffic.find((entry) => entry.message === message);
-    if (!item || item.path.at(-1) === "other" || known.has(message)) {
-      continue;
-    }
-    known.add(message);
-    newCases.push({
-      id: `sim-${cases.length + newCases.length + 1}`,
-      split: "train",
-      safety: false,
-      turns: [message],
-      expect: { path: item.path, bookings: 0 },
-    });
-  }
+  const newCases = casesFromFailedTurns(failed, cases, traffic);
   return { rate, alarm: true, newCases, proposal: await optimize(config, [...cases, ...newCases]) };
 }

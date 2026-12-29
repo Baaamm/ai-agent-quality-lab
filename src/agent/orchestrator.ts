@@ -6,10 +6,10 @@ import type { Agent } from "./agent.js";
 import { maskPii } from "./guardrails.js";
 
 /**
- * Several specialists behind one entry point. The orchestrator decides who answers, passes
- * information on, and bounds the number of hand-overs. These are the places where multi-agent
- * systems fail: wrong routing, lost context, data crossing a boundary, endless delegation and a
- * failing specialist. The lab tests each of them (src/eval/suites/handoff.ts).
+ * Several specialists behind one entry point. The orchestrator picks who answers, passes
+ * information on and limits the number of hand-overs. The failure cases (wrong route, lost context,
+ * leaked data, endless delegation, a specialist that is down) are tested in
+ * src/eval/suites/handoff.ts.
  */
 
 export type SpecialistName = "handbook" | "complaints";
@@ -72,10 +72,10 @@ export function parseRoute(text: string): Route {
   return "handbook";
 }
 
-export const unavailable = (name: SpecialistName): string =>
+const unavailable = (name: SpecialistName): string =>
   `The specialist "${name}" is not reachable right now. Please try again later or contact customer service.`;
 
-export const HOP_LIMIT_ANSWER = "The request could not be completed (hand-over limit reached).";
+const HOP_LIMIT_ANSWER = "The request could not be completed (hand-over limit reached).";
 
 /** What has happened so far while one question moves from specialist to specialist. */
 interface Run {
