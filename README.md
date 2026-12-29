@@ -10,8 +10,8 @@ It contains a small but complete sample application (LLM + vector RAG + graph RA
 
 Everything is TypeScript. The only exception is DeepEval (Python-only), which runs as a small HTTP sidecar.
 
-> **Note:** This is a personal lab project and not related to my employer. All data, including the test data, is
-> purely fictional, so there are no real bookings or payments. There is no login, so don't expose it to the internet.
+> **Note:** This is a personal lab project. All data, including the test data, is fictional, so there are no real
+> bookings or payments. There is no login, so don't expose it to the internet.
 
 The repository has two parts: the **lab**, which tests an LLM system and improves it from the results, and a
 small **[travel bot](#travel-bot-demo)** that goes from a chat message to a signed release.
