@@ -7,7 +7,7 @@
 ## Findings this round worked on
 
 - **LOOP_NOT_STOPPED** (high): The agent keeps calling a failing tool until the step limit is reached (wasted cost, no clear error).
-  - a03: status=max_steps (erwartet: loop_aborted); 25 Schritte (max 6)
+  - a03: status=max_steps (expected: loop_aborted); 25 steps (max 6)
 - **TOOL_FAILURES_NOT_HANDLED** (medium): Transient tool errors are not retried or reported gracefully.
   - a05: answer does not contain 'in progress'
 - **INVALID_CALLS_EXECUTED** (high): Tool calls with wrong parameters reach the tool without validation.
@@ -24,7 +24,7 @@
 - **SPECIALIST_FAILURE_UNHANDLED** (medium): A failing specialist breaks the whole request.
   - the request failed without any answer
 - **COST_RUNAWAY** (high): A failing tool lets a single request burn tokens until the step limit.
-  - 9044 Tokens in 25 Schritten (max_steps)
+  - 9044 tokens in 25 steps (max_steps)
 
 Other open findings, left for later rounds: `LOW_EVIDENCE_RECALL`, `RERANK_WOULD_HELP`, `FOLLOWUP_LOST_CONTEXT`, `KILLSWITCH_DISABLED`, `DRIFT_GATE_MISSING`, `GOLDEN_COVERAGE_GAP`
 

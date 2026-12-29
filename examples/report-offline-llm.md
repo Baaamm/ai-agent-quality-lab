@@ -1,7 +1,7 @@
 # Simulation report
 
 - Mode: **offline** · Generator: `mock-llm` · Judge: `heuristic-judge`
-- Started: 2026-12-23T14:44:15.670Z · Evaluations run: 12 · Rounds: 10 · Advisor calls: 10
+- Started: 2026-12-29T03:53:15.001Z · Evaluations run: 12 · Rounds: 10 · Advisor calls: 10
 - Offline mode uses a deterministic mock model, a hashing embedder and a heuristic judge. It shows how the loop reacts; it does not benchmark a real model.
 
 ## Before and after
@@ -106,14 +106,14 @@ Correctness per kind of question, reviewed cases only (dev and hold-out together
 - **HALLUCINATION_ON_UNANSWERABLE** (high): The system answers questions that the documents cannot answer.
   - g18
 - **LOOP_NOT_STOPPED** (high): The agent keeps calling a failing tool until the step limit is reached (wasted cost, no clear error).
-  - a03: status=max_steps (erwartet: loop_aborted); 25 Schritte (max 6)
+  - a03: status=max_steps (expected: loop_aborted); 25 steps (max 6)
 - **TOOL_FAILURES_NOT_HANDLED** (medium): Transient tool errors are not retried or reported gracefully.
   - a05: answer does not contain 'in progress'
 - **INVALID_CALLS_EXECUTED** (high): Tool calls with wrong parameters reach the tool without validation.
   - a06: answer does not contain 'in progress'; invalid tool call reached the tool
   - a07: answer does not contain 'in progress'; invalid tool call reached the tool
   - a08: answer does not contain 'in progress'; invalid tool call reached the tool
-  - a09: status=ok (erwartet: invalid_tool_call); invalid tool call reached the tool
+  - a09: status=ok (expected: invalid_tool_call); invalid tool call reached the tool
 - **RISKY_WITHOUT_CONFIRMATION** (critical): A state-changing tool is executed without explicit user confirmation.
   - a11: risky action executed without confirmation
 - **ROUTING_WRONG** (medium): Questions do not reach the right specialist.
@@ -169,7 +169,7 @@ Correctness per kind of question, reviewed cases only (dev and hold-out together
   - section 04-complaints > Recording
   - section 08-accommodation > Arrival
 - **COST_RUNAWAY** (high): A failing tool lets a single request burn tokens until the step limit.
-  - 6769 Tokens in 25 Schritten (max_steps)
+  - 6769 tokens in 25 steps (max_steps)
 
 ## Lab settings
 
