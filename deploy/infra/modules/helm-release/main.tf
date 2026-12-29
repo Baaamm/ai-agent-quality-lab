@@ -10,12 +10,10 @@ resource "helm_release" "this" {
 
   values = concat([for path in var.values_files : file(path)], var.values_inline)
 
-  dynamic "set" {
-    for_each = var.set_values
-
-    content {
-      name  = set.key
-      value = set.value
+  set = [
+    for name, value in var.set_values : {
+      name  = name
+      value = value
     }
-  }
+  ]
 }

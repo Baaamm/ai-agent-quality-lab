@@ -2,7 +2,7 @@
 # with different inputs, so the pieces differ only in data, not in code.
 
 provider "helm" {
-  kubernetes {
+  kubernetes = {
     config_path    = pathexpand(var.kubeconfig_path)
     config_context = "kind-${var.cluster_name}"
   }
