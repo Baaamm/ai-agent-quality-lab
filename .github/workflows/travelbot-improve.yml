@@ -140,4 +140,6 @@ jobs:
             jq 'del(.config)' "$PROPOSAL"/reports/*.json
             echo '~~~~'
           } > /tmp/body.md
-          gh pr create --title "fix(travelbot): config proposal" --body-file /tmp/body.md --head "$branch"
+          # The proposal goes back to the branch the workflow ran on.
+          gh pr create --title "fix(travelbot): config proposal" --body-file /tmp/body.md \
+            --base "$GITHUB_REF_NAME" --head "$branch"
