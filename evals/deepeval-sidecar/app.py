@@ -59,28 +59,29 @@ class OpenAICompatibleJudge(DeepEvalBaseLLM):
         return body
 
     @staticmethod
-    def _parse(text: str, schema: type[BaseModel] | None) -> Any:
+    def _answer_of(response: httpx.Response, schema: type[BaseModel] | None) -> Any:
+        """The model's text, or the parsed object if DeepEval asked for a schema."""
+        response.raise_for_status()
+        text = response.json()["choices"][0]["message"]["content"]
         return text if schema is None else schema.model_validate(extract_json(text))
 
     def generate(self, prompt: str, schema: type[BaseModel] | None = None) -> Any:
-        r = httpx.post(
+        response = httpx.post(
             f"{self._base_url}/chat/completions",
             json=self._body(prompt, schema),
             headers=self._headers,
             timeout=TIMEOUT,
         )
-        r.raise_for_status()
-        return self._parse(r.json()["choices"][0]["message"]["content"], schema)
+        return self._answer_of(response, schema)
 
     async def a_generate(self, prompt: str, schema: type[BaseModel] | None = None) -> Any:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            r = await client.post(
+            response = await client.post(
                 f"{self._base_url}/chat/completions",
                 json=self._body(prompt, schema),
                 headers=self._headers,
             )
-        r.raise_for_status()
-        return self._parse(r.json()["choices"][0]["message"]["content"], schema)
+        return self._answer_of(response, schema)
 
     def get_model_name(self) -> str:
         return self._model
@@ -125,10 +126,10 @@ def metrics_for(case: Case, judge: DeepEvalBaseLLM) -> dict[str, Any]:
 
 
 @app.post("/evaluate")
-def evaluate(req: EvaluateRequest) -> dict[str, Any]:
+def evaluate(payload: EvaluateRequest) -> dict[str, Any]:
     judge = OpenAICompatibleJudge(BASE_URL, JUDGE_MODEL, API_KEY)
     results = []
-    for case in req.cases:
+    for case in payload.cases:
         test_case = LLMTestCase(
             input=case.question,
             actual_output=case.answer,
@@ -143,8 +144,8 @@ def evaluate(req: EvaluateRequest) -> dict[str, Any]:
                 scores[name] = float(metric.score) if metric.score is not None else None
                 if getattr(metric, "reason", None):
                     reasons[name] = str(metric.reason)
-            except Exception as err:  # one failing metric must not abort the whole run
+            except Exception as error:  # one failing metric must not abort the whole run
                 scores[name] = None
-                reasons[name] = f"error: {err}"[:300]
+                reasons[name] = f"error: {error}"[:300]
         results.append({"id": case.id, "scores": scores, "reasons": reasons})
     return {"results": results}
