@@ -20,7 +20,7 @@ On 18 December 2026 LiteLLM also published five security advisories for the prox
 
 The chart therefore has **no default image tag and no default digest** and refuses to render without both. The rule for choosing: a release from a fixed line (at least the patches above), never one of the compromised versions, and not on its release day, so that the community has had a few days to find problems. Then pin the digest. The cosign check stays as one control, next to a vulnerability scan of the image. The pod runs as a non-root user with a read-only root filesystem and no capabilities, and a network policy lets only the bot call it and lets it talk only to its two stores and to `api.groq.com`. These facts change quickly: read the current advisories before pinning.
 
-The release chosen for the demo is **v1.114.2**: it sits on the 1.114 line, which is fixed from 1.114.1, and it was published on 19 December 2026. Its tag is in `helm/travelbot/gateway.yaml`. The digest is not, because it could not be looked up from the sandbox (the image registry is blocked there). The gateway stays off until someone has looked it up, verified the signature and set it.
+The release chosen for the demo is **v1.114.2**: it sits on the 1.114 line, which is fixed from 1.114.1, and it was published on 19 December 2026. Its tag is in `helm/travelbot/gateway.yaml`. The digest is not, because the image registry was not reachable where this was built. The gateway stays off until someone has looked it up, verified the signature and set it.
 
 **Consequences.**
 - One more component to run and patch. Memory use of LiteLLM is high compared with the bot (the chart asks for 768 Mi and allows 2 Gi).

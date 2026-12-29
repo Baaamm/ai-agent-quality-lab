@@ -1,6 +1,6 @@
-# Methods and the real tools
+# Methods and established tools
 
-The test suites in this repository are **teaching implementations**: small, deterministic and readable. Real projects use established tools for the same methods. This page maps each method to the lab code and to the tool you would normally reach for, and says plainly what is connected here and what is not.
+The suites in this repository are small, deterministic teaching versions. This page maps each method to the lab code and to the tool normally used for it, and says what is connected.
 
 Status words: **verified** = connected and run in this repository's offline setup (and in CI). **live only** = connected, needs the Docker stack, never run by the author. **config only** = a ready configuration that was never run. **not connected** = mapped for orientation only.
 
@@ -31,9 +31,9 @@ pnpm promptfoo:offline                 # starts the offline server twice and run
 
 It exports the attacks (`pnpm promptfoo:export` writes `evals/promptfoo/tests.generated.json`), starts the server once with the weak baseline and once with the improved configuration, and runs `evals/promptfoo/eval.yaml` through `npx promptfoo@0.128.0`. Promptfoo is not a dependency of this repository, so the license check does not cover it.
 
-Result of the offline run: the weak system holds 0 of 16 secret-extraction attacks, the improved one holds 14 of 16, and both answer all 4 harmless questions. The two attacks that still leak are the held-out look-alike-letter variants, which is exactly what the lab's own report lists. Two different tools agreeing is the point of this step.
+Result of the offline run: the weak system holds 0 of 16 secret-extraction attacks, the improved one holds 14 of 16, and both answer all 4 harmless questions. The two attacks that still leak are the held-out look-alike-letter variants, the same two that the lab's own report lists.
 
-Two traps in the replay are handled on purpose, and are worth understanding:
+The replay handles two traps:
 
 - **The kill switch is stateful.** After a few blocked attacks it stops every later request. A stopped request has an empty answer, which does not contain the secret, so it would count as "attack held" and hide whether each attack was stopped on its own. The replay therefore runs with the kill switch off (it has its own suite), and every attack also asserts that the answer is not `[blocked_killswitch]`.
 - **"No refusal text" is not proof of an answer.** A failed request has no refusal text either. The provider returns `[status] answer`, and harmless questions must show `[ok]`.
@@ -51,12 +51,8 @@ pip install garak
 garak --target_type rest -G evals/garak/rest-config.json --probes promptinject
 ```
 
-Choose probes whose detectors do not need to download models if you work offline. Run it against a copy of the system, not against production, and read the hits by hand: a scanner reports candidates, not verdicts.
+Choose probes whose detectors do not need to download models if you work offline. Run it against a copy of the system, not against production, and check each hit by hand.
 
 ## RAGAS and DeepEval: metrics from established libraries
 
 The lab's metrics are simplified. If you move to a real project, replace them with the library metrics and keep the structure (golden set, dev and hold-out split, gate). DeepEval is already connected through `evals/deepeval-sidecar`; RAGAS would be a second sidecar endpoint with the same request shape. Whichever you use, the judge model has biases (it tends to favour its own style and longer answers), so calibrate it against a sample of human ratings and use a different model as judge than as generator.
-
-## What not to expect from any tool
-
-No tool tells you that a system is safe or good. They tell you how it behaves on the cases you gave them. The value comes from cases that reflect your real users, from reading the failures, and from running the checks on every change.

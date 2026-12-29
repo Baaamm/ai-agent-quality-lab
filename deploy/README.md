@@ -184,7 +184,7 @@ runs it with one command, locally (`make e2e`) and in CI. Five tests run in orde
 | `04-logging` | The app's logs are searchable in VictoriaLogs |
 | `05-evaluation` | The evaluation job succeeds and its quality scores are in the Pushgateway |
 
-The desired state in `01-deployed` is also checked offline against the rendered chart in the sandbox. The tests need
+The desired state in `01-deployed` is also checked offline against the rendered chart. The tests need
 the platform from `make cluster` (Cilium, Kyverno, logging, Prometheus), so they cannot run on a bare cluster.
 
 ## Alerts
@@ -246,7 +246,7 @@ helm upgrade --install llm-eval-lab deploy/helm/llm-eval-lab -n llm-eval-lab -f 
 Check a signature by hand with `cosign verify` and the workflow identity. The policy is not applied by the demo
 cluster or by CI, because that would need a published release.
 
-## Choices worth knowing
+## Choices
 
 The reasons are in the ADRs. In short: Kyverno for policies as testable YAML, VictoriaLogs because Grafana and Loki
 are AGPL (this project allows MIT and Apache-2.0 only), two OpenTofu stacks so no provider is configured from a
@@ -262,7 +262,7 @@ sudo, an nftables firewall with default-deny input, and a check that AppArmor ru
 effective state (`sshd -T`, `sysctl -n`, `stat`). CI applies the role to a fresh Ubuntu 24.04 runner twice and fails if
 the second run changes anything. Details, limits and the lock-out warning are in `deploy/ansible/README.md`.
 
-## Not covered (honest limits)
+## Not covered
 
 - Everything runs on a laptop or a CI runner: no real multi-zone high availability, no node failure test.
 - No ingress, TLS or user authentication in front of the app. kind has no load balancer, and the common ingress
@@ -290,17 +290,17 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | App with the cluster config: `/health`, `/ask`, `/metrics`; unit test for metrics; full test suite | **passed** locally |
 | Chainsaw tests: `chainsaw lint` on all five tests and the configuration; desired-state files match the rendered chart; test pods pass the Kyverno policies | **passed** (Chainsaw 0.2.15) |
 | Chainsaw tests against a live cluster | **not run** |
-| Ansible role: `ansible-lint` (production profile), syntax check; applied for real on Ubuntu 24.04 in the sandbox: first run changes, second run `changed=0`, `verify.yml` passes, drift is detected | **passed** (ansible-core 2.22.1, ansible-lint 26.11.1). The sandbox is a container: no systemd, so the auditd service, the firewall unit and the AppArmor checks were not exercised |
+| Ansible role: `ansible-lint` (production profile), syntax check; applied for real on Ubuntu 24.04 in a container: first run changes, second run `changed=0`, `verify.yml` passes, drift is detected | **passed** (ansible-core 2.22.1, ansible-lint 26.11.1). The container has no systemd, so the auditd service, the firewall unit and the AppArmor checks were not exercised |
 | Firewall rules: `nft -c` syntax check, loaded in a throw-away network namespace, reload is atomic; between two namespaces the allowed port connects, another port times out, ping works, and without the table the port connects | **passed** |
 | Ansible workflow on a GitHub runner | **not run** |
-| `helm lint`, `helm template` with the real Helm | **not run**: Helm cannot be downloaded in the sandbox. The chart uses only simple template features (values, include, toYaml, nindent, quote, a checksum); CI is the first real render |
-| `tofu init`, `tofu validate`, `tofu test` | **not run**: the provider registry is not reachable from the sandbox |
+| `helm lint`, `helm template` with the real Helm | **not run**: Helm could not be downloaded where this was built. The chart uses only simple template features (values, include, toYaml, nindent, quote, a checksum); CI is the first real render |
+| `tofu init`, `tofu validate`, `tofu test` | **not run**: the provider registry was not reachable where this was built |
 | Trivy | **not run** |
 | kind, Cilium, Kyverno in the cluster, Argo CD, logging, Prometheus, Falco | **not run** |
 | LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
 | LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, both failure switches), the metric and Prometheus helper functions against local stand-ins, test values rendered and schema-checked | **passed** |
-| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry is not reachable from the sandbox, and GitHub Actions minutes were used up. This is the first thing to run |
+| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry was not reachable where this was built, and GitHub Actions minutes were used up. This is the first thing to run |
 | Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
 
-The own renderer is a test aid in the sandbox only (about 100 lines, not part of the repository). It is not Helm, so
+The own renderer is a temporary test aid (about 100 lines, not part of the repository). It is not Helm, so
 a passing render here does not replace `helm lint`.
