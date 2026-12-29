@@ -15,7 +15,7 @@
 set -euo pipefail
 
 gateway_namespace=travelbot-gateway
-bot_namespace=ai-evil-lab
+bot_namespace=ai-agent-quality-lab
 fake_namespace=fake-llm
 monitoring_namespace=monitoring
 model="qwen/qwen3.8-27b"

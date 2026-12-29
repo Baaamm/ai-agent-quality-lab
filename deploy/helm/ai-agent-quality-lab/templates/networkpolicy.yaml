@@ -4,10 +4,10 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-default-deny
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-default-deny
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
@@ -15,10 +15,10 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-allow-dns
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-allow-dns
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   podSelector: {}
   policyTypes: [Egress]
@@ -39,14 +39,14 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-allow-clients
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-allow-clients
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "ai-evil-lab.selectorLabels" . | nindent 6 }}
+      {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 6 }}
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -60,10 +60,10 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-allow-client-egress
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-allow-client-egress
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
@@ -73,7 +73,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              {{- include "ai-evil-lab.selectorLabels" . | nindent 14 }}
+              {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 14 }}
       ports:
         - protocol: TCP
           port: {{ .Values.service.port }}
@@ -82,14 +82,14 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-allow-prometheus
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-allow-prometheus
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "ai-evil-lab.selectorLabels" . | nindent 6 }}
+      {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 6 }}
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -108,14 +108,14 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-eval-push
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-eval-push
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "ai-evil-lab.evalSelectorLabels" . | nindent 6 }}
+      {{- include "ai-agent-quality-lab.evalSelectorLabels" . | nindent 6 }}
   policyTypes: [Egress]
   egress:
     - to:

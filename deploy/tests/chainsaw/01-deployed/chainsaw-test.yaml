@@ -4,7 +4,7 @@ metadata:
   name: deployed
 spec:
   description: The chart is rolled out, hardened, spread over nodes, and its guards exist.
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
   steps:
     - name: workload is ready and hardened
       try:
@@ -24,13 +24,13 @@ spec:
         - describe:
             apiVersion: v1
             kind: Pod
-            selector: app.kubernetes.io/name=ai-evil-lab
+            selector: app.kubernetes.io/name=ai-agent-quality-lab
         - events: {}
     - name: replicas run on different nodes
       try:
         - script:
             content: |
-              nodes=$(kubectl -n ai-evil-lab get pods -l app.kubernetes.io/name=ai-evil-lab \
+              nodes=$(kubectl -n ai-agent-quality-lab get pods -l app.kubernetes.io/name=ai-agent-quality-lab \
                 -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)
               echo "distinct nodes: $nodes"
               test "$nodes" -ge 2

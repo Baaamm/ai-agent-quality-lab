@@ -17,7 +17,7 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [ai-evil-lab, travelbot-gateway]
+              namespaces: [ai-agent-quality-lab, travelbot-gateway]
       validate:
         failureAction: Enforce
         message: "An image tag is required."
@@ -30,7 +30,7 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [ai-evil-lab, travelbot-gateway]
+              namespaces: [ai-agent-quality-lab, travelbot-gateway]
       validate:
         failureAction: Enforce
         message: "Using the latest tag is not allowed."

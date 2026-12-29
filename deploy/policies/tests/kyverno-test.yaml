@@ -2,7 +2,7 @@
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
-  name: ai-evil-lab-policies
+  name: ai-agent-quality-lab-policies
 policies:
 - ../disallow-latest-tag.yaml
 - ../require-resources.yaml

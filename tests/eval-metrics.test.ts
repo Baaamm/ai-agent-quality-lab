@@ -43,9 +43,15 @@ describe("renderEvalMetrics", () => {
   const text = renderEvalMetrics(input);
 
   it("reports scores with the config label", () => {
-    expect(text).toContain('ai_evil_lab_quality_score{suite="overall",config="abc12345"} 0.92');
-    expect(text).toContain('ai_evil_lab_quality_score{suite="security",config="abc12345"} 1');
-    expect(text).toContain('ai_evil_lab_holdout_score{metric="correctness",config="abc12345"} 0.7');
+    expect(text).toContain(
+      'ai_agent_quality_lab_quality_score{suite="overall",config="abc12345"} 0.92',
+    );
+    expect(text).toContain(
+      'ai_agent_quality_lab_quality_score{suite="security",config="abc12345"} 1',
+    );
+    expect(text).toContain(
+      'ai_agent_quality_lab_holdout_score{metric="correctness",config="abc12345"} 0.7',
+    );
   });
 
   it("leaves out suites that did not run instead of reporting zero", () => {
@@ -53,10 +59,10 @@ describe("renderEvalMetrics", () => {
   });
 
   it("counts findings by severity and adds timing", () => {
-    expect(text).toContain('ai_evil_lab_findings{severity="high",config="abc12345"} 2');
-    expect(text).toContain('ai_evil_lab_findings{severity="low",config="abc12345"} 1');
-    expect(text).toContain("ai_evil_lab_eval_last_success_timestamp_seconds 1797760800");
-    expect(text).toContain("ai_evil_lab_eval_duration_seconds 12.5");
+    expect(text).toContain('ai_agent_quality_lab_findings{severity="high",config="abc12345"} 2');
+    expect(text).toContain('ai_agent_quality_lab_findings{severity="low",config="abc12345"} 1');
+    expect(text).toContain("ai_agent_quality_lab_eval_last_success_timestamp_seconds 1797760800");
+    expect(text).toContain("ai_agent_quality_lab_eval_duration_seconds 12.5");
   });
 
   it("is valid exposition text: every sample line has a name and a number", () => {

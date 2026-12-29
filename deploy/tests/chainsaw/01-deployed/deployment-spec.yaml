@@ -2,8 +2,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ai-evil-lab
-  namespace: ai-evil-lab
+  name: ai-agent-quality-lab
+  namespace: ai-agent-quality-lab
 spec:
   replicas: 2
   strategy:

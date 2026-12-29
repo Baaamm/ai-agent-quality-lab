@@ -2,6 +2,6 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: eval-chainsaw
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
 status:
   succeeded: 1

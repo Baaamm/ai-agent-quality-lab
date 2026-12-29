@@ -6,7 +6,7 @@ spec:
   description: >-
     A client pod with the client label reaches the app (health, answer, metrics). The same pod without the label,
     and a pod in another namespace, are blocked. The labelled pod is the positive control for the others.
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
   steps:
     - name: client pod succeeds
       try:

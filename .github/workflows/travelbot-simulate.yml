@@ -92,15 +92,15 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
-          docker build -t ai-evil-lab:local .
+          docker build -t ai-agent-quality-lab:local .
           # Not "kind load": the node from OpenTofu is newer than the kind CLI on the runner.
-          docker save ai-evil-lab:local | docker exec -i sim-control-plane ctr --namespace=k8s.io images import -
+          docker save ai-agent-quality-lab:local | docker exec -i sim-control-plane ctr --namespace=k8s.io images import -
           make -C deploy travelbot-secrets
           deploy/monitoring/secrets.sh
-          kubectl -n ai-evil-lab create secret generic travelbot-langfuse \
+          kubectl -n ai-agent-quality-lab create secret generic travelbot-langfuse \
             --from-literal=publicKey="$LANGFUSE_PUBLIC_KEY" --from-literal=secretKey="$LANGFUSE_SECRET_KEY"
           if [ "$LLM_PROVIDER" = groq ]; then
-            kubectl -n ai-evil-lab create secret generic travelbot-llm --from-literal=apiKey="$GROQ_API_KEY"
+            kubectl -n ai-agent-quality-lab create secret generic travelbot-llm --from-literal=apiKey="$GROQ_API_KEY"
           fi
       - name: Deploy monitoring and bot (Argo CD)
         env:
@@ -120,7 +120,7 @@ jobs:
           kubectl -n argocd wait application/travelbot --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m
           kubectl -n argocd wait application/travelbot --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
           kubectl -n travelbot-data rollout status statefulset/postgres --timeout 4m
-          kubectl -n ai-evil-lab rollout status deployment/travelbot --timeout 4m
+          kubectl -n ai-agent-quality-lab rollout status deployment/travelbot --timeout 4m
           {
             echo '## Argo CD'
             echo '```'
@@ -134,7 +134,7 @@ jobs:
           LANGFUSE_BASE_URL: http://127.0.0.1:3000
           TRAVELBOT_URL: http://127.0.0.1:8090
         run: |
-          kubectl -n ai-evil-lab port-forward svc/travelbot 8090:8080 > /tmp/forward.log 2>&1 &
+          kubectl -n ai-agent-quality-lab port-forward svc/travelbot 8090:8080 > /tmp/forward.log 2>&1 &
           kubectl -n observability port-forward svc/langfuse-web 3000:3000 > /tmp/langfuse.log 2>&1 &
           sleep 5
           pnpm travelbot simulate
@@ -183,8 +183,8 @@ jobs:
         run: |
           kubectl get pods -A || true
           kubectl -n argocd get application travelbot -o jsonpath='{.status}' || true
-          kubectl -n ai-evil-lab logs deployment/travelbot --tail=60 || true
-          kubectl -n ai-evil-lab logs deployment/travelbot | grep -E 'failed, using rules|"message"' | sort | uniq -c || true
+          kubectl -n ai-agent-quality-lab logs deployment/travelbot --tail=60 || true
+          kubectl -n ai-agent-quality-lab logs deployment/travelbot | grep -E 'failed, using rules|"message"' | sort | uniq -c || true
           kubectl -n observability get events --sort-by=.lastTimestamp | tail -40 || true
           for app in langfuse-web langfuse-worker clickhouse seaweedfs grafana; do
             echo "== $app"; kubectl -n observability logs -l app.kubernetes.io/name="$app" --all-containers --tail=30 || true

@@ -1,10 +1,10 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}-config
+  name: {{ include "ai-agent-quality-lab.fullname" . }}-config
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 data:
   # The configuration the optimizer found, delivered as code.
   final-config.json: |

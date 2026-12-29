@@ -4,7 +4,7 @@ metadata:
   name: policies
 spec:
   description: Kyverno rejects pods that break the rules, and says which rule.
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
   steps:
     - name: latest tag, no limits and a writable file system are rejected
       try:

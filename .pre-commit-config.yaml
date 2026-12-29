@@ -7,7 +7,7 @@ repos:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
       - id: check-yaml
-        exclude: ^deploy/helm/ai-evil-lab/templates/
+        exclude: ^deploy/helm/ai-agent-quality-lab/templates/
         args: [--allow-multiple-documents]
       - id: check-merge-conflict
       - id: detect-private-key

@@ -11,7 +11,7 @@ spec:
             resource:
               apiVersion: apps/v1
               kind: Deployment
-              metadata: { name: travelbot, namespace: ai-evil-lab }
+              metadata: { name: travelbot, namespace: ai-agent-quality-lab }
               status: { readyReplicas: 1 }
         - assert:
             resource:

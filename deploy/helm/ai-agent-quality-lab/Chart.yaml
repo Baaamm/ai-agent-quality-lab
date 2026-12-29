@@ -1,11 +1,11 @@
 apiVersion: v2
-name: ai-evil-lab
+name: ai-agent-quality-lab
 description: LLM question-answering demo service with a hardened pod, network policies and metrics.
 type: application
 version: 0.1.0
 appVersion: "local"
 kubeVersion: ">=1.29.0-0"
-home: https://github.com/Baaamm/ai-evil-lab
+home: https://github.com/Baaamm/ai-agent-quality-lab
 sources:
-  - https://github.com/Baaamm/ai-evil-lab
+  - https://github.com/Baaamm/ai-agent-quality-lab
 keywords: [llm, evaluation, rag]

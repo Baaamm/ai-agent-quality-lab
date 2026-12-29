@@ -19,7 +19,7 @@ Why things look the way they do is in [`docs/adr`](docs/adr/README.md).
 ```
 deploy/
   helm/
-    ai-evil-lab/    The application chart (values, values.schema.json, templates)
+    ai-agent-quality-lab/    The application chart (values, values.schema.json, templates)
     values/          kind.yaml (local image), signed.yaml (image from ghcr.io)
   infra/             OpenTofu
     modules/         kind-cluster, helm-release (small, reusable, validated inputs)
@@ -65,7 +65,7 @@ It runs `serve --offline` (mock model, no credentials, no outbound traffic) with
 The settings the optimizer found are delivered as a ConfigMap, and a checksum annotation rolls the pods when they change.
 Probes use `/health`. Logs are the Fastify JSON logs on stdout. `/metrics` exposes request counts and latency per
 route and the kill switch state; Prometheus finds it through the pod annotations. The admin endpoint stays disabled
-unless the optional Secret `ai-evil-lab-admin` exists.
+unless the optional Secret `ai-agent-quality-lab-admin` exists.
 
 ## The travel bot
 
@@ -158,7 +158,7 @@ test, where Kyverno is installed and has to refuse a pod with a foreign image.
 | --- | --- | --- |
 | Pod hardening | chart `values.yaml` | non-root (uid 1000), no privilege escalation, read-only root file system, all capabilities dropped, seccomp `RuntimeDefault`, no service account token |
 | Input validation | `values.schema.json` | the chart refuses the `latest` tag, missing resources and bad ports before anything reaches the cluster |
-| Admission policies | `policies/` | fixed image tag, allowed registries, requests and limits, the pod hardening above. Mode `Enforce`, so a violating pod is not created. They cover `ai-evil-lab` and the gateway namespace `travelbot-gateway`, where only the LiteLLM, Redis and Postgres images are allowed |
+| Admission policies | `policies/` | fixed image tag, allowed registries, requests and limits, the pod hardening above. Mode `Enforce`, so a violating pod is not created. They cover `ai-agent-quality-lab` and the gateway namespace `travelbot-gateway`, where only the LiteLLM, Redis and Postgres images are allowed |
 | Pod Security Admission | `ci/namespace.yaml` | `restricted` profile as a second, built-in line of defence |
 | Network segmentation | chart `networkpolicy.yaml` | default deny in and out, DNS egress only, ingress to the app only from client pods and from Prometheus |
 | Policy as code in CI | `k8s.yml` | the same rules run as unit tests, against the rendered chart and against a live cluster |
@@ -189,7 +189,7 @@ the platform from `make cluster` (Cilium, Kyverno, logging, Prometheus), so they
 
 ## Alerts
 
-`observability/alerts/ai-evil-lab.rules.yml` has four groups, unit-tested with `promtool test rules` (16 tests).
+`observability/alerts/ai-agent-quality-lab.rules.yml` has four groups, unit-tested with `promtool test rules` (16 tests).
 OpenTofu loads the same file into Prometheus unchanged.
 
 **Operations**, from the application's `/metrics`: a pod stops answering the scrape, the kill switch is engaged,
@@ -199,7 +199,7 @@ more than 5 percent of requests fail, the 95th percentile of `/ask` is above 2 s
 model keeps answering (the primary fails), requests fail even after the fallback, more than 5 percent of requests
 fail, the 95th percentile of a model call is above 5 seconds. They stay silent while the gateway is not deployed.
 
-**Quality**, from a scheduled evaluation: the CronJob `ai-evil-lab-eval` (every six hours) runs
+**Quality**, from a scheduled evaluation: the CronJob `ai-agent-quality-lab-eval` (every six hours) runs
 `cli eval-metrics`, which evaluates the deployed configuration against all suites and pushes the scores to the
 Prometheus Pushgateway. Alerts fire when the overall score drops below 0.85, when any security probe succeeds
 (`security < 1`, critical), when the red team score falls below 0.85, when hold-out correctness falls below 0.55,
@@ -225,7 +225,7 @@ make image            # build the app, load it into kind
 make deploy           # namespace, policies, helm install
 make e2e              # Chainsaw tests against the cluster
 make forward-app      # curl localhost:8080/health
-make forward-logs     # logs at http://localhost:9428/select/vmui, query: "ai-evil-lab"
+make forward-logs     # logs at http://localhost:9428/select/vmui, query: "ai-agent-quality-lab"
 make down
 ```
 
@@ -240,7 +240,7 @@ The local demo runs a locally built image. For the supply chain path:
 git tag v0.1.0 && git push --tags      # image.yml: build, scan, push, SBOM, cosign sign + attest
 # in a fork, replace the owner (baaamm / Baaamm) in policies/supply-chain/verify-images.yaml and helm/values/signed.yaml
 kubectl apply -f deploy/policies/supply-chain/verify-images.yaml
-helm upgrade --install ai-evil-lab deploy/helm/ai-evil-lab -n ai-evil-lab -f deploy/helm/values/signed.yaml
+helm upgrade --install ai-agent-quality-lab deploy/helm/ai-agent-quality-lab -n ai-agent-quality-lab -f deploy/helm/values/signed.yaml
 ```
 
 Check a signature by hand with `cosign verify` and the workflow identity. The policy is not applied by the demo

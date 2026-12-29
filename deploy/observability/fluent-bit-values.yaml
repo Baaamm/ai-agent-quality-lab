@@ -1,12 +1,12 @@
 # Values for the fluent/fluent-bit Helm chart (Apache-2.0).
 # Collects the application's container logs and ships them to VictoriaLogs.
-# Only the ai-evil-lab pods are collected, so the demo stays small.
+# Only the ai-agent-quality-lab pods are collected, so the demo stays small.
 config:
   inputs: |
     [INPUT]
         Name              tail
         Tag               kube.*
-        Path              /var/log/containers/ai-evil-lab-*_ai-evil-lab_app-*.log
+        Path              /var/log/containers/ai-agent-quality-lab-*_ai-agent-quality-lab_app-*.log
         multiline.parser  cri
         Mem_Buf_Limit     5MB
         Skip_Long_Lines   On

@@ -1,8 +1,8 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: ai-evil-lab
-  namespace: ai-evil-lab
+  name: ai-agent-quality-lab
+  namespace: ai-agent-quality-lab
 spec:
   maxUnavailable: 1
 status:

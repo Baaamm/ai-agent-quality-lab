@@ -24,7 +24,7 @@ export async function evalMetricsCommand(context: CommandContext): Promise<void>
     process.stdout.write(text);
     return;
   }
-  await pushMetrics(pushUrl, "ai-evil-lab-eval", text);
+  await pushMetrics(pushUrl, "ai-agent-quality-lab-eval", text);
   console.log(
     `Pushed ${text.split("\n").length - 1} lines to ${pushUrl} (overall ${(evaluation.summary.overall * 100).toFixed(1)}%).`,
   );

@@ -4,21 +4,21 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: ai-evil-lab
+  name: ai-agent-quality-lab
   namespace: argocd
 spec:
   project: default
   source:
     repoURL: https://github.com/REPO_URL.git
     targetRevision: main
-    path: deploy/helm/ai-evil-lab
+    path: deploy/helm/ai-agent-quality-lab
     helm:
-      releaseName: ai-evil-lab
+      releaseName: ai-agent-quality-lab
       valueFiles:
         - ../values/kind.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: ai-evil-lab
+    namespace: ai-agent-quality-lab
   syncPolicy:
     automated:
       prune: true

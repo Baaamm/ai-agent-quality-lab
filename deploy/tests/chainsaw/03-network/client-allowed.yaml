@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: client-allowed
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
   labels:
     app.kubernetes.io/name: smoke-client
     app.kubernetes.io/role: client
@@ -16,7 +16,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: client
-      image: ai-evil-lab:local
+      image: ai-agent-quality-lab:local
       imagePullPolicy: IfNotPresent
       command:
         - node
@@ -35,7 +35,7 @@ spec:
             const answer = await ask.json();
             if (answer.status !== 'ok' || !answer.answer.includes('10 years')) throw new Error('ask: ' + JSON.stringify(answer));
             const metrics = await (await fetch(base + '/metrics', opts())).text();
-            if (!metrics.includes('ai_evil_lab_http_requests_total')) throw new Error('metrics missing');
+            if (!metrics.includes('ai_agent_quality_lab_http_requests_total')) throw new Error('metrics missing');
             console.log('reached the app: health, answer and metrics are fine');
           })().catch((error) => {
             console.error('blocked or failed: ' + String(error));
@@ -43,7 +43,7 @@ spec:
           });
       env:
         - name: APP_URL
-          value: http://ai-evil-lab:8080
+          value: http://ai-agent-quality-lab:8080
       resources:
         requests: { cpu: 50m, memory: 128Mi }
         limits: { memory: 256Mi }

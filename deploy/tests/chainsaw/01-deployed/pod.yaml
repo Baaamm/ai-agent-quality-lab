@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: Pod
 metadata:
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
   labels:
-    app.kubernetes.io/name: ai-evil-lab
+    app.kubernetes.io/name: ai-agent-quality-lab
   annotations:
     prometheus.io/scrape: "true"
     prometheus.io/path: /metrics

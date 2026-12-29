@@ -1,8 +1,6 @@
-# ai-evil-lab
+# ai-agent-quality-lab
 
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6) ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
-
-*Be evil to your agent before someone else is.*
 
 A simulation that shows **how to test an LLM system, and how to let the test results improve it**.
 

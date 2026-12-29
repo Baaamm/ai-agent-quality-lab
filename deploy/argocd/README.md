@@ -8,8 +8,8 @@ CRD only exists once Argo CD is running:
 kubectl apply -f deploy/argocd/application.yaml
 ```
 
-Argo CD then renders the Helm chart in `deploy/helm/ai-evil-lab` with `deploy/helm/values/kind.yaml` from `main` and keeps the cluster equal to Git
-(`prune` and `selfHeal` are on). Without Argo CD, deploy with `helm upgrade --install ai-evil-lab deploy/helm/ai-evil-lab -n ai-evil-lab -f deploy/helm/values/kind.yaml`.
+Argo CD then renders the Helm chart in `deploy/helm/ai-agent-quality-lab` with `deploy/helm/values/kind.yaml` from `main` and keeps the cluster equal to Git
+(`prune` and `selfHeal` are on). Without Argo CD, deploy with `helm upgrade --install ai-agent-quality-lab deploy/helm/ai-agent-quality-lab -n ai-agent-quality-lab -f deploy/helm/values/kind.yaml`.
 
 The image is loaded into kind from the local build (`kind load docker-image`), so Argo CD only reconciles
 the chart, not the image build.

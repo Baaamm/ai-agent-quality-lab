@@ -97,11 +97,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the application image
-        run: docker build -t ai-evil-lab:ci .
+        run: docker build -t ai-agent-quality-lab:ci .
       - name: Run the offline simulation inside the image
-        run: docker run --rm ai-evil-lab:ci node dist/cli.js simulate --offline
+        run: docker run --rm ai-agent-quality-lab:ci node dist/cli.js simulate --offline
       - name: Build the DeepEval sidecar image
-        run: docker build -t ai-evil-lab-deepeval:ci evals/deepeval-sidecar
+        run: docker build -t ai-agent-quality-lab-deepeval:ci evals/deepeval-sidecar
 
   promptfoo:
     name: Promptfoo replay

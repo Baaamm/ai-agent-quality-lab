@@ -4,7 +4,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: gateway-client-blocked
-  namespace: ai-evil-lab
+  namespace: ai-agent-quality-lab
   labels:
     app.kubernetes.io/name: smoke-client
 spec:
@@ -16,7 +16,7 @@ spec:
     seccompProfile: { type: RuntimeDefault }
   containers:
     - name: client
-      image: ai-evil-lab:local
+      image: ai-agent-quality-lab:local
       imagePullPolicy: IfNotPresent
       command:
         - node

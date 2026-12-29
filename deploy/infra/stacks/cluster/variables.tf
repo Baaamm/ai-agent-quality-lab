@@ -1,7 +1,7 @@
 variable "cluster_name" {
   description = "Name of the local kind cluster."
   type        = string
-  default     = "ai-evil-lab"
+  default     = "ai-agent-quality-lab"
 }
 
 variable "node_image" {
@@ -19,5 +19,5 @@ variable "worker_count" {
 variable "kubeconfig_path" {
   description = "Where the kubeconfig is written. The platform stack reads the same path."
   type        = string
-  default     = "~/.kube/ai-evil-lab-kind.yaml"
+  default     = "~/.kube/ai-agent-quality-lab-kind.yaml"
 }

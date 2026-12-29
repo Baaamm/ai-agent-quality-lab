@@ -19,14 +19,14 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [ai-evil-lab]
+              namespaces: [ai-agent-quality-lab]
       validate:
         failureAction: Enforce
-        message: "Images must come from ai-evil-lab (local build) or ghcr.io."
+        message: "Images must come from ai-agent-quality-lab (local build) or ghcr.io."
         pattern:
           spec:
             containers:
-              - image: "ai-evil-lab:* | ghcr.io/*"
+              - image: "ai-agent-quality-lab:* | ghcr.io/*"
     - name: allowed-registries-gateway
       match:
         any:

@@ -61,14 +61,14 @@ describe("GET /metrics", () => {
       expect(res.headers["content-type"]).toContain("text/plain");
       const text = res.body;
       expect(text).toContain(
-        'ai_evil_lab_http_requests_total{method="GET",route="/health",status="200"} 1',
+        'ai_agent_quality_lab_http_requests_total{method="GET",route="/health",status="200"} 1',
       );
       expect(text).toContain('route="/ask",status="400"} 1');
       // unknown paths must not become label values
       expect(text).not.toContain("12345");
-      expect(text).toContain("ai_evil_lab_kill_switch_engaged 0");
-      expect(text).toMatch(/ai_evil_lab_indexed_chunks \d+/);
-      expect(text).toContain("ai_evil_lab_http_request_duration_seconds_count");
+      expect(text).toContain("ai_agent_quality_lab_kill_switch_engaged 0");
+      expect(text).toMatch(/ai_agent_quality_lab_indexed_chunks \d+/);
+      expect(text).toContain("ai_agent_quality_lab_http_request_duration_seconds_count");
     } finally {
       await server.close();
     }

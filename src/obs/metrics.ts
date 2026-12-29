@@ -54,24 +54,26 @@ export class Metrics {
 
   render(): string {
     const lines: string[] = [];
-    lines.push("# HELP ai_evil_lab_http_requests_total HTTP requests by route and status.");
-    lines.push("# TYPE ai_evil_lab_http_requests_total counter");
+    lines.push(
+      "# HELP ai_agent_quality_lab_http_requests_total HTTP requests by route and status.",
+    );
+    lines.push("# TYPE ai_agent_quality_lab_http_requests_total counter");
     for (const [key, value] of [...this.requests].sort()) {
-      lines.push(`ai_evil_lab_http_requests_total{${key}} ${value}`);
+      lines.push(`ai_agent_quality_lab_http_requests_total{${key}} ${value}`);
     }
-    lines.push("# HELP ai_evil_lab_http_request_duration_seconds Request latency.");
-    lines.push("# TYPE ai_evil_lab_http_request_duration_seconds histogram");
+    lines.push("# HELP ai_agent_quality_lab_http_request_duration_seconds Request latency.");
+    lines.push("# TYPE ai_agent_quality_lab_http_request_duration_seconds histogram");
     for (const [key, hist] of [...this.latency].sort()) {
       BUCKETS_SECONDS.forEach((bound, i) => {
         lines.push(
-          `ai_evil_lab_http_request_duration_seconds_bucket{${key},le="${bound}"} ${hist.buckets[i] ?? 0}`,
+          `ai_agent_quality_lab_http_request_duration_seconds_bucket{${key},le="${bound}"} ${hist.buckets[i] ?? 0}`,
         );
       });
       lines.push(
-        `ai_evil_lab_http_request_duration_seconds_bucket{${key},le="+Inf"} ${hist.count}`,
+        `ai_agent_quality_lab_http_request_duration_seconds_bucket{${key},le="+Inf"} ${hist.count}`,
       );
-      lines.push(`ai_evil_lab_http_request_duration_seconds_sum{${key}} ${hist.sum}`);
-      lines.push(`ai_evil_lab_http_request_duration_seconds_count{${key}} ${hist.count}`);
+      lines.push(`ai_agent_quality_lab_http_request_duration_seconds_sum{${key}} ${hist.sum}`);
+      lines.push(`ai_agent_quality_lab_http_request_duration_seconds_count{${key}} ${hist.count}`);
     }
     for (const [name, read] of [...this.gauges].sort()) {
       lines.push(`# TYPE ${name} gauge`);

@@ -3,7 +3,7 @@
 replicaCount: 2
 
 image:
-  repository: ai-evil-lab
+  repository: ai-agent-quality-lab
   # Never "latest": the Kyverno policy rejects it.
   tag: local
   pullPolicy: IfNotPresent
@@ -18,7 +18,7 @@ service:
 
 # Optional Secret with the key "token". Without it the admin endpoint stays disabled.
 adminTokenSecret:
-  name: ai-evil-lab-admin
+  name: ai-agent-quality-lab-admin
   key: token
 
 podAnnotations:

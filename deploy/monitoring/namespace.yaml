@@ -25,6 +25,6 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ai-evil-lab } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ai-agent-quality-lab } }
           podSelector: { matchLabels: { app.kubernetes.io/name: travelbot } }
       ports: [{ protocol: TCP, port: 3000 }]

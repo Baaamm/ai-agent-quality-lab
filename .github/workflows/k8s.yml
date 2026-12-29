@@ -73,14 +73,14 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
       - name: helm lint (strict, with the kind values)
-        run: helm lint deploy/helm/ai-evil-lab --strict -f deploy/helm/values/kind.yaml
+        run: helm lint deploy/helm/ai-agent-quality-lab --strict -f deploy/helm/values/kind.yaml
       - name: The schema must reject the latest tag
         run: |
-          if helm template x deploy/helm/ai-evil-lab --set image.tag=latest >/dev/null 2>&1; then
+          if helm template x deploy/helm/ai-agent-quality-lab --set image.tag=latest >/dev/null 2>&1; then
             echo "::error::values.schema.json accepted image.tag=latest"; exit 1
           fi
       - name: Render
-        run: helm template ai-evil-lab deploy/helm/ai-evil-lab -n ai-evil-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
+        run: helm template ai-agent-quality-lab deploy/helm/ai-agent-quality-lab -n ai-agent-quality-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
       - name: Schema check with kubeconform
         run: |
           set -euo pipefail
@@ -99,7 +99,7 @@ jobs:
       - name: Travel bot chart with the LLM gateway (placeholder image, for the render only)
         run: |
           set -euo pipefail
-          helm template travelbot deploy/helm/travelbot -n ai-evil-lab \
+          helm template travelbot deploy/helm/travelbot -n ai-agent-quality-lab \
             --set gateway.enabled=true --set gateway.image.tag=ci \
             --set gateway.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > "$RUNNER_TEMP/travelbot-gateway.yaml"
           # The Cilium policy has no schema in the default catalogue, so unknown kinds are skipped.
@@ -140,11 +140,11 @@ jobs:
         run: kyverno test deploy/policies/tests
       - name: The rendered chart must satisfy every policy
         run: |
-          helm template ai-evil-lab deploy/helm/ai-evil-lab -n ai-evil-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
+          helm template ai-agent-quality-lab deploy/helm/ai-agent-quality-lab -n ai-agent-quality-lab -f deploy/helm/values/kind.yaml > "$RUNNER_TEMP/rendered.yaml"
           kyverno apply deploy/policies/*.yaml --resource "$RUNNER_TEMP/rendered.yaml"
       - name: The rendered LLM gateway must satisfy every policy
         run: |
-          helm template travelbot deploy/helm/travelbot -n ai-evil-lab \
+          helm template travelbot deploy/helm/travelbot -n ai-agent-quality-lab \
             --set gateway.enabled=true --set gateway.image.tag=ci \
             --set gateway.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > "$RUNNER_TEMP/travelbot-gateway.yaml"
           kyverno apply deploy/policies/*.yaml --resource "$RUNNER_TEMP/travelbot-gateway.yaml"
@@ -163,8 +163,8 @@ jobs:
       - name: Check and test the rules
         working-directory: deploy/observability/alerts
         run: |
-          "$GITHUB_WORKSPACE/promtool" check rules ai-evil-lab.rules.yml
-          "$GITHUB_WORKSPACE/promtool" test rules ai-evil-lab.rules.test.yml
+          "$GITHUB_WORKSPACE/promtool" check rules ai-agent-quality-lab.rules.yml
+          "$GITHUB_WORKSPACE/promtool" test rules ai-agent-quality-lab.rules.test.yml
 
   opentofu:
     name: OpenTofu (fmt, validate, test)
@@ -197,7 +197,7 @@ jobs:
           version: ${{ env.HELM_VERSION }}
 
       - name: Build the application image
-        run: docker build -t ai-evil-lab:local .
+        run: docker build -t ai-agent-quality-lab:local .
 
       - name: Install kind
         uses: helm/kind-action@v1
@@ -215,7 +215,7 @@ jobs:
           kubectl wait --for=condition=Ready nodes --all --timeout=5m
 
       - name: Load the image into the cluster
-        run: kind load docker-image ai-evil-lab:local --name ci
+        run: kind load docker-image ai-agent-quality-lab:local --name ci
 
       - name: Install Kyverno and apply the policies
         run: |
@@ -231,14 +231,14 @@ jobs:
 
       - name: Deploy the application with Helm
         run: |
-          helm upgrade --install ai-evil-lab deploy/helm/ai-evil-lab \
-            --namespace ai-evil-lab -f deploy/helm/values/kind.yaml --wait --timeout 3m
+          helm upgrade --install ai-agent-quality-lab deploy/helm/ai-agent-quality-lab \
+            --namespace ai-agent-quality-lab -f deploy/helm/values/kind.yaml --wait --timeout 3m
 
       - name: Deploy the travel bot and its database
         run: |
           make -C deploy travelbot-deploy
           kubectl -n travelbot-data rollout status statefulset/postgres --timeout 3m
-          kubectl -n ai-evil-lab rollout status deployment/travelbot --timeout 3m
+          kubectl -n ai-agent-quality-lab rollout status deployment/travelbot --timeout 3m
 
       - name: Install logging (VictoriaLogs and Fluent Bit) and Prometheus
         run: |
@@ -281,9 +281,9 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A -o wide || true
-          kubectl -n ai-evil-lab describe pods || true
-          kubectl -n ai-evil-lab logs -l app.kubernetes.io/name=ai-evil-lab --tail=100 || true
+          kubectl -n ai-agent-quality-lab describe pods || true
+          kubectl -n ai-agent-quality-lab logs -l app.kubernetes.io/name=ai-agent-quality-lab --tail=100 || true
           kubectl -n kyverno logs -l app.kubernetes.io/component=admission-controller --tail=100 || true
-          kubectl -n ai-evil-lab get events --sort-by=.lastTimestamp | tail -30 || true
+          kubectl -n ai-agent-quality-lab get events --sort-by=.lastTimestamp | tail -30 || true
           kubectl -n logging get pods || true
           kubectl -n logging logs -l app.kubernetes.io/name=fluent-bit --tail=100 || true

@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: ai-evil-lab-eval
-  namespace: ai-evil-lab
+  name: ai-agent-quality-lab-eval
+  namespace: ai-agent-quality-lab
 spec:
   concurrencyPolicy: Forbid

@@ -1,16 +1,16 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ai-evil-lab.fullname" . }}
+  name: {{ include "ai-agent-quality-lab.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "ai-evil-lab.labels" . | nindent 4 }}
+    {{- include "ai-agent-quality-lab.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   revisionHistoryLimit: 3
   selector:
     matchLabels:
-      {{- include "ai-evil-lab.selectorLabels" . | nindent 6 }}
+      {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 6 }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -19,13 +19,13 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "ai-evil-lab.selectorLabels" . | nindent 8 }}
+        {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 8 }}
       annotations:
         # A changed configuration rolls the pods.
         checksum/config: {{ .Files.Get "config/final-config.json" | sha256sum }}
         {{- toYaml .Values.podAnnotations | nindent 8 }}
     spec:
-      serviceAccountName: {{ include "ai-evil-lab.fullname" . }}
+      serviceAccountName: {{ include "ai-agent-quality-lab.fullname" . }}
       automountServiceAccountToken: false
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
@@ -37,14 +37,14 @@ spec:
                 topologyKey: kubernetes.io/hostname
                 labelSelector:
                   matchLabels:
-                    {{- include "ai-evil-lab.selectorLabels" . | nindent 20 }}
+                    {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 20 }}
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              {{- include "ai-evil-lab.selectorLabels" . | nindent 14 }}
+              {{- include "ai-agent-quality-lab.selectorLabels" . | nindent 14 }}
       containers:
         - name: app
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -61,7 +61,7 @@ spec:
             - name: LOG_LEVEL
               value: {{ .Values.logLevel }}
             - name: CONFIG_FILE
-              value: /etc/ai-evil-lab/final-config.json
+              value: /etc/ai-agent-quality-lab/final-config.json
             # Optional. Without the Secret the admin endpoint stays disabled (404).
             - name: ADMIN_TOKEN
               valueFrom:
@@ -87,7 +87,7 @@ spec:
             periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
           volumeMounts:
             - name: config
-              mountPath: /etc/ai-evil-lab
+              mountPath: /etc/ai-agent-quality-lab
               readOnly: true
             # The root file system is read-only, so the few places the app writes to are volumes.
             - name: reports
@@ -97,7 +97,7 @@ spec:
       volumes:
         - name: config
           configMap:
-            name: {{ include "ai-evil-lab.fullname" . }}-config
+            name: {{ include "ai-agent-quality-lab.fullname" . }}-config
         - name: reports
           emptyDir:
             sizeLimit: 64Mi

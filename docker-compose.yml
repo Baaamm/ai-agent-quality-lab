@@ -1,4 +1,4 @@
-# ai-evil-lab: sample RAG + GraphRAG + MCP agent, its test infrastructure and Langfuse.
+# ai-agent-quality-lab: sample RAG + GraphRAG + MCP agent, its test infrastructure and Langfuse.
 #
 # Start:      docker compose up -d --build
 # Simulate:   docker compose --profile sim run --rm simulate
@@ -166,9 +166,9 @@ services:
       LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:8333
       LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://seaweedfs:8333
       LANGFUSE_INIT_ORG_ID: lab
-      LANGFUSE_INIT_ORG_NAME: AI Evil Lab
+      LANGFUSE_INIT_ORG_NAME: AI Agent Quality Lab
       LANGFUSE_INIT_PROJECT_ID: lab
-      LANGFUSE_INIT_PROJECT_NAME: ai-evil-lab
+      LANGFUSE_INIT_PROJECT_NAME: ai-agent-quality-lab
       LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-lab}
       LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-lab}
       LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@example.com}

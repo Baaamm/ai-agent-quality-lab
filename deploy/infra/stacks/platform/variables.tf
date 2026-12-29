@@ -1,13 +1,13 @@
 variable "cluster_name" {
   description = "Name of the kind cluster created by the cluster stack."
   type        = string
-  default     = "ai-evil-lab"
+  default     = "ai-agent-quality-lab"
 }
 
 variable "kubeconfig_path" {
   description = "Kubeconfig written by the cluster stack."
   type        = string
-  default     = "~/.kube/ai-evil-lab-kind.yaml"
+  default     = "~/.kube/ai-agent-quality-lab-kind.yaml"
 }
 
 variable "chart_versions" {

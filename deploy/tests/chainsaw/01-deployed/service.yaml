@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: ai-evil-lab
-  namespace: ai-evil-lab
+  name: ai-agent-quality-lab
+  namespace: ai-agent-quality-lab
 spec:
   type: ClusterIP

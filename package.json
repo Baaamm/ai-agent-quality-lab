@@ -1,5 +1,5 @@
 {
-  "name": "ai-evil-lab",
+  "name": "ai-agent-quality-lab",
   "version": "0.1.0",
   "description": "Simulation: test, measure and self-improve a RAG + GraphRAG + MCP agent system",
   "scripts": {

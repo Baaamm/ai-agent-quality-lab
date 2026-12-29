@@ -21,6 +21,6 @@ spec:
           namespace: observability
   destination:
     server: https://kubernetes.default.svc
-    namespace: ai-evil-lab
+    namespace: ai-agent-quality-lab
   syncPolicy:
     automated: { prune: true, selfHeal: true }

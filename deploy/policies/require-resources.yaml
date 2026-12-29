@@ -17,7 +17,7 @@ spec:
         any:
           - resources:
               kinds: [Pod]
-              namespaces: [ai-evil-lab, travelbot-gateway]
+              namespaces: [ai-agent-quality-lab, travelbot-gateway]
       validate:
         failureAction: Enforce
         message: "CPU and memory requests and a memory limit are required."
