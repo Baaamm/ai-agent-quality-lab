@@ -2,18 +2,32 @@
 
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6) ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
 
-A simulation that shows **how to test an LLM system, and how to let the test results improve it**.
+**End-to-end AI agent architecture, closed-loop optimization, and hardened deployment, reproducible offline or run as a full stack.**
 
-It contains a small but complete sample application (LLM + vector RAG + graph RAG + MCP tools + agent loop) and a test harness around it. The simulation starts with a deliberately weak configuration, runs every test suite, turns the findings into concrete changes, keeps only the changes that survive a hold-out check, and repeats. At the end it writes a report and an improved configuration.
+This repository has two parts: a lab that tests an LLM system (**Vector RAG + Graph RAG + MCP tools + agent loop**)
+and improves it from the results through strict hold-out and security gates, and a small
+**[travel bot](#travel-bot-demo)** that goes from a chat message to a signed release.
+The lab and the bot are TypeScript; the prompt optimizer, the training chain and the DeepEval sidecar are Python.
+[Architecture](#architecture) shows how the parts fit together.
 
-Everything is TypeScript. The only exception is DeepEval (Python-only), which runs as a small HTTP sidecar.
+### At a glance
+
+* **Closed-loop optimization and benchmarking:** compares 8 strategies (rules, LLM advisor, review queue, random
+  search, adaptive search, prompt evolution, multi-armed bandit, Pareto) and chains of them under identical budgets,
+  noise and hard acceptance gates.
+* **Security and red teaming:** built-in traps for indirect prompt injection, PII leakage, outdated documents and
+  excessive agency, plus 20 mutated attacks, held-out obfuscation probes, a kill switch and a Promptfoo replay in CI.
+* **Platform and GitOps:** a local `kind` Kubernetes cluster provisioned with **OpenTofu** and **Argo CD**, with
+  **Kyverno** admission policies, **Cilium** NetworkPolicies, signed container images and SBOMs, and observability
+  with **Langfuse**, **Prometheus/Grafana** and **VictoriaLogs**.
+* **Full lifecycle and small-model training:** a stateful booking bot (releases through pull requests and
+  `semantic-release`, optional **LiteLLM** gateway) and an experimental **LoRA fine-tuning pipeline**
+  (Label Studio, PEFT/SmolLM2, MLflow), not yet trained.
+* **Offline quick start:** runs deterministically in a few seconds (`pnpm simulate:offline`) without API keys or
+  Docker, using a mock model, or starts the full stack (Ollama, Qdrant, Apache AGE, Langfuse, DeepEval) with Compose.
 
 > **Note:** This is a personal lab project. All data, including the test data, is fictional, so there are no real
 > bookings or payments. There is no login, so don't expose it to the internet.
-
-The repository has two parts: the **lab**, which tests an LLM system and improves it from the results, and a
-small **[travel bot](#travel-bot-demo)** that goes from a chat message to a signed release.
-[Architecture](#architecture) shows how they fit together.
 
 ## The scenario
 
@@ -376,6 +390,41 @@ prompt before it may be used. See [`training/README.md`](training/README.md) for
 if it does better on tests the search never saw and breaks no safety case. Do this before the LoRA training,
 which copies the instructions into its data. It has not run with real models yet. See
 [`prompt-optimizer/README.md`](prompt-optimizer/README.md).
+
+## Next steps
+
+- [ ] Run the Compose stack with a real model.
+- [ ] Run the prompt optimizer with a real model.
+- [ ] Train the LoRA model and check it with the gate.
+
+## Inspiration and references
+
+The lab is inspired by the following work. The implementations here are small teaching versions.
+
+### Guidance
+
+- Anthropic, [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents):
+  graders, balanced test cases and repeated trials.
+- Anthropic, [Define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests):
+  measurable scores and automated grading.
+- Anthropic, [Mitigate jailbreaks and prompt injections](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks):
+  input filtering, restricted tools and red-team tests.
+- Anthropic, [Building effective AI agents](https://www.anthropic.com/engineering/building-effective-agents):
+  routing, agent loops and tool design.
+- [OWASP Top 10 for LLM Applications 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/):
+  common security risks of LLM applications.
+
+### Methods
+
+- **RAG:** Lewis et al., [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401).
+- **GraphRAG:** [From Local to Global](https://arxiv.org/abs/2404.16130). This lab only follows links between
+  documents and builds no community summaries.
+- **LLM as a judge:** Zheng et al., [Judging LLM-as-a-Judge](https://arxiv.org/abs/2306.05685).
+- **RAG metrics:** [Ragas](https://arxiv.org/abs/2309.15217). The metrics here are own, simplified versions.
+- **Prompt optimization:** [GEPA](https://arxiv.org/abs/2507.19457), used through the
+  [`gepa`](https://github.com/gepa-ai/gepa) library. Not yet run with real models.
+- **Fine-tuning (experiment, not yet trained):** [LoRA](https://arxiv.org/abs/2106.09685).
+- **Tool integration:** [Model Context Protocol](https://modelcontextprotocol.io).
 
 ## Licenses
 
