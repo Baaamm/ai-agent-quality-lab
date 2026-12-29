@@ -236,8 +236,10 @@ The larger ones are written up with context and costs in [`docs/adr`](docs/adr/R
 
 - **Answer format.** The model answers `{"intent":"rules"}`, the same JSON the bot already requests from Ollama
   with a schema. Training on a bare word would not match the constrained answer.
-- **Same prompt everywhere.** The system prompt comes from `src/travelbot/understand.ts` and is copied into every
-  training line, so training and use cannot drift apart.
+- **Same prompt everywhere.** The system prompt is `ollamaInstructions` from `data/travelbot/config.json` plus the
+  fixed safety sentence in `src/travelbot/prompt.ts`. It is copied into every training line, so training and use
+  cannot drift apart. Change the instructions first (see [`prompt-optimizer`](../prompt-optimizer/README.md)),
+  then build the data and train.
 - **Plain `Trainer` and PEFT instead of TRL.** Fewer moving parts, and the trainer APIs of TRL change often.
   The loss mask is 20 lines in `python/common.py` and has tests.
 - **LoRA, not full fine-tuning or QLoRA.** The model is small, memory is not the problem. QLoRA needs a GPU and adds a setup.

@@ -97,9 +97,10 @@ describe("decideGate", () => {
 
 describe("buildFewShotSystem", () => {
   it("adds the same examples every time", () => {
-    const prompt = buildFewShotSystem(testSet, 1);
+    const system = "Classify the message of a customer.";
+    const prompt = buildFewShotSystem(system, testSet, 1);
     expect(prompt).toContain("Classify the message");
     expect(prompt).toContain('-> {"intent":"search"}');
-    expect(prompt).toBe(buildFewShotSystem(testSet, 1));
+    expect(prompt).toBe(buildFewShotSystem(system, testSet, 1));
   });
 });

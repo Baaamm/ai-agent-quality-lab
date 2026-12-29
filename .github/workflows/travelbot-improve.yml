@@ -3,6 +3,21 @@ name: travelbot-improve
 # Manual start. Proposes a better config as a pull request; nothing is merged or rolled out by itself.
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to improve
+        type: choice
+        options: [keywords, prompt]
+        default: keywords
+      model:
+        description: "prompt: Ollama model that the bot uses"
+        default: smollm2:360m
+      writer_model:
+        description: "prompt: Groq model that rewrites the prompt"
+        default: openai/gpt-oss-120b
+      max_calls:
+        description: "prompt: questions the bot model may answer, limits the run time"
+        default: "1500"
 
 permissions:
   contents: read
@@ -11,13 +26,13 @@ concurrency:
   group: travelbot-improve
   cancel-in-progress: false
 
+# The two jobs that run the optimizers can only read. A third job with write access takes nothing
+# but the changed config from them.
 jobs:
-  propose:
+  keywords:
+    if: inputs.what == 'keywords'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write # push the proposal branch
-      pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -29,10 +44,89 @@ jobs:
       - run: pnpm travelbot optimize --apply
       # A pull request opened with the workflow token does not start CI, so check the change here.
       - run: pnpm lint && pnpm typecheck && pnpm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proposal
+          path: |
+            data/travelbot/config.json
+            reports/travelbot-proposal.json
+
+  prompt:
+    if: inputs.what == 'prompt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # the model runs on the CPU of the runner
+    services:
+      ollama:
+        image: ollama/ollama:0.40.23
+        ports: ["11434:11434"]
+        options: >-
+          --health-cmd "ollama list" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pnpm install --frozen-lockfile
+      - run: pip install -r prompt-optimizer/requirements.txt
+      - name: Load the bot model
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          jq -n --arg model "$MODEL" '{model: $model, stream: false}' |
+            curl -fsS http://127.0.0.1:11434/api/pull -d @-
+      - name: Search better instructions
+        env:
+          OLLAMA_MODEL: ${{ inputs.model }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MAX_CALLS: ${{ inputs.max_calls }}
+          WRITER_MODEL: ${{ inputs.writer_model }}
+        run: >-
+          python prompt-optimizer/optimize_prompt.py
+          --max-calls "$MAX_CALLS" --writer-model "$WRITER_MODEL"
+      - name: Check the candidate on the end test
+        env:
+          OLLAMA_MODEL: ${{ inputs.model }}
+        run: |
+          pnpm prompt check reports/prompt-candidate.json --apply
+          {
+            echo '~~~~json'
+            cat reports/prompt-proposal.json
+            echo '~~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - run: pnpm lint && pnpm typecheck && pnpm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proposal
+          path: |
+            data/travelbot/config.json
+            reports/prompt-proposal.json
+
+  open-pr:
+    needs: [keywords, prompt]
+    if: >-
+      !cancelled() && contains(needs.*.result, 'success') && !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the proposal branch
+      pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposal
+          path: ${{ runner.temp }}/proposal
       - name: Open a pull request
         env:
           GH_TOKEN: ${{ github.token }}
+          PROPOSAL: ${{ runner.temp }}/proposal
         run: |
+          cp "$PROPOSAL/data/travelbot/config.json" data/travelbot/config.json
           git diff --quiet -- data/travelbot/config.json && { echo "no accepted change"; exit 0; }
           branch="travelbot/proposal-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
@@ -41,9 +135,9 @@ jobs:
           git commit -m "fix(travelbot): config proposal from the optimizer" data/travelbot/config.json
           git push origin "$branch"
           {
-            echo "Proposed by the optimizer. Review the words before merging."
-            echo '```json'
-            jq 'del(.config)' reports/travelbot-proposal.json
-            echo '```'
+            echo "Proposed by the optimizer. Review the change before merging."
+            echo '~~~~json'
+            jq 'del(.config)' "$PROPOSAL"/reports/*.json
+            echo '~~~~'
           } > /tmp/body.md
           gh pr create --title "fix(travelbot): config proposal" --body-file /tmp/body.md --head "$branch"

@@ -1,0 +1,3 @@
+# The optimizer needs no torch and no GPU. The local model runs in Ollama.
+gepa==0.1.4
+pytest>=8

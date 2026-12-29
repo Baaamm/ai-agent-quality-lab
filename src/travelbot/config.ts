@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import {
+  DEFAULT_INSTRUCTIONS,
+  MAX_INSTRUCTIONS_LENGTH,
+  MIN_INSTRUCTIONS_LENGTH,
+} from "./prompt.js";
 
 const keywords = z.array(z.string().min(2).max(40)).max(60);
 
-/** Everything the optimizer is allowed to change lives here: words and retrieval settings. */
+/** Everything an optimizer is allowed to change lives here: words, instructions, retrieval. */
 export const BotConfigSchema = z.strictObject({
   model: z.strictObject({
     provider: z.enum(["rules", "ollama", "groq"]),
@@ -12,6 +17,12 @@ export const BotConfigSchema = z.strictObject({
   }),
   intents: z.strictObject({ search: keywords, rules: keywords, book: keywords }),
   retrieval: z.strictObject({ topK: z.number().int().min(1).max(5) }),
+  /** What the Ollama model is told about the intents. Groq keeps the built-in text. */
+  ollamaInstructions: z
+    .string()
+    .min(MIN_INSTRUCTIONS_LENGTH)
+    .max(MAX_INSTRUCTIONS_LENGTH)
+    .default(DEFAULT_INSTRUCTIONS),
 });
 
 export type BotConfig = z.infer<typeof BotConfigSchema>;

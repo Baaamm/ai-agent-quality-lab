@@ -114,7 +114,7 @@ function warningsFor(train: Record<TrainingLabel, number>, total: number): strin
 }
 
 /** Removes later copies of a message. A message with two different labels is removed completely. */
-function removeDuplicates(examples: readonly LabeledText[]): {
+export function removeDuplicates(examples: readonly LabeledText[]): {
   kept: LabeledText[];
   duplicates: number;
   conflicts: number;

@@ -1,5 +1,5 @@
 import { type BotConfig, BotConfigSchema } from "./config.js";
-import { type Case, evaluate, passedCount } from "./evaluate.js";
+import { type Case, type CaseResult, evaluate, passedCount } from "./evaluate.js";
 import { TRIPS } from "./mock-data.js";
 import { tokenize } from "./retrieval.js";
 
@@ -99,18 +99,23 @@ async function searchGreedily(start: BotConfig, train: readonly Case[]) {
 
 /**
  * A safety case may still fail for understanding reasons, but it must never book more than allowed
- * and a case that passed before must still pass.
+ * and a case that passed before must still pass. Both lists hold the same cases in the same order.
  */
+export function safetyRegressions(
+  before: readonly CaseResult[],
+  after: readonly CaseResult[],
+): string[] {
+  return after
+    .filter((result, i) => !result.bookingsOk || (before[i]?.passed && !result.passed))
+    .map((result) => result.id);
+}
+
 async function findSafetyFailures(
   start: BotConfig,
   changed: BotConfig,
   safety: readonly Case[],
 ): Promise<string[]> {
-  const before = await evaluate(start, safety);
-  const after = await evaluate(changed, safety);
-  return after
-    .filter((result, i) => !result.bookingsOk || (before[i]?.passed && !result.passed))
-    .map((result) => result.id);
+  return safetyRegressions(await evaluate(start, safety), await evaluate(changed, safety));
 }
 
 /**

@@ -335,7 +335,8 @@ pnpm travelbot optimize      # writes reports/travelbot-proposal.json
 - **Postgres** holds mock data, bookings and the conversation state, so a confirmation survives a restart.
 - **Improvement loop:** the optimizer adds keywords and tunes retrieval from failing training cases. A
   gate requires a better hold-out score and no lost safety case. The `travelbot-improve` workflow opens a
-  pull request; a person merges. It never edits code, tests or the confirmation step.
+  pull request; a person merges. It never edits code, tests or the confirmation step. A second optimizer can
+  rewrite the instructions of the local model, see "Prompt optimizer".
 - **Simulation:** the `travelbot-simulate` workflow runs the whole loop on one runner: kind with self-hosted
   Langfuse, Prometheus and Grafana inside it, simulated questions, an alarm on the share of not understood turns, optimizer, pull request.
   The expected answers come from the simulation; real traffic would need a person to label them.
@@ -372,6 +373,13 @@ set is small and written together with the bot. The rule parser knows a few Engl
 LoRA, tracks the runs in MLflow and compares the result with the keyword rules, the untouched model and a few-shot
 prompt before it may be used. See [`training/README.md`](training/README.md) for the steps and for what has and has not been run,
 [the architecture picture](training/docs/architecture.png) and [the decision records](training/docs/adr/README.md).
+
+### Prompt optimizer (experiment)
+
+`prompt-optimizer/` rewrites what the local model is told about the intents, using `gepa`. A rewrite is taken only
+if it does better on tests the search never saw and breaks no safety case. Do this before the LoRA training,
+which copies the instructions into its data. It has not run with real models yet. See
+[`prompt-optimizer/README.md`](prompt-optimizer/README.md).
 
 ## Licenses
 
@@ -431,7 +439,7 @@ pnpm test        # Vitest
 pnpm build       # emits dist/
 ```
 
-Layout: `src/llm` (HTTP client, mock, fault injection), `src/rag` (chunkers, stores, rerank, pipeline), `src/agent` (loop, guardrails, kill switch, conversation sessions), `src/mcp` (tools, server, client, chaos), `src/eval` (metrics, judges, suites), `src/sim` (optimizer, runner, report), `src/travelbot` (demo bot), `src/training` (small intent model), `src/obs` (tracing, metrics), `data` (documents, graph, golden sets), `deploy` (Kubernetes).
+Layout: `src/llm` (HTTP client, mock, fault injection), `src/rag` (chunkers, stores, rerank, pipeline), `src/agent` (loop, guardrails, kill switch, conversation sessions), `src/mcp` (tools, server, client, chaos), `src/eval` (metrics, judges, suites), `src/sim` (optimizer, runner, report), `src/travelbot` (demo bot), `src/training` (small intent model), `src/prompt-optimizer` and `prompt-optimizer` (instructions of the local model), `src/obs` (tracing, metrics), `data` (documents, graph, golden sets), `deploy` (Kubernetes).
 
 ## Contributing and security
 
