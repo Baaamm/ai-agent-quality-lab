@@ -11,8 +11,10 @@ export type { Proposal } from "./rules/types.js";
 
 export type Area = "stability" | "security" | "agent" | "retrieval" | "quality" | "ops" | "golden";
 
-/** Rounds work through one area at a time, in this order, so each round can be attributed. */
-/** Stability first: sampling noise makes every later measurement unreliable. */
+/**
+ * Rounds work through one area at a time, in this order, so each round can be attributed.
+ * Stability comes first: sampling noise makes every later measurement unreliable.
+ */
 export const AREA_ORDER: Area[] = [
   "stability",
   "security",

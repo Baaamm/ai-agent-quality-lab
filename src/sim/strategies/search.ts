@@ -3,6 +3,16 @@ import { keyOf, tryAccept } from "./common.js";
 import type { Env, State } from "./env.js";
 import { type Dim, SPACE, turn } from "./search-space.js";
 
+const CANDIDATE_ATTEMPTS = 60;
+/** Chance to turn one knob, and to turn at most two. Otherwise three are turned. */
+const ONE_KNOB = 0.6;
+const UP_TO_TWO_KNOBS = 0.9;
+/** How fast the adaptive search learns, and the limits of a knob's weight. */
+const WEIGHT_GROWTH = 1.6;
+const WEIGHT_DECAY = 0.92;
+const MAX_WEIGHT = 8;
+const MIN_WEIGHT = 0.25;
+
 type Candidate = {
   config: State["best"]["config"];
   golden: State["best"]["golden"];
@@ -22,7 +32,7 @@ interface Search {
 /** Picks one to three different knobs, by weight. */
 function drawDims({ env: { rng }, weights }: Search): number[] {
   const roll = rng.next();
-  const count = roll < 0.6 ? 1 : roll < 0.9 ? 2 : 3;
+  const count = roll < ONE_KNOB ? 1 : roll < UP_TO_TWO_KNOBS ? 2 : 3;
   const pool = weights.map((weight, index) => ({ weight, index }));
   const picked: number[] = [];
   while (picked.length < count && pool.length > 0) {
@@ -58,7 +68,7 @@ function turnKnobs({ env, state }: Search, dims: number[]): Candidate {
 
 /** A changed configuration that has not been tried yet. */
 function newCandidate(search: Search): Candidate | undefined {
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < CANDIDATE_ATTEMPTS; attempt++) {
     const candidate = turnKnobs(search, drawDims(search));
     if (candidate.dims.length === 0) {
       continue;
@@ -76,7 +86,9 @@ function newCandidate(search: Search): Candidate | undefined {
 function learn({ weights }: Search, dims: number[], helped: boolean): void {
   for (const index of dims) {
     const weight = weights[index] as number;
-    weights[index] = helped ? Math.min(8, weight * 1.6) : Math.max(0.25, weight * 0.92);
+    weights[index] = helped
+      ? Math.min(MAX_WEIGHT, weight * WEIGHT_GROWTH)
+      : Math.max(MIN_WEIGHT, weight * WEIGHT_DECAY);
   }
 }
 

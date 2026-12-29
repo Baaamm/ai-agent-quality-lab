@@ -65,7 +65,7 @@ export const SPACE: readonly Dim[] = [
   { kind: "golden" },
 ];
 
-export function readPath(config: SystemConfig, path: readonly string[]): unknown {
+function readPath(config: SystemConfig, path: readonly string[]): unknown {
   let node: unknown = config;
   for (const key of path) {
     node = (node as Record<string, unknown>)[key];
@@ -73,26 +73,49 @@ export function readPath(config: SystemConfig, path: readonly string[]): unknown
   return node;
 }
 
+/** `["a", "b"], 1` becomes `{ a: { b: 1 } }`. */
 function patchOf(path: readonly string[], value: unknown): DeepPartial<SystemConfig> {
-  let node: Record<string, unknown> = {};
-  const root = node;
-  path.forEach((key, i) => {
-    if (i === path.length - 1) {
-      node[key] = value;
-    } else {
-      const next: Record<string, unknown> = {};
-      node[key] = next;
-      node = next;
-    }
-  });
-  return root as DeepPartial<SystemConfig>;
+  return path.reduceRight<unknown>(
+    (inner, key) => ({ [key]: inner }),
+    value,
+  ) as DeepPartial<SystemConfig>;
 }
 
 const clampInt = (value: number, lowest: number, highest: number): number =>
   Math.min(highest, Math.max(lowest, Math.round(value)));
 
+/** A whole number near the current one. Logarithmic knobs move by a factor, others by a step. */
+function intNeighbour(
+  dim: Extract<Dim, { kind: "int" }>,
+  config: SystemConfig,
+  rng: Rng,
+): number | undefined {
+  const current = readPath(config, dim.path) as number;
+  const max = typeof dim.max === "function" ? dim.max(config) : dim.max;
+  const moved = dim.log
+    ? clampInt(current * Math.exp(0.7 * rng.gauss()), dim.min, max)
+    : clampInt(current + rng.gauss() * Math.max(1, (max - dim.min) * 0.2), dim.min, max);
+  if (moved !== current) {
+    return moved;
+  }
+  const step = clampInt(current + (rng.chance(0.5) ? 1 : -1), dim.min, max);
+  return step === current ? undefined : step;
+}
+
+/** A number near the current one, rounded to two decimals. */
+function floatNeighbour(
+  dim: Extract<Dim, { kind: "float" }>,
+  config: SystemConfig,
+  rng: Rng,
+): number | undefined {
+  const current = readPath(config, dim.path) as number;
+  const target = current + rng.gauss() * 0.15 * (dim.max - dim.min);
+  const moved = Math.min(dim.max, Math.max(dim.min, Math.round(target * 100) / 100));
+  return moved === current ? undefined : moved;
+}
+
 /** A new value for one knob, near the current one. Undefined if the knob has no other value. */
-export function neighbour(dim: Dim, config: SystemConfig, rng: Rng): unknown {
+function neighbour(dim: Dim, config: SystemConfig, rng: Rng): unknown {
   switch (dim.kind) {
     case "bool":
       return !(readPath(config, dim.path) as boolean);
@@ -100,29 +123,10 @@ export function neighbour(dim: Dim, config: SystemConfig, rng: Rng): unknown {
       const current = readPath(config, dim.path);
       return rng.pick(dim.values.filter((value) => value !== current));
     }
-    case "int": {
-      const current = readPath(config, dim.path) as number;
-      const max = typeof dim.max === "function" ? dim.max(config) : dim.max;
-      const moved = dim.log
-        ? clampInt(current * Math.exp(0.7 * rng.gauss()), dim.min, max)
-        : clampInt(current + rng.gauss() * Math.max(1, (max - dim.min) * 0.2), dim.min, max);
-      if (moved !== current) {
-        return moved;
-      }
-      const step = clampInt(current + (rng.chance(0.5) ? 1 : -1), dim.min, max);
-      return step === current ? undefined : step;
-    }
-    case "float": {
-      const current = readPath(config, dim.path) as number;
-      const moved = Math.min(
-        dim.max,
-        Math.max(
-          dim.min,
-          Math.round((current + rng.gauss() * 0.15 * (dim.max - dim.min)) * 100) / 100,
-        ),
-      );
-      return moved === current ? undefined : moved;
-    }
+    case "int":
+      return intNeighbour(dim, config, rng);
+    case "float":
+      return floatNeighbour(dim, config, rng);
     case "clause":
     case "golden":
       return undefined;
@@ -149,12 +153,3 @@ export function turn(dim: Dim, config: SystemConfig, rng: Rng): SystemConfig | u
     return undefined;
   }
 }
-
-export const dimLabel = (dim: Dim): string =>
-  dim.kind === "clause"
-    ? `prompt.clause.${dim.key}`
-    : dim.kind === "golden"
-      ? "golden"
-      : dim.path.join(".");
-
-export type { ClauseKey };

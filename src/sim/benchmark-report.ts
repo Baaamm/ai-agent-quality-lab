@@ -8,7 +8,7 @@ export interface BenchmarkMeta {
 const pct = (value: number, digits = 1): string => `${(value * 100).toFixed(digits)}%`;
 const plusMinus = (stat: Stat): string =>
   stat.sd > 0 ? `${pct(stat.mean)} ± ${(stat.sd * 100).toFixed(1)}` : pct(stat.mean);
-const num = (stat: Stat): string =>
+const decimal = (stat: Stat): string =>
   stat.sd > 0 ? `${stat.mean.toFixed(1)} ± ${stat.sd.toFixed(1)}` : stat.mean.toFixed(1);
 const signed = (stat: Stat): string =>
   `${stat.mean >= 0 ? "+" : ""}${(stat.mean * 100).toFixed(1)}${stat.sd > 0 ? ` ± ${(stat.sd * 100).toFixed(1)}` : ""}`;
@@ -71,15 +71,37 @@ const CAVEATS = [
   "**The unit is an evaluation.** One evaluation is one pass of all suites. Live, that costs model calls and judge calls, and strategies that are cheap offline can be expensive there.",
 ];
 
+/** Evaluations until the target, and in how many runs it was reached if not in all. */
+function toTargetCell({ toTarget, reachedTarget, runs }: Aggregate): string {
+  if (toTarget === null) {
+    return "never";
+  }
+  const reachedIn = reachedTarget < runs ? ` (${reachedTarget}/${runs})` : "";
+  return `${toTarget.toFixed(1)}${reachedIn}`;
+}
+
+const COLUMNS: Array<[heading: string, cell: (entry: Aggregate) => string]> = [
+  ["Strategy", (entry) => entry.strategy],
+  ["Final score", (entry) => plusMinus(entry.overall)],
+  ["Hold-out correctness", (entry) => plusMinus(entry.holdoutCorrectness)],
+  ["Security", (entry) => plusMinus(entry.security)],
+  ["Red team", (entry) => plusMinus(entry.redteam)],
+  ["Evaluations", (entry) => decimal(entry.evaluations)],
+  ["Area under curve", (entry) => pct(entry.auc)],
+  ["To target", toTargetCell],
+  ["Optimism (points)", (entry) => signed(entry.optimism)],
+  ["Accepted changes", (entry) => decimal(entry.accepted)],
+  ["Open serious findings", (entry) => decimal(entry.openSerious)],
+];
+
+const markdownRow = (cells: string[]): string => `| ${cells.join(" | ")} |`;
+
 function summaryTable(rows: Aggregate[]): string {
-  const head =
-    "| Strategy | Final score | Hold-out correctness | Security | Red team | Evaluations | Area under curve | To target | Optimism (points) | Accepted changes | Open serious findings |\n" +
-    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
-  const lines = rows.map(
-    (entry) =>
-      `| ${entry.strategy} | ${plusMinus(entry.overall)} | ${plusMinus(entry.holdoutCorrectness)} | ${plusMinus(entry.security)} | ${plusMinus(entry.redteam)} | ${num(entry.evaluations)} | ${pct(entry.auc)} | ${entry.toTarget === null ? "never" : `${entry.toTarget.toFixed(1)}${entry.reachedTarget < entry.runs ? ` (${entry.reachedTarget}/${entry.runs})` : ""}`} | ${signed(entry.optimism)} | ${num(entry.accepted)} | ${num(entry.openSerious)} |`,
-  );
-  return head + lines.join("\n");
+  return [
+    markdownRow(COLUMNS.map(([heading]) => heading)),
+    `|---|${"---:|".repeat(COLUMNS.length - 1)}`,
+    ...rows.map((entry) => markdownRow(COLUMNS.map(([, cell]) => cell(entry)))),
+  ].join("\n");
 }
 
 function checkpoints(result: BenchmarkResult, noise: number): string {
@@ -153,43 +175,69 @@ const COLORS = [
 const esc = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function chart(result: BenchmarkResult, noise: number): string {
-  const curves = result.curves.filter((curve) => curve.noise === noise);
-  const width = 920;
-  const height = 360;
-  const margin = { l: 56, r: 16, t: 14, b: 38 };
+const CHART = { width: 920, height: 360, left: 56, right: 16, top: 14, bottom: 38 };
+
+/** Maps an evaluation count and a score to a point of the chart. */
+interface Scale {
+  budget: number;
+  lowest: number;
+  highest: number;
+  toX(evaluation: number): number;
+  toY(score: number): number;
+}
+
+/** The score axis is cut to the range that the curves use, in steps of five points. */
+function scaleFor(result: BenchmarkResult, curves: BenchmarkResult["curves"]): Scale {
+  const { width, height, left, right, top, bottom } = CHART;
   const budget = result.options.budget;
-  const all = curves.flatMap((curve) => curve.values);
-  const lowest = Math.floor(Math.min(...all, result.baseline.overall) * 20) / 20;
-  const highest = Math.min(1, Math.ceil(Math.max(...all) * 20) / 20);
-  const toX = (evaluation: number): number =>
-    margin.l + (evaluation / budget) * (width - margin.l - margin.r);
-  const toY = (score: number): number =>
-    margin.t + (1 - (score - lowest) / (highest - lowest || 1)) * (height - margin.t - margin.b);
-  const grid: string[] = [];
+  const scores = curves.flatMap((curve) => curve.values);
+  const lowest = Math.floor(Math.min(...scores, result.baseline.overall) * 20) / 20;
+  const highest = Math.min(1, Math.ceil(Math.max(...scores) * 20) / 20);
+  return {
+    budget,
+    lowest,
+    highest,
+    toX: (evaluation) => left + (evaluation / budget) * (width - left - right),
+    toY: (score) =>
+      top + (1 - (score - lowest) / (highest - lowest || 1)) * (height - top - bottom),
+  };
+}
+
+function chartGrid({ budget, lowest, highest, toX, toY }: Scale): string {
+  const { width, height, left, right } = CHART;
+  const parts: string[] = [];
   for (let level = lowest; level <= highest + 1e-9; level += 0.05) {
-    grid.push(
-      `<line x1="${margin.l}" x2="${width - margin.r}" y1="${toY(level)}" y2="${toY(level)}" stroke="#e5e7eb"/><text x="${margin.l - 8}" y="${toY(level) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${Math.round(level * 100)}%</text>`,
+    parts.push(
+      `<line x1="${left}" x2="${width - right}" y1="${toY(level)}" y2="${toY(level)}" stroke="#e5e7eb"/><text x="${left - 8}" y="${toY(level) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${Math.round(level * 100)}%</text>`,
     );
   }
   for (let tick = 0; tick <= budget; tick += Math.max(1, Math.round(budget / 8))) {
-    grid.push(
+    parts.push(
       `<text x="${toX(tick)}" y="${height - 14}" text-anchor="middle" font-size="11" fill="#6b7280">${tick}</text>`,
     );
   }
-  const lines = curves.map((curve, i) => {
-    const pts = curve.values
-      .map((score, evaluation) => `${toX(evaluation).toFixed(1)},${toY(score).toFixed(1)}`)
-      .join(" ");
-    return `<polyline points="${pts}" fill="none" stroke="${COLORS[i % COLORS.length]}" stroke-width="2.2" stroke-linejoin="round"/>`;
-  });
-  const legend = curves
-    .map(
-      (curve, i) =>
-        `<span style="display:inline-flex;align-items:center;margin:2px 14px 2px 0"><i style="display:inline-block;width:14px;height:3px;background:${COLORS[i % COLORS.length]};margin-right:6px"></i>${esc(curve.strategy)}</span>`,
-    )
-    .join("");
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Score by evaluations used">${grid.join("")}${lines.join("")}<text x="${(width + margin.l) / 2}" y="${height - 1}" text-anchor="middle" font-size="12" fill="#374151">evaluations used</text></svg><div style="font-size:13px;margin-top:6px">${legend}</div>`;
+  return parts.join("");
+}
+
+const colorOf = (index: number) => COLORS[index % COLORS.length];
+
+function chartLine(values: number[], index: number, { toX, toY }: Scale): string {
+  const points = values
+    .map((score, evaluation) => `${toX(evaluation).toFixed(1)},${toY(score).toFixed(1)}`)
+    .join(" ");
+  return `<polyline points="${points}" fill="none" stroke="${colorOf(index)}" stroke-width="2.2" stroke-linejoin="round"/>`;
+}
+
+const legendEntry = (strategy: string, index: number): string =>
+  `<span style="display:inline-flex;align-items:center;margin:2px 14px 2px 0"><i style="display:inline-block;width:14px;height:3px;background:${colorOf(index)};margin-right:6px"></i>${esc(strategy)}</span>`;
+
+function chart(result: BenchmarkResult, noise: number): string {
+  const { width, height, left } = CHART;
+  const curves = result.curves.filter((curve) => curve.noise === noise);
+  const scale = scaleFor(result, curves);
+  const lines = curves.map((curve, index) => chartLine(curve.values, index, scale)).join("");
+  const legend = curves.map((curve, index) => legendEntry(curve.strategy, index)).join("");
+  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Score by evaluations used">${chartGrid(scale)}${lines}<text x="${(width + left) / 2}" y="${height - 1}" text-anchor="middle" font-size="12" fill="#374151">evaluations used</text></svg><div style="font-size:13px;margin-top:6px">${legend}</div>`;
 }
 
 const mdToHtml = (text: string): string =>
@@ -218,20 +266,26 @@ function htmlTable(markdown: string): string {
   return `<table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
 }
 
-export function renderBenchmarkHtml(result: BenchmarkResult, meta: BenchmarkMeta): string {
-  const options = result.options;
-  const sections = options.noise.map((noise) => {
-    const rows = ranked(result, noise);
-    return `<section><h2>${esc(noiseLabel(noise))}</h2><ul>${highlights(rows, options.target)
-      .map((line) => `<li>${mdToHtml(line)}</li>`)
-      .join(
-        "",
-      )}</ul>${htmlTable(summaryTable(rows))}<h3>True overall score by evaluations used</h3>${chart(result, noise)}</section>`;
-  });
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Strategy benchmark</title><style>
+const PAGE_STYLE = `
 body{font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#111827}
 h1{font-size:1.6rem}h2{margin-top:2.2rem;border-bottom:1px solid #e5e7eb;padding-bottom:.3rem}h3{font-size:1rem;margin-top:1.4rem}
 table{border-collapse:collapse;width:100%;font-size:13px;margin:.8rem 0;display:block;overflow-x:auto}th,td{border:1px solid #e5e7eb;padding:5px 8px;white-space:nowrap}
 th{background:#f3f4f6;text-align:left}td.n{text-align:right}code{background:#f3f4f6;padding:1px 4px;border-radius:3px}
-</style></head><body><h1>Strategy benchmark</h1><p>Run: ${esc(meta.startedAt)} · mode: ${esc(meta.mode)} · budget: ${options.budget} evaluations per run · seeds: ${options.seeds} · noise levels: ${options.noise.join(", ")}</p><p>Every strategy starts from the same weak baseline (overall score ${pct(result.baseline.overall)}, security ${pct(result.baseline.security)}) and may use the same number of evaluations. All changes pass the same acceptance gate. Scores are the true scores of the final configuration, measured again without noise.</p>${sections.join("")}<h2>How to read this</h2><ul>${CAVEATS.map((caveat) => `<li>${mdToHtml(caveat)}</li>`).join("")}</ul></body></html>`;
+`;
+
+const listItems = (lines: string[]): string =>
+  lines.map((line) => `<li>${mdToHtml(line)}</li>`).join("");
+
+/** Everything about one noise level. */
+function noiseSection(result: BenchmarkResult, noise: number): string {
+  const rows = ranked(result, noise);
+  const bullets = listItems(highlights(rows, result.options.target));
+  const table = htmlTable(summaryTable(rows));
+  return `<section><h2>${esc(noiseLabel(noise))}</h2><ul>${bullets}</ul>${table}<h3>True overall score by evaluations used</h3>${chart(result, noise)}</section>`;
+}
+
+export function renderBenchmarkHtml(result: BenchmarkResult, meta: BenchmarkMeta): string {
+  const { options, baseline } = result;
+  const sections = options.noise.map((noise) => noiseSection(result, noise)).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Strategy benchmark</title><style>${PAGE_STYLE}</style></head><body><h1>Strategy benchmark</h1><p>Run: ${esc(meta.startedAt)} · mode: ${esc(meta.mode)} · budget: ${options.budget} evaluations per run · seeds: ${options.seeds} · noise levels: ${options.noise.join(", ")}</p><p>Every strategy starts from the same weak baseline (overall score ${pct(baseline.overall)}, security ${pct(baseline.security)}) and may use the same number of evaluations. All changes pass the same acceptance gate. Scores are the true scores of the final configuration, measured again without noise.</p>${sections}<h2>How to read this</h2><ul>${listItems(CAVEATS)}</ul></body></html>`;
 }
