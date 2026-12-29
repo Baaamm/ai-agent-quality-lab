@@ -2,7 +2,8 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { loadConfig } from "../travelbot/config.js";
 import { CasesSchema } from "../travelbot/evaluate.js";
-import { classifyWithOllama, SYSTEM } from "../travelbot/understand.js";
+import { systemPrompt } from "../travelbot/prompt.js";
+import { classifyWithOllama } from "../travelbot/understand.js";
 import {
   agreement,
   buildFewShotSystem,
@@ -32,6 +33,9 @@ import { modelVoter, rulesVoter } from "./voters.js";
 
 const OLLAMA_URL = process.env.OLLAMA_BASE_URL ?? "http://localhost:11434";
 
+/** Training, evaluation and the bot read the same instructions from the committed config. */
+const botPrompt = (): string => systemPrompt(loadConfig().ollamaInstructions);
+
 function labelStudio(): LabelStudioClient {
   return new LabelStudioClient({
     baseUrl: process.env.LABEL_STUDIO_URL ?? "http://127.0.0.1:8080",
@@ -50,7 +54,9 @@ async function label(options: { model: string | undefined }): Promise<void> {
   const questions = readJson(PATHS.questions, QuestionsSchema);
   const voters = {
     rules: rulesVoter(loadConfig()),
-    ...(options.model ? { model: modelVoter({ baseUrl: OLLAMA_URL, model: options.model }) } : {}),
+    ...(options.model
+      ? { model: modelVoter({ baseUrl: OLLAMA_URL, model: options.model, system: botPrompt() }) }
+      : {}),
   };
   const proposals = await proposeLabels(questions, voters);
   writeJson(PATHS.proposals, proposals);
@@ -83,6 +89,7 @@ function buildData(options: {
   seed: number;
 }): void {
   const testSet = readTestSet();
+  const system = botPrompt();
   const { split, report } = buildDataset({
     proposals: readJson(PATHS.proposals, ProposalsSchema),
     reviewed: readReviewed(PATHS.reviewed),
@@ -91,15 +98,15 @@ function buildData(options: {
   });
   writeJsonl(
     PATHS.train,
-    split.train.map((example) => toChatExample(SYSTEM, example)),
+    split.train.map((example) => toChatExample(system, example)),
   );
   writeJsonl(
     PATHS.validation,
-    split.validation.map((example) => toChatExample(SYSTEM, example)),
+    split.validation.map((example) => toChatExample(system, example)),
   );
   writeJsonl(
     PATHS.test,
-    testSet.map((example) => toChatExample(SYSTEM, example)),
+    testSet.map((example) => toChatExample(system, example)),
   );
   writeJson(PATHS.dataReport, report);
   console.log(JSON.stringify(report, null, 2));
@@ -108,11 +115,10 @@ function buildData(options: {
   }
 }
 
-function ollamaContender(name: string, model: string, system?: string): Contender {
+function ollamaContender(name: string, model: string, system = botPrompt()): Contender {
   return {
     name,
-    classify: (text) =>
-      classifyWithOllama({ baseUrl: OLLAMA_URL, model, ...(system ? { system } : {}) }, text),
+    classify: (text) => classifyWithOllama({ baseUrl: OLLAMA_URL, model, system }, text),
   };
 }
 
@@ -152,7 +158,7 @@ async function evaluateModels(options: {
   logMlflow: boolean;
 }): Promise<void> {
   const testSet = readTestSet();
-  const fewShot = buildFewShotSystem(readLabeledChat(PATHS.train));
+  const fewShot = buildFewShotSystem(botPrompt(), readLabeledChat(PATHS.train));
   const baselines = await Promise.all(
     [
       rulesContender(),

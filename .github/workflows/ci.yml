@@ -47,6 +47,18 @@ jobs:
           git show origin/main:data/travelbot/cases.json > /tmp/base-cases.json
           pnpm travelbot compare /tmp/base-config.json /tmp/base-cases.json
 
+  prompt-optimizer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r prompt-optimizer/requirements.txt
+      - run: python -m pytest
+        working-directory: prompt-optimizer
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15

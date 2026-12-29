@@ -1,4 +1,3 @@
-import { SYSTEM } from "../travelbot/understand.js";
 import { stableHash } from "./split.js";
 import { type LabeledText, TRAINING_LABELS, type TrainingLabel } from "./types.js";
 
@@ -150,8 +149,12 @@ export function formatTable(results: readonly ContenderResult[]): string {
   return [header, ...rows].join("\n");
 }
 
-/** The default prompt plus a few labeled examples. Chosen by hash, so the choice is stable. */
-export function buildFewShotSystem(examples: readonly LabeledText[], perLabel = 2): string {
+/** The bot prompt plus a few labeled examples. Chosen by hash, so the choice is stable. */
+export function buildFewShotSystem(
+  system: string,
+  examples: readonly LabeledText[],
+  perLabel = 2,
+): string {
   const chosen = TRAINING_LABELS.flatMap((label) =>
     examples
       .filter((example) => example.label === label)
@@ -161,5 +164,5 @@ export function buildFewShotSystem(examples: readonly LabeledText[], perLabel = 
   const lines = chosen.map(
     (example) => `"${example.text}" -> ${JSON.stringify({ intent: example.label })}`,
   );
-  return [SYSTEM, "Examples:", ...lines].join("\n");
+  return [system, "Examples:", ...lines].join("\n");
 }

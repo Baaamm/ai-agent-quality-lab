@@ -28,5 +28,6 @@
   },
   "retrieval": {
     "topK": 1
-  }
+  },
+  "ollamaInstructions": "Classify the message of a customer of a travel portal. search: find trips. rules: questions about cancellation, baggage, payment, rebooking, pets. book: book one specific trip now. other: everything else."
 }
