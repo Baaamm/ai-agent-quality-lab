@@ -26,8 +26,9 @@ The lab and the bot are TypeScript; the prompt optimizer, the training chain and
 * **Offline quick start:** runs deterministically in a few seconds (`pnpm simulate:offline`) without API keys or
   Docker, using a mock model, or starts the full stack (Ollama, Qdrant, Apache AGE, Langfuse, DeepEval) with Compose.
 
-> **Note:** This is a personal lab project. All data, including the test data, is fictional, so there are no real
-> bookings or payments. There is no login, so don't expose it to the internet.
+> **Note:** This is a personal lab project. All data, including the test data, is fictional, so there are no
+> real bookings or payments. I built it with help from AI coding agents; the decisions and the mistakes are
+> mine. There is no login, so don't expose it to the internet.
 
 ## The scenario
 
