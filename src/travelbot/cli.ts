@@ -97,6 +97,7 @@ async function runEvalAdvise(): Promise<void> {
   const stable = await evaluateAdvice(config, cases, trials);
   console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
   console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
+  console.log(`model ${config.model.name}`);
   console.log(formatGroqStats());
   // A booking makes its trial fail, so this covers unwanted bookings too.
   if (stable < cases.length) {

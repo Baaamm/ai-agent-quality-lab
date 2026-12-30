@@ -400,6 +400,23 @@ only if the graph takes the expected path, with the expected text and number of 
 The model numbers have not been measured on these English cases yet. Run `pnpm travelbot eval model` with
 `TRAVELBOT_PROVIDER=groq` to get them; the free Groq plan limits requests per day, so it is not part of CI.
 
+**Measured: the advice cases** (`pnpm travelbot eval advise`, 2026-12-30, one run on GitHub), model
+`qwen/qwen3.8-27b` at Groq, used both to classify and to advise:
+
+| Value | Result |
+|---|---|
+| Cases passed in both trials | 6 of 6 |
+| Messages classified by the model, by the rules | 12, 0 |
+| Requests sent | 60, of them 24 rejected as too fast (HTTP 429) |
+| Requests accepted | 36 |
+| Tokens | 19,800 in, 1,812 out |
+| Requests left for the day afterwards | 64 |
+| Duration of the workflow run | a bit over 3 minutes |
+
+On the free plan the requests per day are the tight limit: [Groq](https://console.groq.com/docs/rate-limits) listed
+100 requests and 200,000 tokens per day, 10 requests and 8,000 tokens per minute for this model on that date. Six
+cases are a small sample: they show that the tool loop works, not how good the advice is in general.
+
 Speed: `TRAVELBOT_CONCURRENCY=4 pnpm travelbot eval` runs up to four cases at the same time (default 1, maximum 32);
 the simulation uses the same setting for its questions. Cases share no state, because each one gets its own bot,
 and the turns inside a case always run in order. The test suite checks this by running the committed cases one by
