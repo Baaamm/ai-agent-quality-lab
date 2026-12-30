@@ -2,6 +2,11 @@
 
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6) ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
 
+> **Note:** This is a personal architecture & evaluation lab focused on agentic AI systems and
+> quality gates, built entirely with synthetic data from a fictional travel domain (no real bookings or
+> payments). It was built with assistance from AI coding agents; the architectural decisions—and any
+> mistakes—are my own.
+
 **End-to-end AI agent architecture, closed-loop optimization, and hardened deployment, reproducible offline or run as a full stack.**
 
 This repository has two parts: a lab that tests an LLM system (**Vector RAG + Graph RAG + MCP tools + agent loop**)
@@ -25,10 +30,6 @@ The lab and the bot are TypeScript; the prompt optimizer, the training chain and
   (Label Studio, PEFT/SmolLM2, MLflow), not yet trained.
 * **Offline quick start:** runs deterministically in a few seconds (`pnpm simulate:offline`) without API keys or
   Docker, using a mock model, or starts the full stack (Ollama, Qdrant, Apache AGE, Langfuse, DeepEval) with Compose.
-
-> **Note:** This is a personal lab project. All data, including the test data, is fictional, so there are no
-> real bookings or payments. I built it with help from AI coding agents; the decisions and the mistakes are
-> mine. There is no login, so don't expose it to the internet.
 
 ## The scenario
 
