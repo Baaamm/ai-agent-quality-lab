@@ -53,7 +53,7 @@ git push -> GitHub Actions (k8s.yml)
   opentofu   fmt, init and validate for both stacks, tofu test
   cluster    kind + Cilium -> Kyverno + policies -> helm install -> logging + Prometheus
              -> Chainsaw: deployed state, policy rejections, network allow and deny, logs, evaluation scores
-git tag v* -> image.yml: build, Trivy scan, push, SBOM, cosign sign and attest
+git tag v* -> image.yml: build, Trivy scan, push, SBOM, cosign sign and attest, verify -> deploy pull request
 ```
 
 Locally, OpenTofu builds the cluster and installs the platform; Argo CD keeps the application equal to Git
@@ -164,7 +164,7 @@ test, where Kyverno is installed and has to refuse a pod with a foreign image.
 | Policy as code in CI | `k8s.yml` | the same rules run as unit tests, against the rendered chart and against a live cluster |
 | Misconfiguration scan | `k8s.yml` | kube-linter and Trivy config scan; Trivy fails on high and critical |
 | Least privilege | chart | no Role, no token: the app never calls the Kubernetes API |
-| Image supply chain | `image.yml`, `supply-chain/` | image scanned with Trivy, then signed keyless with cosign and published with an SPDX SBOM. The Kyverno policy `verify-image-signature` only admits images signed by this repository's workflow |
+| Image supply chain | `image.yml`, `supply-chain/` | image scanned with Trivy, then signed keyless with cosign and published with an SPDX SBOM. Signature and SBOM are verified before the deploy pull request is opened and again on that pull request (`verify-image.yml`). The Kyverno policy `verify-image-signature` only admits images signed by this repository's workflow |
 | Runtime detection | platform stack | optional Falco (`-var enable_falco=true`) watches running containers for odd behaviour |
 | Availability | chart | two replicas with anti-affinity and topology spread, a PodDisruptionBudget, zero unavailable during a rollout |
 

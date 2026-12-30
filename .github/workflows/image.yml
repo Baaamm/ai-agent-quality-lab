@@ -86,11 +86,23 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # push the release branch
+      packages: read # read the image and its signatures from ghcr.io
       pull-requests: write # needs "Allow GitHub Actions to create pull requests" in the settings
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
+      - uses: sigstore/cosign-installer@v3
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # No valid signature, no deployment: the pull request below is only opened when this passes.
+      - name: Verify signature and SBOM
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: .github/scripts/verify-image.sh "ghcr.io/${GITHUB_REPOSITORY,,}@${DIGEST}" "$GITHUB_REF_NAME"
       - name: Open a pull request with the new image
         env:
           GH_TOKEN: ${{ github.token }}
