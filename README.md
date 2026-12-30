@@ -436,13 +436,14 @@ prompt before it may be used. See [`training/README.md`](training/README.md) for
 
 `prompt-optimizer/` rewrites what the local model is told about the intents, using `gepa`. A rewrite is taken only
 if it does better on tests the search never saw and breaks no safety case. Do this before the LoRA training,
-which copies the instructions into its data. It has not run with real models yet. See
+which copies the instructions into its data. First results with real models are in
+[prompt optimization vs. fine-tuning](training/docs/experiment-prompt-vs-lora.md). See also
 [`prompt-optimizer/README.md`](prompt-optimizer/README.md).
 
 ## Next steps
 
 - [ ] Run the Compose stack with a real model.
-- [ ] Run the prompt optimizer with a real model.
+- [x] Run the prompt optimizer with a real model (see the [experiment](training/docs/experiment-prompt-vs-lora.md)).
 - [x] Train the LoRA model and check it with the gate (passed after a search, see [`training/README.md`](training/README.md)).
 - [ ] Review the training labels by hand in Label Studio.
 - [ ] Use the trained model in the travel bot.
@@ -472,7 +473,7 @@ The lab is inspired by the following work. The implementations here are small te
 - **LLM as a judge:** Zheng et al., [Judging LLM-as-a-Judge](https://arxiv.org/abs/2306.05685).
 - **RAG metrics:** [Ragas](https://arxiv.org/abs/2309.15217). The metrics here are own, simplified versions.
 - **Prompt optimization:** [GEPA](https://arxiv.org/abs/2507.19457), used through the
-  [`gepa`](https://github.com/gepa-ai/gepa) library. Not yet run with real models.
+  [`gepa`](https://github.com/gepa-ai/gepa) library.
 - **Fine-tuning (experiment):** [LoRA](https://arxiv.org/abs/2106.09685).
 - **Tool integration:** [Model Context Protocol](https://modelcontextprotocol.io).
 

@@ -5,8 +5,9 @@ Rewrites what the local model is told about the intents (`ollamaInstructions` in
 questions, a stronger model reads its mistakes and proposes better instructions, and a separate check decides
 whether they are taken.
 
-**It has only run with test doubles.** No run with real models has happened yet, so there are no quality numbers
-and no measured run time.
+**First results with real models** are in
+[prompt optimization vs. fine-tuning](../training/docs/experiment-prompt-vs-lora.md). Each model ran once, a run
+took 14 to 28 minutes on a GitHub runner.
 
 ```mermaid
 flowchart LR
