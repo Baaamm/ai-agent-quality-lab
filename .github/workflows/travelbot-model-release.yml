@@ -1,0 +1,74 @@
+name: travelbot-model-release
+
+# Manual start. Publishes the LoRA model of a train run as a GitHub release, so that the bot can use it
+# without training again. The result of a train run itself is deleted after 7 days.
+on:
+  workflow_dispatch:
+    inputs:
+      lora_run:
+        description: "Id of the train run whose model is published"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: travelbot-model-release
+  cancel-in-progress: false
+
+# The build installs third party packages and can only read. The job with write access takes nothing
+# but the finished files.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # fetch the result of the train run
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: ./.github/actions/restore-model
+        with:
+          run-id: ${{ inputs.lora_run }}
+      - name: Collect the release files
+        run: |
+          mkdir release
+          mv training/out/model.gguf release/
+          cp LICENSE release/
+          cp "$RUNNER_TEMP/training-results/run.json" release/
+          cd release && sha256sum model.gguf > model.gguf.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: model-release
+          path: release
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # tag and release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: model-release
+          path: release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LORA_RUN: ${{ inputs.lora_run }}
+        run: |
+          cat > notes.md <<NOTES
+          Intent model of the travel bot: SmolLM2-360M-Instruct (Apache-2.0, HuggingFaceTB), fine-tuned
+          with LoRA in train run $LORA_RUN, merged and converted to GGUF (f16).
+          Trained on fictional data whose labels were not reviewed by a person. Lab use only.
+          NOTES
+          # --latest=false: the latest release stays the one of the application.
+          gh release create "travelbot-model-$LORA_RUN" release/* --target "$GITHUB_SHA" \
+            --title "Travel bot model $LORA_RUN" --notes-file notes.md --latest=false

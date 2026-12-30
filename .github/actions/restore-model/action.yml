@@ -1,0 +1,27 @@
+name: restore-model
+description: Builds training/out/model.gguf from the adapter of a train run. Needs Python and actions read access.
+
+inputs:
+  run-id:
+    description: Id of the train run
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: training-results
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/training-results
+    # The CPU build of torch first: the default one brings several GB of GPU libraries.
+    - name: Merge the adapter and convert it to GGUF
+      shell: bash
+      env:
+        RESULTS: ${{ runner.temp }}/training-results
+      run: |
+        python3 -m venv training/.venv
+        training/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+        make -C training setup
+        make -C training restore merge gguf RESULTS="$RESULTS"
