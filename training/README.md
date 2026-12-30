@@ -18,6 +18,7 @@ questions.json            invented customer messages with a label
    |  (you review)        confirm or change, in the browser
    |  make review-export
    |  make data           train / validation / test files, duplicates and test copies removed
+   |  make tune           optional: search good settings, then train with them
    |  make train          LoRA training, runs and settings go to MLflow
    |  make merge          adapter + base model = one model folder
    |  make predict        answers of that model in Python (needed for the export check)
@@ -62,6 +63,11 @@ sequenceDiagram
   LS-->>CLI: your decisions
   You->>CLI: make data
   CLI-->>PY: train.jsonl and val.jsonl
+  opt search good settings
+    You->>PY: make tune
+    PY->>ML: 20 trials
+    PY-->>You: train command with the best settings
+  end
   You->>PY: make train
   PY->>ML: settings, loss, adapter
   You->>PY: make merge and make predict
