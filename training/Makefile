@@ -7,6 +7,10 @@ BASE_OLLAMA ?= smollm2:360m
 TUNED       ?= travelbot-intent
 # Optional: an Ollama model that votes on the labels next to the keyword rules.
 LABEL_MODEL ?=
+# How to call Ollama, for example "docker exec ollama ollama" when it runs in a container.
+OLLAMA      ?= ollama
+# Options of the search, for example "--trials 10 --max-hours 4".
+TUNE_FLAGS  ?=
 # Set NO_MLFLOW=1 to train without the MLflow server.
 NO_MLFLOW   ?=
 
@@ -45,8 +49,8 @@ train: ## Train the LoRA adapter
 	cd $(ROOT) && $(PYTHON) training/python/train.py --train training/out/train.jsonl \
 		--validation training/out/val.jsonl --base-model $(BASE_HF) $(TRAIN_FLAGS)
 
-tune: ## Search good LoRA settings with Optuna (20 training runs)
-	cd $(ROOT) && $(PYTHON) training/python/tune.py
+tune: ## Search good LoRA settings with Optuna (20 training runs unless TUNE_FLAGS says otherwise)
+	cd $(ROOT) && $(PYTHON) training/python/tune.py $(TUNE_FLAGS)
 
 merge: ## Merge the adapter into the base model
 	cd $(ROOT) && $(PYTHON) training/python/merge_adapter.py --adapter training/out/adapter \
@@ -57,7 +61,7 @@ predict: ## Answers of the merged model in Python on the test set
 		--data training/out/test.jsonl --output training/out/python-predictions.json
 
 ollama: ## Import the merged model into Ollama
-	cd $(CURDIR) && ollama create $(TUNED) -f Modelfile
+	cd $(CURDIR) && $(OLLAMA) create $(TUNED) -f Modelfile
 
 eval: ## Compare rules, base model, few-shot and the tuned model. Fails when the tuned one is not good enough
 	cd $(ROOT) && pnpm training eval --base-model $(BASE_OLLAMA) --tuned-model $(TUNED) $(EVAL_FLAGS)

@@ -1,0 +1,86 @@
+name: train
+
+# Trains the small intent model on a CPU runner and compares it with the alternatives. Started by hand
+# only: it takes long. See training/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      trials:
+        description: "Training runs of the search (0 = one run with the default settings)"
+        type: number
+        default: 0
+      max_hours:
+        description: "The search starts no new run after this many hours"
+        type: number
+        default: 4
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      TRIALS: ${{ inputs.trials }}
+      MAX_HOURS: ${{ inputs.max_hours }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pnpm install --frozen-lockfile
+      # The CPU build of torch first: the default one brings several GB of GPU libraries.
+      - name: Python environment
+        run: |
+          python3 -m venv training/.venv
+          training/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+          make -C training setup
+      - name: Start MLflow and Ollama
+        run: |
+          docker compose -f training/docker-compose.yml up -d mlflow
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 -v "$PWD/training:/training:ro" -w /training \
+            ollama/ollama:0.40.23
+          curl -fsS --retry 60 --retry-delay 5 --retry-all-errors http://127.0.0.1:5000/health
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:11434/api/version
+          docker exec ollama ollama pull smollm2:360m
+      - name: Build the data
+        run: make -C training label data
+      - name: Search the settings
+        if: ${{ inputs.trials > 0 }}
+        run: make -C training tune TUNE_FLAGS="--trials $TRIALS --max-hours $MAX_HOURS"
+      - name: Train
+        run: |
+          if [ -f training/out/best-flags.txt ]; then
+            make -C training train TRAIN_FLAGS="$(cat training/out/best-flags.txt)"
+          else
+            make -C training train
+          fi
+      - name: Merge and import into Ollama
+        run: make -C training merge predict ollama OLLAMA="docker exec ollama ollama"
+      - name: Compare and decide
+        run: make -C training eval
+      - name: Collect the results
+        if: always()
+        run: |
+          mkdir -p training/out
+          docker compose -f training/docker-compose.yml cp mlflow:/mlflow training/out/mlflow || true
+          if [ -f training/out/eval-report.json ]; then
+            { echo '```json'; cat training/out/eval-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: training-results
+          path: |
+            training/out/eval-report.json
+            training/out/run.json
+            training/out/best-flags.txt
+            training/out/mlflow
+          retention-days: 7
+          if-no-files-found: warn

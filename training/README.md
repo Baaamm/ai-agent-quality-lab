@@ -261,6 +261,8 @@ make -C training tune
 - `setup` installs the Python packages, `up` starts MLflow, `label` proposes a label for each question and `data`
   builds the training files.
 - `tune` runs 20 complete trainings and prints the command that trains once more with the best settings.
+  `make -C training tune TUNE_FLAGS="--trials 10 --max-hours 4"` changes the number and stops starting new runs
+  after 4 hours. The first 4 runs are random, the later ones use what the search has seen.
 
 **What MLflow records.** Each trial is its own run in the experiment `travelbot-intent-tuning`, with its settings,
 loss, validation accuracy and adapter. Sort the runs by `validation_accuracy` at <http://127.0.0.1:5000>. The search
@@ -269,6 +271,24 @@ itself is not stored: if it stops, it starts again from the beginning.
 **Limits.** The validation set has only 24 messages, so one mistake moves the accuracy by about 4 points and small
 differences between trials can be chance.
 The test set is not used for tuning. Check the final model with `make -C training eval`.
+
+## Running it on GitHub
+
+The workflow [`train`](../.github/workflows/train.yml) does the whole chain on a GitHub runner (CPU only). Open
+**Actions → train → Run workflow** and choose:
+
+| Input | Meaning | Default |
+|---|---|---|
+| trials | training runs of the search, `0` trains once with the default settings | 0 |
+| max_hours | the search starts no new run after this time | 4 |
+
+- Unclear labels are taken as proposed, nobody reviews them.
+- The evaluation report appears on the run page. The artifact `training-results` holds the report and the MLflow
+  database with all runs, and is kept for 7 days.
+- A failed gate turns the run red. That is a result, not a broken workflow.
+- GitHub stops a job after 6 hours. In a private repository the run uses your included minutes.
+
+The workflow has not run yet, so there is no measured run time.
 
 ## Decisions
 
