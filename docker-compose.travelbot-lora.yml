@@ -1,0 +1,51 @@
+# Travel bot with the trained LoRA model instead of the keyword rules. The model comes from a release
+# that the workflow travelbot-model-release published. Runs locally and in GitHub Codespaces.
+#
+#   export LORA_MODEL_TAG=travelbot-model-<id of the train run>
+#   docker compose -f docker-compose.travelbot.yml -f docker-compose.travelbot-lora.yml up -d --build
+services:
+  travelbot:
+    environment:
+      TRAVELBOT_PROVIDER: ollama
+      OLLAMA_MODEL: travelbot-intent
+    depends_on:
+      model-import: { condition: service_completed_successfully }
+
+  ollama:
+    profiles: !reset []
+    image: ollama/ollama:0.40.23
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 20
+
+  model-download:
+    image: alpine:3.22
+    working_dir: /model
+    volumes: ["model:/model"]
+    environment:
+      RELEASE_URL: https://github.com/${MODEL_REPOSITORY:-Baaamm/ai-agent-quality-lab}/releases/download/${LORA_MODEL_TAG:?set it to the tag of the model release}
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p out
+        wget -q -O out/model.gguf "$$RELEASE_URL/model.gguf"
+        wget -q -O out/model.gguf.sha256 "$$RELEASE_URL/model.gguf.sha256"
+        cd out && sha256sum -c model.gguf.sha256
+
+  model-import:
+    image: ollama/ollama:0.40.23
+    working_dir: /model
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    volumes:
+      - model:/model
+      - ./training/Modelfile:/model/Modelfile:ro
+    entrypoint: ["ollama", "create", "travelbot-intent", "-f", "Modelfile"]
+    depends_on:
+      model-download: { condition: service_completed_successfully }
+      ollama: { condition: service_healthy }
+
+volumes:
+  model:

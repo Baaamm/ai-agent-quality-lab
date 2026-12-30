@@ -20,7 +20,7 @@ NO_MLFLOW   ?=
 TRAIN_FLAGS := $(if $(NO_MLFLOW),--no-mlflow)
 EVAL_FLAGS  := $(if $(NO_MLFLOW),,--log-mlflow)
 
-.PHONY: help setup up down label review-import review-export data train tune merge predict gguf ollama eval \
+.PHONY: help setup up down label review-import review-export data train tune restore merge predict gguf ollama eval \
         test pipeline pipeline-review resume
 
 help: ## Show the targets
@@ -54,6 +54,14 @@ train: ## Train the LoRA adapter
 
 tune: ## Search good LoRA settings with Optuna (20 training runs unless TUNE_FLAGS says otherwise)
 	cd $(ROOT) && $(PYTHON) training/python/tune.py $(TUNE_FLAGS)
+
+# run.json names the MLflow run of the final training, the search trials before it have their own.
+restore: ## Adapter of a downloaded train run (RESULTS=<folder>) -> out/adapter
+	run_id=$$(jq -er .runId "$(RESULTS)/run.json") && \
+	config=$$(find "$(RESULTS)/mlflow" -path "*/$$run_id/artifacts/adapter/adapter_config.json") && \
+	test -f "$$config" && \
+	mkdir -p $(CURDIR)/out/adapter && \
+	cp -r "$$(dirname "$$config")/." $(CURDIR)/out/adapter
 
 merge: ## Merge the adapter into the base model
 	cd $(ROOT) && $(PYTHON) training/python/merge_adapter.py --adapter training/out/adapter \

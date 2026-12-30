@@ -86,30 +86,16 @@ jobs:
         run: |
           jq -n --arg model "$BOT_MODEL" '{model: $model, stream: false}' |
             curl -fsS http://127.0.0.1:11434/api/pull -d @-
-      - name: Fetch the trained model
+      - name: Build the trained model
         if: inputs.lora_run != ''
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/restore-model
         with:
-          name: training-results
           run-id: ${{ inputs.lora_run }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/training-results
       - name: Import the trained model into Ollama
         if: inputs.lora_run != ''
         env:
-          RESULTS: ${{ runner.temp }}/training-results
           OLLAMA_CONTAINER: ${{ job.services.ollama.id }}
         run: |
-          python3 -m venv training/.venv
-          training/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
-          make -C training setup
-          # run.json names the MLflow run of the final training, the searches before it have their own.
-          run_id=$(jq -er .runId "$RESULTS/run.json")
-          config=$(find "$RESULTS/mlflow" -path "*/$run_id/artifacts/adapter/adapter_config.json")
-          test -f "$config"
-          mkdir -p training/out
-          cp -r "$(dirname "$config")" training/out/adapter
-          make -C training merge gguf
           docker exec "$OLLAMA_CONTAINER" mkdir -p /tmp/model/out
           docker cp training/Modelfile "$OLLAMA_CONTAINER:/tmp/model/Modelfile"
           docker cp training/out/model.gguf "$OLLAMA_CONTAINER:/tmp/model/out/model.gguf"
