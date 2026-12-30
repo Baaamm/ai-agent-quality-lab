@@ -6,4 +6,6 @@ peft==0.22.0
 accelerate>=1.0
 # Only the client. The MLflow server runs in Docker (training/docker-compose.yml).
 mlflow-skinny==3.19.0
+# Searches the training settings (make tune).
+optuna==5.1.0
 pytest>=8

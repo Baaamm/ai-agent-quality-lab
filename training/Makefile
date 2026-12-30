@@ -13,7 +13,7 @@ NO_MLFLOW   ?=
 TRAIN_FLAGS := $(if $(NO_MLFLOW),--no-mlflow)
 EVAL_FLAGS  := $(if $(NO_MLFLOW),,--log-mlflow)
 
-.PHONY: help setup up down label review-import review-export data train merge predict ollama eval \
+.PHONY: help setup up down label review-import review-export data train tune merge predict ollama eval \
         test pipeline pipeline-review resume
 
 help: ## Show the targets
@@ -44,6 +44,9 @@ data: ## Build train.jsonl, val.jsonl, test.jsonl. Unreviewed proposals are take
 train: ## Train the LoRA adapter
 	cd $(ROOT) && $(PYTHON) training/python/train.py --train training/out/train.jsonl \
 		--validation training/out/val.jsonl --base-model $(BASE_HF) $(TRAIN_FLAGS)
+
+tune: ## Search good LoRA settings with Optuna (20 training runs)
+	cd $(ROOT) && $(PYTHON) training/python/tune.py
 
 merge: ## Merge the adapter into the base model
 	cd $(ROOT) && $(PYTHON) training/python/merge_adapter.py --adapter training/out/adapter \
