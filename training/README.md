@@ -86,12 +86,34 @@ sequenceDiagram
 | Voting, review files, split, leak check, gate, Label Studio and MLflow clients (against fake servers) | **verified**: `pnpm test` (`tests/training`) |
 | Training, merge and prediction code | **verified** with a tiny random model: `make -C training test`. A second run showed that it can memorize 12 examples, so the loss mask and the answer parsing work |
 | Label Studio API calls (project, import, export, token) | **live only**: written against the documentation, never run against a server |
-| MLflow server in Docker, metric logging | **live only** |
-| Training the real model (`SmolLM2-360M-Instruct`), its chat template, time on a CPU | **not run**: the model could not be downloaded where this was built. `check_chatml_template` stops the run if the template is not ChatML |
-| GGUF conversion and import into Ollama (`Modelfile`) | **not run** |
-| Quality of the tuned model | **not measured** |
+| MLflow server in Docker, metric logging | **run on GitHub** (2026-12-30) |
+| Training the real model (`SmolLM2-360M-Instruct`), its chat template, time on a CPU | **run on GitHub** (2026-12-30): training took 6 to 9 minutes on a standard runner |
+| GGUF conversion and import into Ollama (`Modelfile`) | **run on GitHub** (2026-12-30) |
+| Quality of the tuned model | **measured** (2026-12-30): gate passed after the search, on a small and easy test set |
 
-No number in this folder is a result. Run the chain and look at `training/out/eval-report.json`.
+First results on the 29 test messages (2026-12-30, standard GitHub runner):
+
+| Contender | Right | Accuracy | 95 % interval |
+|---|---|---|---|
+| `travelbot-intent` (LoRA), settings from the search | 29 | 100 % | 88.3 % to 100 % |
+| Keyword rules | 24 | 82.8 % | 65.5 % to 92.4 % |
+| `travelbot-intent` (LoRA), default settings | 21 | 72.4 % | 54.3 % to 85.3 % |
+| `smollm2:360m`, few-shot | 19 | 65.5 % | 47.3 % to 80.1 % |
+| `smollm2:360m`, zero-shot | 10 | 34.5 % | 19.9 % to 52.7 % |
+
+With the default settings the gate failed. A search with 15 runs found settings that pass it: learning rate
+0.00037, LoRA rank 16, alpha 32, dropout 0.028, 5 epochs (validation 95.8 %, 23 of 24). Five other runs reached the
+same validation accuracy, so these exact values are not special.
+
+Do not read 100 % as "the model makes no mistakes". The test messages are few, written by the same author in the
+same style as the training questions, and 8 of the 29 share at least half of their words with a training or
+validation message (none is identical). The test set was also looked at before the search was started. Your own run
+writes `training/out/eval-report.json`.
+
+**Not covered by this run.** The pipeline ran from the data to the gate, but two steps are still open:
+
+- **Human review.** Label Studio was skipped, so the labels that needed a look were taken as proposed.
+- **Use in the bot.** The travel bot has not used the new model for a single request.
 
 ## Before you start
 
@@ -292,7 +314,7 @@ The workflow [`train`](../.github/workflows/train.yml) does the whole chain on a
 - A failed gate turns the run red. That is a result, not a broken workflow.
 - GitHub stops a job after 6 hours. In a private repository the run uses your included minutes.
 
-The workflow has not run yet, so there is no measured run time.
+Measured on 2026-12-30: about 11 minutes without search, 1 hour 47 minutes with 15 search runs.
 
 ## Decisions
 

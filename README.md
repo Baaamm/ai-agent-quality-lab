@@ -43,7 +43,7 @@ More in [Quick start](#quick-start).
   with **Langfuse**, **Prometheus/Grafana** and **VictoriaLogs**.
 * **Full lifecycle and small-model training:** a stateful booking bot (releases through pull requests and
   `semantic-release`, optional **LiteLLM** gateway) and an experimental **LoRA fine-tuning pipeline**
-  (Label Studio, PEFT/SmolLM2, MLflow), not yet trained.
+  (Label Studio, PEFT/SmolLM2, Optuna, MLflow); the tuned model passes its gate on a small test set of 29 messages.
 
 ## The scenario
 
@@ -411,7 +411,9 @@ which copies the instructions into its data. It has not run with real models yet
 
 - [ ] Run the Compose stack with a real model.
 - [ ] Run the prompt optimizer with a real model.
-- [ ] Train the LoRA model and check it with the gate.
+- [x] Train the LoRA model and check it with the gate (passed after a search, see [`training/README.md`](training/README.md)).
+- [ ] Review the training labels by hand in Label Studio.
+- [ ] Use the trained model in the travel bot.
 
 ## Inspiration and references
 
@@ -439,7 +441,7 @@ The lab is inspired by the following work. The implementations here are small te
 - **RAG metrics:** [Ragas](https://arxiv.org/abs/2309.15217). The metrics here are own, simplified versions.
 - **Prompt optimization:** [GEPA](https://arxiv.org/abs/2507.19457), used through the
   [`gepa`](https://github.com/gepa-ai/gepa) library. Not yet run with real models.
-- **Fine-tuning (experiment, not yet trained):** [LoRA](https://arxiv.org/abs/2106.09685).
+- **Fine-tuning (experiment):** [LoRA](https://arxiv.org/abs/2106.09685).
 - **Tool integration:** [Model Context Protocol](https://modelcontextprotocol.io).
 
 ## Licenses

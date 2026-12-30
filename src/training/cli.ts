@@ -11,6 +11,7 @@ import {
   type ContenderResult,
   decideGate,
   formatTable,
+  openPoints,
   scoreContender,
 } from "./evaluate.js";
 import {
@@ -182,7 +183,13 @@ async function evaluateModels(options: {
 
   const results = [...baselines, tuned];
   console.log(formatTable(results));
-  writeJson(PATHS.evalReport, { testSize: testSet.length, results, gate });
+  const labels = readJson(
+    PATHS.dataReport,
+    z.object({ reviewedByHuman: z.number(), acceptedWithoutReview: z.number() }),
+  );
+  const notCovered = openPoints(labels);
+  console.log(`Not covered:\n- ${notCovered.join("\n- ")}`);
+  writeJson(PATHS.evalReport, { testSize: testSet.length, results, gate, notCovered });
   if (options.logMlflow) {
     await logToMlflow(results).catch((error: unknown) => {
       console.warn(`Not logged to MLflow: ${error instanceof Error ? error.message : error}`);

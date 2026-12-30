@@ -122,6 +122,25 @@ export function decideGate(input: GateInput): { passed: boolean; reasons: string
   return { passed: reasons.length === 0, reasons };
 }
 
+/** How the training labels came about, as counted by `data`. */
+export interface LabelReview {
+  reviewedByHuman: number;
+  acceptedWithoutReview: number;
+}
+
+/** What a passed or failed gate does not say. It is written into the report next to the result. */
+export function openPoints(labels: LabelReview): string[] {
+  const points: string[] = [];
+  if (labels.acceptedWithoutReview > 0) {
+    points.push(
+      `${labels.acceptedWithoutReview} training labels were taken without human review ` +
+        `(${labels.reviewedByHuman} reviewed)`,
+    );
+  }
+  points.push("the model is not deployed: the travel bot does not use it");
+  return points;
+}
+
 function percent(value: number): string {
   return `${(value * 100).toFixed(1)} %`;
 }
