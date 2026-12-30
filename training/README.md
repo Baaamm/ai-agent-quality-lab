@@ -89,19 +89,26 @@ sequenceDiagram
 | MLflow server in Docker, metric logging | **run on GitHub** (2026-12-30) |
 | Training the real model (`SmolLM2-360M-Instruct`), its chat template, time on a CPU | **run on GitHub** (2026-12-30): training took 6 to 9 minutes on a standard runner |
 | GGUF conversion and import into Ollama (`Modelfile`) | **run on GitHub** (2026-12-30) |
-| Quality of the tuned model | **measured, gate not passed**: 21 of 29 test messages (72.4 %) |
+| Quality of the tuned model | **measured** (2026-12-30): gate passed after the search, on a small and easy test set |
 
-First results on the 29 test messages, default settings, no search:
+First results on the 29 test messages (2026-12-30, standard GitHub runner):
 
-| Contender | Right | Accuracy |
-|---|---|---|
-| Keyword rules | 24 | 82.8 % |
-| `travelbot-intent` (LoRA) | 21 | 72.4 % |
-| `smollm2:360m`, few-shot | 19 | 65.5 % |
-| `smollm2:360m`, zero-shot | 10 | 34.5 % |
+| Contender | Right | Accuracy | 95 % interval |
+|---|---|---|---|
+| `travelbot-intent` (LoRA), settings from the search | 29 | 100 % | 88.3 % to 100 % |
+| Keyword rules | 24 | 82.8 % | 65.5 % to 92.4 % |
+| `travelbot-intent` (LoRA), default settings | 21 | 72.4 % | 54.3 % to 85.3 % |
+| `smollm2:360m`, few-shot | 19 | 65.5 % | 47.3 % to 80.1 % |
+| `smollm2:360m`, zero-shot | 10 | 34.5 % | 19.9 % to 52.7 % |
 
-The gate fails: the tuned model is below 80 % and worse than the keyword rules, so the bot does not get it. With so
-few messages the intervals overlap widely. Your own run writes `training/out/eval-report.json`.
+With the default settings the gate failed. A search with 15 runs found settings that pass it: learning rate
+0.00037, LoRA rank 16, alpha 32, dropout 0.028, 5 epochs (validation 95.8 %, 23 of 24). Five other runs reached the
+same validation accuracy, so these exact values are not special.
+
+Do not read 100 % as "the model makes no mistakes". The test messages are few, written by the same author in the
+same style as the training questions, and 8 of the 29 share at least half of their words with a training or
+validation message (none is identical). The test set was also looked at before the search was started. Your own run
+writes `training/out/eval-report.json`.
 
 ## Before you start
 
@@ -302,7 +309,7 @@ The workflow [`train`](../.github/workflows/train.yml) does the whole chain on a
 - A failed gate turns the run red. That is a result, not a broken workflow.
 - GitHub stops a job after 6 hours. In a private repository the run uses your included minutes.
 
-A run without search took about 11 minutes (2026-12-30).
+Measured on 2026-12-30: about 11 minutes without search, 1 hour 47 minutes with 15 search runs.
 
 ## Decisions
 

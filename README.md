@@ -43,7 +43,7 @@ More in [Quick start](#quick-start).
   with **Langfuse**, **Prometheus/Grafana** and **VictoriaLogs**.
 * **Full lifecycle and small-model training:** a stateful booking bot (releases through pull requests and
   `semantic-release`, optional **LiteLLM** gateway) and an experimental **LoRA fine-tuning pipeline**
-  (Label Studio, PEFT/SmolLM2, MLflow); the first trained model did not pass the gate yet.
+  (Label Studio, PEFT/SmolLM2, Optuna, MLflow); the tuned model passes its gate on a small test set of 29 messages.
 
 ## The scenario
 
