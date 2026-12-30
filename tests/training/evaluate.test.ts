@@ -4,6 +4,7 @@ import {
   buildFewShotSystem,
   type ContenderResult,
   decideGate,
+  openPoints,
   scoreContender,
   wilsonInterval,
 } from "../../src/training/evaluate.js";
@@ -102,5 +103,20 @@ describe("buildFewShotSystem", () => {
     expect(prompt).toContain("Classify the message");
     expect(prompt).toContain('-> {"intent":"search"}');
     expect(prompt).toBe(buildFewShotSystem(system, testSet, 1));
+  });
+});
+
+describe("openPoints", () => {
+  it("names unreviewed labels and the missing deployment", () => {
+    expect(openPoints({ reviewedByHuman: 0, acceptedWithoutReview: 61 })).toEqual([
+      "61 training labels were taken without human review (0 reviewed)",
+      "the model is not deployed: the travel bot does not use it",
+    ]);
+  });
+
+  it("says nothing about labels when a person reviewed all of them", () => {
+    expect(openPoints({ reviewedByHuman: 61, acceptedWithoutReview: 0 })).toEqual([
+      "the model is not deployed: the travel bot does not use it",
+    ]);
   });
 });

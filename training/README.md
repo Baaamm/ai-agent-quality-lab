@@ -110,6 +110,11 @@ same style as the training questions, and 8 of the 29 share at least half of the
 validation message (none is identical). The test set was also looked at before the search was started. Your own run
 writes `training/out/eval-report.json`.
 
+**Not covered by this run.** The pipeline ran from the data to the gate, but two steps are still open:
+
+- **Human review.** Label Studio was skipped, so the labels that needed a look were taken as proposed.
+- **Use in the bot.** The travel bot has not used the new model for a single request.
+
 ## Before you start
 
 You need Node 22 with pnpm (`pnpm install` in the repo root), Python 3.10 or newer, Docker and

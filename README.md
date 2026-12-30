@@ -411,7 +411,9 @@ which copies the instructions into its data. It has not run with real models yet
 
 - [ ] Run the Compose stack with a real model.
 - [ ] Run the prompt optimizer with a real model.
-- [ ] Train the LoRA model and check it with the gate.
+- [x] Train the LoRA model and check it with the gate (passed after a search, see [`training/README.md`](training/README.md)).
+- [ ] Review the training labels by hand in Label Studio.
+- [ ] Use the trained model in the travel bot.
 
 ## Inspiration and references
 
