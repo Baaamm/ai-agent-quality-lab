@@ -6,6 +6,7 @@ import { postScore } from "../obs/langfuse.js";
 import { renderReport, renderRoundReport, roundFileName } from "../sim/report.js";
 import { renderHtmlReport } from "../sim/report-html.js";
 import { type SimulationHooks, type SimulationResult, simulate } from "../sim/runner.js";
+import type { Provenance } from "../util/provenance.js";
 import {
   ACTIVE_CONFIG,
   type CommandContext,
@@ -14,6 +15,7 @@ import {
   resolveSettings,
   writeJson,
 } from "./context.js";
+import { labProvenance } from "./provenance.js";
 import { createRunId, writeReports } from "./reports.js";
 
 interface RunMeta {
@@ -56,11 +58,16 @@ function createHooks(
 }
 
 /** Writes the reports, the test cases to review and the improved configuration. */
-async function saveResults(result: SimulationResult, meta: RunMeta, runId: string): Promise<void> {
+async function saveResults(
+  result: SimulationResult,
+  meta: RunMeta,
+  runId: string,
+  provenance: Provenance,
+): Promise<void> {
   const written = await writeReports(meta.settings, `simulation-${meta.mode}-${runId}`, "latest", {
     md: () => renderReport(result, meta),
     html: () => renderHtmlReport(result, meta),
-    json: () => JSON.stringify(result, null, 2),
+    json: () => JSON.stringify({ ...result, provenance }, null, 2),
   });
   const candidates = pendingCandidates(result.final.golden);
   await writeJson(`${REPORT_DIR}/golden-candidates.json`, candidates);
@@ -91,10 +98,10 @@ export async function simulateCommand(context: CommandContext): Promise<void> {
   };
   const roundDir = `${REPORT_DIR}/rounds/${backends.mode}-${runId}`;
 
-  const result = await simulate(
-    await createEvalContext(context, settings),
-    applyPatch(BASELINE_CONFIG, settings.baseline),
-    { hooks: createHooks(context, runId, roundDir, meta) },
-  );
-  await saveResults(result, meta, runId);
+  const evalContext = await createEvalContext(context, settings);
+  const result = await simulate(evalContext, applyPatch(BASELINE_CONFIG, settings.baseline), {
+    hooks: createHooks(context, runId, roundDir, meta),
+  });
+  const provenance = await labProvenance(context, evalContext, result.final.config);
+  await saveResults(result, meta, runId, provenance);
 }

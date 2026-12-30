@@ -147,7 +147,13 @@ def main(argv: list[str] | None = None) -> None:
 
         model.save_pretrained(args.output)
         tracker.log_folder(args.output, "adapter")
-        run_info = {"runId": tracker.run_id, "adapter": args.output, "baseModel": args.base_model}
+        run_info = {
+            "runId": tracker.run_id,
+            "adapter": args.output,
+            "baseModel": args.base_model,
+            "seed": args.seed,
+            "trainSha256": file_sha256(args.train),
+        }
         Path(args.run_info).parent.mkdir(parents=True, exist_ok=True)
         Path(args.run_info).write_text(json.dumps(run_info, indent=2) + "\n", encoding="utf-8")
 

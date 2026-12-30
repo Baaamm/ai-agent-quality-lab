@@ -4,6 +4,7 @@ import { loadConfig } from "../travelbot/config.js";
 import { CasesSchema } from "../travelbot/evaluate.js";
 import { systemPrompt } from "../travelbot/prompt.js";
 import { classifyWithOllama } from "../travelbot/understand.js";
+import { buildProvenance, contentHash, ollamaDigest, type Provenance } from "../util/provenance.js";
 import {
   agreement,
   buildFewShotSystem,
@@ -151,6 +152,33 @@ async function logToMlflow(results: readonly ContenderResult[]): Promise<void> {
   console.log(`Logged test accuracies to MLflow run ${runInfo.runId}.`);
 }
 
+/** What the gate result was measured with. The seed and the training data come from train.py. */
+async function evalProvenance(
+  testSet: readonly LabeledText[],
+  [baseModel, tunedModel]: [string, string],
+): Promise<Provenance> {
+  const runInfo = readJson(
+    PATHS.runInfo,
+    z.object({ seed: z.number().optional(), trainSha256: z.string().optional() }),
+  );
+  const models = [
+    { role: "base", name: baseModel },
+    { role: "tuned", name: tunedModel },
+  ];
+  return buildProvenance({
+    seed: runInfo.seed ?? null,
+    promptHash: contentHash(botPrompt()),
+    datasetHash: contentHash(testSet),
+    ...(runInfo.trainSha256 ? { trainingDataHash: runInfo.trainSha256 } : {}),
+    models: await Promise.all(
+      models.map(async (model) => ({
+        ...model,
+        digest: await ollamaDigest(OLLAMA_URL, model.name),
+      })),
+    ),
+  });
+}
+
 async function evaluateModels(options: {
   baseModel: string;
   tunedModel: string;
@@ -189,7 +217,14 @@ async function evaluateModels(options: {
   );
   const notCovered = openPoints(labels);
   console.log(`Not covered:\n- ${notCovered.join("\n- ")}`);
-  writeJson(PATHS.evalReport, { testSize: testSet.length, results, gate, notCovered });
+  const provenance = await evalProvenance(testSet, [options.baseModel, options.tunedModel]);
+  writeJson(PATHS.evalReport, {
+    testSize: testSet.length,
+    results,
+    gate,
+    notCovered,
+    provenance,
+  });
   if (options.logMlflow) {
     await logToMlflow(results).catch((error: unknown) => {
       console.warn(`Not logged to MLflow: ${error instanceof Error ? error.message : error}`);

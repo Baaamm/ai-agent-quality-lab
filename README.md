@@ -162,6 +162,21 @@ Some classes have only one or two cases (`list`, `injection-bait`), so treat the
 
 The suites here are small teaching versions. [`docs/TOOLS.md`](docs/TOOLS.md) maps each method to the tool normally used (DeepEval, RAGAS, Promptfoo, garak, PyRIT, Langfuse) and says what is connected: Promptfoo replays the lab's attacks over HTTP and is verified offline and in CI (`pnpm promptfoo:offline`), DeepEval and Langfuse need the Docker stack, a garak configuration is included but was never run.
 
+## What a report records
+
+The JSON reports of the simulation and the benchmark, the LoRA evaluation report and the travel bot's simulation
+history carry a `provenance` block, so two results can be compared:
+
+| Field | Meaning |
+|---|---|
+| `createdAt`, `commit` | when and with which code (`GITHUB_SHA` or `GIT_COMMIT`) |
+| `promptHash`, `datasetHash` | SHA-256 of the prompt or configuration and of the test data |
+| `models` | role, name and, where Ollama can tell, the digest of every model |
+| `seed` | the training seed, `null` where there is none |
+| `containerDigest` | from `CONTAINER_DIGEST`, `null` if nobody sets it |
+
+`null` means "not known". Nothing sets `CONTAINER_DIGEST` yet, and Groq models have no digest.
+
 ## Settings: switch functions on and off
 
 The lab reads `lab.settings.json` from the working directory (or `--settings <file>` / `LAB_SETTINGS`). Copy `lab.settings.example.json`; it lists every option with its default. Unknown keys are rejected, so a typo fails loudly instead of being ignored.
