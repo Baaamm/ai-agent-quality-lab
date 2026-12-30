@@ -86,12 +86,22 @@ sequenceDiagram
 | Voting, review files, split, leak check, gate, Label Studio and MLflow clients (against fake servers) | **verified**: `pnpm test` (`tests/training`) |
 | Training, merge and prediction code | **verified** with a tiny random model: `make -C training test`. A second run showed that it can memorize 12 examples, so the loss mask and the answer parsing work |
 | Label Studio API calls (project, import, export, token) | **live only**: written against the documentation, never run against a server |
-| MLflow server in Docker, metric logging | **live only** |
-| Training the real model (`SmolLM2-360M-Instruct`), its chat template, time on a CPU | **not run**: the model could not be downloaded where this was built. `check_chatml_template` stops the run if the template is not ChatML |
-| GGUF conversion and import into Ollama (`Modelfile`) | **not run** |
-| Quality of the tuned model | **not measured** |
+| MLflow server in Docker, metric logging | **run on GitHub** (2026-12-30) |
+| Training the real model (`SmolLM2-360M-Instruct`), its chat template, time on a CPU | **run on GitHub** (2026-12-30): training took 6 to 9 minutes on a standard runner |
+| GGUF conversion and import into Ollama (`Modelfile`) | **run on GitHub** (2026-12-30) |
+| Quality of the tuned model | **measured, gate not passed**: 21 of 29 test messages (72.4 %) |
 
-No number in this folder is a result. Run the chain and look at `training/out/eval-report.json`.
+First results on the 29 test messages, default settings, no search:
+
+| Contender | Right | Accuracy |
+|---|---|---|
+| Keyword rules | 24 | 82.8 % |
+| `travelbot-intent` (LoRA) | 21 | 72.4 % |
+| `smollm2:360m`, few-shot | 19 | 65.5 % |
+| `smollm2:360m`, zero-shot | 10 | 34.5 % |
+
+The gate fails: the tuned model is below 80 % and worse than the keyword rules, so the bot does not get it. With so
+few messages the intervals overlap widely. Your own run writes `training/out/eval-report.json`.
 
 ## Before you start
 
@@ -292,7 +302,7 @@ The workflow [`train`](../.github/workflows/train.yml) does the whole chain on a
 - A failed gate turns the run red. That is a result, not a broken workflow.
 - GitHub stops a job after 6 hours. In a private repository the run uses your included minutes.
 
-The workflow has not run yet, so there is no measured run time.
+A run without search took about 11 minutes (2026-12-30).
 
 ## Decisions
 

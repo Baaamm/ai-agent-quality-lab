@@ -43,7 +43,7 @@ More in [Quick start](#quick-start).
   with **Langfuse**, **Prometheus/Grafana** and **VictoriaLogs**.
 * **Full lifecycle and small-model training:** a stateful booking bot (releases through pull requests and
   `semantic-release`, optional **LiteLLM** gateway) and an experimental **LoRA fine-tuning pipeline**
-  (Label Studio, PEFT/SmolLM2, MLflow), not yet trained.
+  (Label Studio, PEFT/SmolLM2, MLflow); the first trained model did not pass the gate yet.
 
 ## The scenario
 
@@ -439,7 +439,7 @@ The lab is inspired by the following work. The implementations here are small te
 - **RAG metrics:** [Ragas](https://arxiv.org/abs/2309.15217). The metrics here are own, simplified versions.
 - **Prompt optimization:** [GEPA](https://arxiv.org/abs/2507.19457), used through the
   [`gepa`](https://github.com/gepa-ai/gepa) library. Not yet run with real models.
-- **Fine-tuning (experiment, not yet trained):** [LoRA](https://arxiv.org/abs/2106.09685).
+- **Fine-tuning (experiment):** [LoRA](https://arxiv.org/abs/2106.09685).
 - **Tool integration:** [Model Context Protocol](https://modelcontextprotocol.io).
 
 ## Licenses
