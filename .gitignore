@@ -11,5 +11,6 @@ lab.settings.json
 evals/promptfoo/tests.generated.json
 training/out/
 training/.venv/
+training/.llama.cpp/
 prompt-optimizer/.venv/
 .pytest_cache/
