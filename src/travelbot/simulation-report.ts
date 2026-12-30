@@ -1,3 +1,4 @@
+import type { Provenance } from "../util/provenance.js";
 import type { Analysis } from "./simulate.js";
 
 export interface SimulationOutcome {
@@ -37,6 +38,7 @@ export function formatReport({ sent, read, threshold, analysis }: SimulationOutc
 export function resultRecord(
   { sent, read, analysis }: SimulationOutcome,
   env: NodeJS.ProcessEnv = process.env,
+  provenance?: Provenance,
 ) {
   return {
     date: new Date().toISOString(),
@@ -49,5 +51,6 @@ export function resultRecord(
     alarm: analysis.alarm,
     holdout: analysis.proposal?.holdout ?? null,
     accepted: analysis.proposal?.accepted ?? false,
+    ...(provenance ? { provenance } : {}),
   };
 }

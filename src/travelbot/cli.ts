@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
+import { buildProvenance, contentHash, type Provenance } from "../util/provenance.js";
 import { evaluateAdvice } from "./advice-eval.js";
 import { Bot } from "./bot.js";
 import { readConcurrency } from "./concurrency.js";
@@ -165,18 +166,25 @@ async function runSimulate(): Promise<void> {
   const sent = await sendTraffic(botUrl, traffic, rounds, fetch, concurrency);
   const turns = await waitForTurns(() => readTurns(api, from), sent);
   const analysis = await analyse(config, cases, traffic, turns, threshold);
-  saveSimulation({ sent, read: turns.length, threshold, analysis }, cases);
+  const provenance = buildProvenance({
+    seed: null,
+    promptHash: contentHash(config),
+    datasetHash: contentHash({ cases, traffic }),
+    // The same source as "classifier" in the history: this process does not see the bot.
+    models: [{ role: "classifier", name: process.env.LLM_PROVIDER || "rules", digest: null }],
+  });
+  saveSimulation({ sent, read: turns.length, threshold, analysis }, cases, provenance);
 }
 
 /** Writes the report. An accepted proposal is applied to the files, so the workflow can open a PR. */
-function saveSimulation(outcome: SimulationOutcome, cases: Case[]): void {
+function saveSimulation(outcome: SimulationOutcome, cases: Case[], provenance: Provenance): void {
   const report = formatReport(outcome);
   console.log(report);
   mkdirSync("reports", { recursive: true });
   writeFileSync("reports/travelbot-simulation.md", `${report}\n`);
   writeFileSync(
     "reports/travelbot-result.json",
-    `${JSON.stringify(resultRecord(outcome), null, 2)}\n`,
+    `${JSON.stringify(resultRecord(outcome, process.env, provenance), null, 2)}\n`,
   );
   const { proposal, newCases } = outcome.analysis;
   if (proposal?.accepted) {

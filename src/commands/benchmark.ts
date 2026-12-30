@@ -12,6 +12,7 @@ import {
   resolveSettings,
   splitList,
 } from "./context.js";
+import { labProvenance } from "./provenance.js";
 import { createRunId, writeReports } from "./reports.js";
 
 /** Command-line options win over the settings file. */
@@ -68,6 +69,8 @@ export async function benchmarkCommand(context: CommandContext): Promise<void> {
   );
 
   const meta = { mode: backends.mode, startedAt };
+  const baseline = applyPatch(BASELINE_CONFIG, settings.baseline);
+  const provenance = await labProvenance(context, evalContext, baseline);
   const written = await writeReports(
     settings,
     `benchmark-${backends.mode}-${runId}`,
@@ -75,7 +78,7 @@ export async function benchmarkCommand(context: CommandContext): Promise<void> {
     {
       md: () => renderBenchmarkReport(result, meta),
       html: () => renderBenchmarkHtml(result, meta),
-      json: () => JSON.stringify(result, null, 2),
+      json: () => JSON.stringify({ ...result, provenance }, null, 2),
     },
   );
   console.log(`\nBenchmark reports: ${written.join(", ")}`);
