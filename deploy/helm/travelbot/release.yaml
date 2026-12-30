@@ -1,5 +1,5 @@
 # Written by image.yml. Argo CD deploys exactly this signed image.
 image:
   repository: ghcr.io/baaamm/ai-agent-quality-lab
-  tag: "v1.5.0"
-  digest: "sha256:de1abca715c2782d8b45acd5794ac6257a28eb6e2a906aaf5f5eba60715dda9c"
+  tag: "v1.6.0"
+  digest: "sha256:ac81ad16f641fed5670344013895c121ba9a59796a5e45c5f06252ce101fb996"
