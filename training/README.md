@@ -18,6 +18,7 @@ questions.json            invented customer messages with a label
    |  (you review)        confirm or change, in the browser
    |  make review-export
    |  make data           train / validation / test files, duplicates and test copies removed
+   |  make tune           optional: search good settings, then train with them
    |  make train          LoRA training, runs and settings go to MLflow
    |  make merge          adapter + base model = one model folder
    |  make predict        answers of that model in Python (needed for the export check)
@@ -62,6 +63,11 @@ sequenceDiagram
   LS-->>CLI: your decisions
   You->>CLI: make data
   CLI-->>PY: train.jsonl and val.jsonl
+  opt search good settings
+    You->>PY: make tune
+    PY->>ML: 20 trials
+    PY-->>You: train command with the best settings
+  end
   You->>PY: make train
   PY->>ML: settings, loss, adapter
   You->>PY: make merge and make predict
@@ -229,6 +235,40 @@ Test accuracies are also written to the MLflow run of the training.
 ```bash
 TRAVELBOT_PROVIDER=ollama OLLAMA_MODEL=travelbot-intent pnpm travelbot serve
 ```
+
+## Tuning the settings automatically
+
+The model reads a customer message and names the intent, for example `search`. The large base model stays unchanged.
+Training only writes a small adapter next to it (LoRA). Four settings decide how well that works:
+
+| Setting | In plain words | Too low | Too high | Default | Searched |
+|---|---|---|---|---|---|
+| learning rate | how strongly the model corrects itself after a mistake | learns very slowly | jumps back and forth | 0.0002 | 0.00005 to 0.0005 |
+| LoRA rank | how large the adapter is, like the size of a notepad | cannot hold enough | needs more memory, learns by heart | 16 | 4, 8, 16, 32 |
+| epochs | how often the model reads all training messages | has not learned enough | only knows these sentences | 3 | 2 to 5 |
+| dropout | share that is switched off at random while learning | learns by heart | learns too little | 0.05 | 0 to 0.1 |
+
+LoRA alpha is not searched. It is always twice the rank.
+
+[Optuna](https://optuna.org) tries combinations, trains with each one and keeps the one with the highest accuracy on
+the validation set. An accuracy of 0.9 means 9 of 10 messages are recognised.
+
+```bash
+make -C training setup up label data
+make -C training tune
+```
+
+- `setup` installs the Python packages, `up` starts MLflow, `label` proposes a label for each question and `data`
+  builds the training files.
+- `tune` runs 20 complete trainings and prints the command that trains once more with the best settings.
+
+**What MLflow records.** Each trial is its own run in the experiment `travelbot-intent-tuning`, with its settings,
+loss, validation accuracy and adapter. Sort the runs by `validation_accuracy` at <http://127.0.0.1:5000>. The search
+itself is not stored: if it stops, it starts again from the beginning.
+
+**Limits.** The validation set has only 24 messages, so one mistake moves the accuracy by about 4 points and small
+differences between trials can be chance.
+The test set is not used for tuning. Check the final model with `make -C training eval`.
 
 ## Decisions
 
