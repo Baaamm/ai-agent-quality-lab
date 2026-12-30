@@ -1,8 +1,8 @@
-# Imports the merged LoRA model into Ollama. Run from this folder:
-#   cd training && ollama create travelbot-intent -f Modelfile
+# Imports the merged LoRA model into Ollama. Run from the repository root:
+#   make -C training gguf ollama
 #
-# The model is a Llama architecture (SmolLM2), which Ollama can read from safetensors.
-FROM ./out/merged
+# Ollama on Linux cannot read the merged safetensors folder, so `make gguf` converts it first.
+FROM ./out/model.gguf
 
 # ChatML, exactly the layout the model was trained with. train.py stops when the model
 # uses another template (check_chatml_template in python/common.py).

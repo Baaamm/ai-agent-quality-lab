@@ -62,7 +62,7 @@ jobs:
             make -C training train
           fi
       - name: Merge and import into Ollama
-        run: make -C training merge predict ollama OLLAMA="docker exec ollama ollama"
+        run: make -C training merge predict gguf ollama OLLAMA="docker exec ollama ollama"
       - name: Compare and decide
         run: make -C training eval
       - name: Collect the results

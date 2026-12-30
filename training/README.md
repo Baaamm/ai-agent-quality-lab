@@ -22,7 +22,8 @@ questions.json            invented customer messages with a label
    |  make train          LoRA training, runs and settings go to MLflow
    |  make merge          adapter + base model = one model folder
    |  make predict        answers of that model in Python (needed for the export check)
-   |  make ollama         import the folder into Ollama
+   |  make gguf           model folder -> one GGUF file
+   |  make ollama         import that file into Ollama
    |  make eval           rules vs base vs few-shot vs tuned, then the gate
 ```
 
@@ -71,7 +72,7 @@ sequenceDiagram
   You->>PY: make train
   PY->>ML: settings, loss, adapter
   You->>PY: make merge and make predict
-  You->>OL: make ollama
+  You->>OL: make gguf and make ollama
   You->>CLI: make eval
   CLI->>OL: test messages, 4 contenders
   CLI->>CLI: gate decides
@@ -87,7 +88,7 @@ sequenceDiagram
 | Label Studio API calls (project, import, export, token) | **live only**: written against the documentation, never run against a server |
 | MLflow server in Docker, metric logging | **live only** |
 | Training the real model (`SmolLM2-360M-Instruct`), its chat template, time on a CPU | **not run**: the model could not be downloaded where this was built. `check_chatml_template` stops the run if the template is not ChatML |
-| Import of the merged folder into Ollama (`Modelfile`) | **not run** |
+| GGUF conversion and import into Ollama (`Modelfile`) | **not run** |
 | Quality of the tuned model | **not measured** |
 
 No number in this folder is a result. Run the chain and look at `training/out/eval-report.json`.
@@ -206,10 +207,13 @@ Ollama. If they differ a lot, the export or the chat template is wrong.
 **10. Import the model into Ollama.**
 
 ```bash
-make -C training ollama
+make -C training gguf ollama
 ```
 
-Runs `ollama create travelbot-intent -f Modelfile`. The `Modelfile` sets the ChatML template the model was trained with.
+Ollama on Linux cannot import the merged folder directly. `gguf` therefore converts it into
+`training/out/model.gguf` with the converter of [llama.cpp](https://github.com/ggml-org/llama.cpp) (a fixed release,
+fetched once into `training/.llama.cpp`). `ollama` then runs `ollama create travelbot-intent -f Modelfile`. The
+`Modelfile` sets the ChatML template the model was trained with.
 
 **11. Compare and decide.**
 
