@@ -8,6 +8,45 @@ export const MODEL_TIMEOUT_MS = 30_000;
 
 export type Wait = (ms: number) => Promise<unknown>;
 
+/** What this process has asked of Groq. The free plan limits all of it, so the eval prints it. */
+export const groqStats = {
+  requests: 0,
+  rateLimited: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+  /** From the last response: how many requests are left today. null when Groq did not say. */
+  remainingToday: null as number | null,
+};
+
+interface Completion {
+  choices?: { message?: unknown }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+function countResponse(response: Response): void {
+  groqStats.requests += 1;
+  if (response.status === 429) {
+    groqStats.rateLimited += 1;
+  }
+  const remaining = response.headers.get("x-ratelimit-remaining-requests");
+  if (remaining !== null) {
+    groqStats.remainingToday = Number(remaining);
+  }
+}
+
+function countTokens({ usage }: Completion): void {
+  groqStats.promptTokens += usage?.prompt_tokens ?? 0;
+  groqStats.completionTokens += usage?.completion_tokens ?? 0;
+}
+
+export function formatGroqStats(stats: typeof groqStats = groqStats): string {
+  return (
+    `Groq requests ${stats.requests}, of them rate limited ${stats.rateLimited}; ` +
+    `tokens ${stats.promptTokens} in, ${stats.completionTokens} out; ` +
+    `requests left today ${stats.remainingToday ?? "unknown"}`
+  );
+}
+
 /** Joins a base URL with a path, whether or not the base URL ends with a slash. */
 export function apiUrl(baseUrl: string, path: string): URL {
   return new URL(path, `${baseUrl.replace(/\/+$/, "")}/`);
@@ -45,6 +84,7 @@ export function createGroqChat(options: GroqOptions): GroqChat {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
       });
+      countResponse(response);
       if (response.status === 429 && attempt < MAX_ATTEMPTS) {
         await wait(retryDelayMs(response, attempt));
         continue;
@@ -52,7 +92,8 @@ export function createGroqChat(options: GroqOptions): GroqChat {
       if (!response.ok) {
         throw new Error(`Groq ${response.status}`);
       }
-      const data = (await response.json()) as { choices?: { message?: unknown }[] };
+      const data = (await response.json()) as Completion;
+      countTokens(data);
       return data.choices?.[0]?.message;
     }
   };
