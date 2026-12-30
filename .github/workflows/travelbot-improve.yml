@@ -18,6 +18,9 @@ on:
       max_calls:
         description: "prompt: questions the bot model may answer, limits the run time"
         default: "1500"
+      lora_run:
+        description: "prompt: id of a train run, its LoRA model then replaces the Ollama model"
+        default: ""
 
 permissions:
   contents: read
@@ -55,6 +58,11 @@ jobs:
     if: inputs.what == 'prompt'
     runs-on: ubuntu-latest
     timeout-minutes: 120 # the model runs on the CPU of the runner
+    permissions:
+      contents: read
+      actions: read # fetch the result of a train run
+    env:
+      BOT_MODEL: ${{ inputs.lora_run != '' && 'travelbot-intent' || inputs.model }}
     services:
       ollama:
         image: ollama/ollama:0.40.23
@@ -74,14 +82,41 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pip install -r prompt-optimizer/requirements.txt
       - name: Load the bot model
-        env:
-          MODEL: ${{ inputs.model }}
+        if: inputs.lora_run == ''
         run: |
-          jq -n --arg model "$MODEL" '{model: $model, stream: false}' |
+          jq -n --arg model "$BOT_MODEL" '{model: $model, stream: false}' |
             curl -fsS http://127.0.0.1:11434/api/pull -d @-
+      - name: Fetch the trained model
+        if: inputs.lora_run != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: training-results
+          run-id: ${{ inputs.lora_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/training-results
+      - name: Import the trained model into Ollama
+        if: inputs.lora_run != ''
+        env:
+          RESULTS: ${{ runner.temp }}/training-results
+          OLLAMA_CONTAINER: ${{ job.services.ollama.id }}
+        run: |
+          python3 -m venv training/.venv
+          training/.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+          make -C training setup
+          # run.json names the MLflow run of the final training, the searches before it have their own.
+          run_id=$(jq -er .runId "$RESULTS/run.json")
+          config=$(find "$RESULTS/mlflow" -path "*/$run_id/artifacts/adapter/adapter_config.json")
+          test -f "$config"
+          mkdir -p training/out
+          cp -r "$(dirname "$config")" training/out/adapter
+          make -C training merge gguf
+          docker exec "$OLLAMA_CONTAINER" mkdir -p /tmp/model/out
+          docker cp training/Modelfile "$OLLAMA_CONTAINER:/tmp/model/Modelfile"
+          docker cp training/out/model.gguf "$OLLAMA_CONTAINER:/tmp/model/out/model.gguf"
+          docker exec -w /tmp/model "$OLLAMA_CONTAINER" ollama create "$BOT_MODEL" -f Modelfile
       - name: Search better instructions
         env:
-          OLLAMA_MODEL: ${{ inputs.model }}
+          OLLAMA_MODEL: ${{ env.BOT_MODEL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           MAX_CALLS: ${{ inputs.max_calls }}
           WRITER_MODEL: ${{ inputs.writer_model }}
@@ -90,7 +125,7 @@ jobs:
           --max-calls "$MAX_CALLS" --writer-model "$WRITER_MODEL"
       - name: Check the candidate on the end test
         env:
-          OLLAMA_MODEL: ${{ inputs.model }}
+          OLLAMA_MODEL: ${{ env.BOT_MODEL }}
         run: |
           pnpm prompt check reports/prompt-candidate.json --apply
           {
@@ -110,6 +145,7 @@ jobs:
     needs: [keywords, prompt]
     if: >-
       !cancelled() && contains(needs.*.result, 'success') && !contains(needs.*.result, 'failure')
+      && inputs.lora_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
