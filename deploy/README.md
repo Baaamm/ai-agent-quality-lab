@@ -300,7 +300,8 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
 | LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, both failure switches), the metric and Prometheus helper functions against local stand-ins, test values rendered and schema-checked | **passed** |
 | LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry was not reachable where this was built, and GitHub Actions minutes were used up. This is the first thing to run |
-| Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
+| Network, log and evaluation-job checks in CI | **not run** |
+| Image workflow and cosign: build, scan, signing (v1.3.0), verification of signature and SBOM (`verify-image.yml`) | **passed** on GitHub, 2026-12-30 |
 
 The own renderer is a temporary test aid (about 100 lines, not part of the repository). It is not Helm, so
 a passing render here does not replace `helm lint`.
