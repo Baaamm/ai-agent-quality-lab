@@ -4,11 +4,32 @@
 
 **End-to-end AI agent architecture, closed-loop optimization, and hardened deployment, reproducible offline or run as a full stack.**
 
-This repository has two parts: a lab that tests an LLM system (**Vector RAG + Graph RAG + MCP tools + agent loop**)
-and improves it from the results through strict hold-out and security gates, and a small
-**[travel bot](#travel-bot-demo)** that goes from a chat message to a signed release.
-The lab and the bot are TypeScript; the prompt optimizer, the training chain and the DeepEval sidecar are Python.
+**Did your AI agent really get better? Prove it.**
+
+Changing a prompt is easy. Knowing whether the agent got better is not. This lab runs an AI travel assistant
+against test questions and attacks, turns its failures into proposed changes, and accepts one only if it wins on
+tests it was not tuned on and passes every safety check.
+
+This repository has two parts:
+
+* **The Lab** — tests an LLM system (**Vector RAG + Graph RAG + MCP tools + agent loop**) and improves it from the
+  results through strict hold-out and security gates.
+* **The [Travel Bot](#travel-bot-demo)** — a small assistant that goes from a chat message to a signed release.
+
+The lab and the bot are TypeScript; the prompt optimizer, the training chain, and the DeepEval sidecar are Python.
 [Architecture](#architecture) shows how the parts fit together.
+
+> **Note:** This is a personal architecture & evaluation lab focused on agentic AI systems and
+> quality gates, built entirely with synthetic data from a fictional travel domain (no real bookings or
+> payments). It was built with assistance from AI coding agents; the architectural decisions—and any
+> mistakes—are my own.
+
+```bash
+pnpm install && pnpm simulate:offline              # offline: mock model, no API keys, no Docker
+cp .env.example .env && docker compose up -d --build   # full stack: change the secrets in .env for real use
+```
+
+More in [Quick start](#quick-start).
 
 ### At a glance
 
@@ -23,12 +44,6 @@ The lab and the bot are TypeScript; the prompt optimizer, the training chain and
 * **Full lifecycle and small-model training:** a stateful booking bot (releases through pull requests and
   `semantic-release`, optional **LiteLLM** gateway) and an experimental **LoRA fine-tuning pipeline**
   (Label Studio, PEFT/SmolLM2, MLflow), not yet trained.
-* **Offline quick start:** runs deterministically in a few seconds (`pnpm simulate:offline`) without API keys or
-  Docker, using a mock model, or starts the full stack (Ollama, Qdrant, Apache AGE, Langfuse, DeepEval) with Compose.
-
-> **Note:** This is a personal lab project. All data, including the test data, is fictional, so there are no
-> real bookings or payments. I built it with help from AI coding agents; the decisions and the mistakes are
-> mine. There is no login, so don't expose it to the internet.
 
 ## The scenario
 
@@ -50,7 +65,7 @@ Offline, no Docker, no model (deterministic mock model, hashing embedder, heuris
 
 ```bash
 pnpm install
-pnpm simulate:offline        # about one second, writes reports/latest.md and reports/final-config.json
+pnpm simulate:offline        # a few seconds, writes reports/latest.md and reports/final-config.json
 pnpm test                    # unit, integration (real MCP server over stdio) and end-to-end simulation
 ```
 
