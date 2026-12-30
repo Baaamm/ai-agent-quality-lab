@@ -53,7 +53,7 @@ git push -> GitHub Actions (k8s.yml)
   opentofu   fmt, init and validate for both stacks, tofu test
   cluster    kind + Cilium -> Kyverno + policies -> helm install -> logging + Prometheus
              -> Chainsaw: deployed state, policy rejections, network allow and deny, logs, evaluation scores
-git tag v* -> image.yml: build, Trivy scan, push, SBOM, cosign sign and attest
+git tag v* -> image.yml: build, Trivy scan, push, SBOM, cosign sign and attest, verify -> deploy pull request
 ```
 
 Locally, OpenTofu builds the cluster and installs the platform; Argo CD keeps the application equal to Git
@@ -164,7 +164,7 @@ test, where Kyverno is installed and has to refuse a pod with a foreign image.
 | Policy as code in CI | `k8s.yml` | the same rules run as unit tests, against the rendered chart and against a live cluster |
 | Misconfiguration scan | `k8s.yml` | kube-linter and Trivy config scan; Trivy fails on high and critical |
 | Least privilege | chart | no Role, no token: the app never calls the Kubernetes API |
-| Image supply chain | `image.yml`, `supply-chain/` | image scanned with Trivy, then signed keyless with cosign and published with an SPDX SBOM. The Kyverno policy `verify-image-signature` only admits images signed by this repository's workflow |
+| Image supply chain | `image.yml`, `supply-chain/` | image scanned with Trivy, then signed keyless with cosign and published with an SPDX SBOM. Signature and SBOM are verified before the deploy pull request is opened and again on that pull request (`verify-image.yml`). The Kyverno policy `verify-image-signature` only admits images signed by this repository's workflow |
 | Runtime detection | platform stack | optional Falco (`-var enable_falco=true`) watches running containers for odd behaviour |
 | Availability | chart | two replicas with anti-affinity and topology spread, a PodDisruptionBudget, zero unavailable during a rollout |
 
@@ -300,7 +300,8 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
 | LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, both failure switches), the metric and Prometheus helper functions against local stand-ins, test values rendered and schema-checked | **passed** |
 | LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry was not reachable where this was built, and GitHub Actions minutes were used up. This is the first thing to run |
-| Network, log and evaluation-job checks in CI, image workflow, cosign | **not run** |
+| Network, log and evaluation-job checks in CI | **not run** |
+| Image workflow and cosign: build, scan, signing (v1.3.0), verification of signature and SBOM (`verify-image.yml`) | **passed** on GitHub, 2026-12-30 |
 
 The own renderer is a temporary test aid (about 100 lines, not part of the repository). It is not Helm, so
 a passing render here does not replace `helm lint`.

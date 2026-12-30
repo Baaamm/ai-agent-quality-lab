@@ -1,0 +1,43 @@
+name: verify-image
+
+# Checks the image that is about to be deployed: a pull request that changes release.yaml is only green
+# when that exact digest carries a valid signature and SBOM of this repository's image workflow.
+on:
+  pull_request:
+    paths:
+      - deploy/helm/travelbot/release.yaml
+      - .github/scripts/verify-image.sh
+      - .github/workflows/verify-image.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read # read the image and its signatures from ghcr.io
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@v3
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Read the image from the chart
+        run: |
+          release=deploy/helm/travelbot/release.yaml
+          echo "IMAGE=$(yq '.image.repository + "@" + .image.digest' "$release")" >> "$GITHUB_ENV"
+          echo "TAG=$(yq '.image.tag' "$release")" >> "$GITHUB_ENV"
+      - name: Signature and SBOM of the image
+        run: .github/scripts/verify-image.sh "$IMAGE" "$TAG"
+      # A check that never fails proves nothing: the same image must be refused for another tag.
+      - name: A wrong signer is refused
+        run: |
+          if .github/scripts/verify-image.sh "$IMAGE" v0.0.0; then
+            echo "::error::the signature check accepted a wrong signer"
+            exit 1
+          fi
