@@ -4,6 +4,8 @@ torch>=2.4
 transformers==5.27.1
 peft==0.22.0
 accelerate>=1.0
+# Needed by the llama.cpp converter (make gguf).
+sentencepiece>=0.2,<0.3
 # Only the client. The MLflow server runs in Docker (training/docker-compose.yml).
 mlflow-skinny==3.19.0
 # Searches the training settings (make tune).
