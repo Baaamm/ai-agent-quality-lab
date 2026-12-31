@@ -7,6 +7,7 @@ import { buildProvenance, contentHash, type Provenance } from "../util/provenanc
 import { evaluateAdvice } from "./advice-eval.js";
 import { Bot } from "./bot.js";
 import { readConcurrency } from "./concurrency.js";
+import { formatConfidenceReport, type LabeledQuestion, measureQuestion } from "./confidence.js";
 import { DEFAULT_CONFIG_PATH, loadConfig } from "./config.js";
 import {
   AdviceCasesSchema,
@@ -20,6 +21,7 @@ import {
 import { langfuseApi, readTurns } from "./langfuse.js";
 import { formatGroqStats } from "./model-http.js";
 import { optimize } from "./optimize.js";
+import { systemPrompt } from "./prompt.js";
 import { buildServer } from "./server.js";
 import { analyse, sendTraffic, TrafficSchema, waitForTurns } from "./simulate.js";
 import { formatReport, resultRecord, type SimulationOutcome } from "./simulation-report.js";
@@ -27,6 +29,7 @@ import { PostgresStore } from "./store.js";
 import { createUnderstander, llmStats } from "./understand.js";
 
 const CASES_PATH = "data/travelbot/cases.json";
+const END_TEST_PATH = "data/travelbot/endtest.json";
 const ADVICE_CASES_PATH = "data/travelbot/cases-advise.json";
 const readCases = () => CasesSchema.parse(JSON.parse(readFileSync(CASES_PATH, "utf8")));
 
@@ -105,10 +108,30 @@ async function runEvalAdvise(): Promise<void> {
   }
 }
 
+/** Asks the local model every end test question and reports confidence, time and right or wrong. */
+async function runEvalConfidence(): Promise<void> {
+  const config = loadConfig(DEFAULT_CONFIG_PATH, process.env);
+  const target = {
+    baseUrl: config.model.baseUrl,
+    model: config.model.name,
+    system: systemPrompt(config.ollamaInstructions),
+  };
+  const questions = JSON.parse(readFileSync(END_TEST_PATH, "utf8")) as LabeledQuestion[];
+  const results = [];
+  // One after the other, so that the times are not distorted by each other.
+  for (const question of questions) {
+    results.push(await measureQuestion(target, question));
+  }
+  console.log(formatConfidenceReport(target.model, results));
+}
+
 /** "eval model" uses the provider from the environment, "eval" alone always the keyword rules. */
 async function runEval(mode?: string): Promise<void> {
   if (mode === "advise") {
     return runEvalAdvise();
+  }
+  if (mode === "confidence") {
+    return runEvalConfidence();
   }
   const config = loadConfig(DEFAULT_CONFIG_PATH, mode === "model" ? process.env : {});
   const understand = mode === "model" ? createUnderstander(config) : undefined;
