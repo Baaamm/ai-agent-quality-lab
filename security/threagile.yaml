@@ -138,7 +138,7 @@ technical_assets:
       Call tools:
         target: tool-server
         description: Call tools
-        protocol: inter-process-communication
+        protocol: in-process-library-call
         authentication: none
         authorization: none
         tags: []
