@@ -119,6 +119,14 @@ curl -s localhost:8080/ask -H 'content-type: application/json' \
   -d '{"question":"Until when can a trip be cancelled free of charge?"}'
 ```
 
+A risky action, such as cancelling a booking, is not run by `/ask` when `requireConfirmationForRisky` is on
+(it is off in the baseline). The answer then has `"status": "confirmation_required"` and a `confirmationId`, which
+works once and for five minutes:
+
+```bash
+curl -s localhost:8080/confirm -H 'content-type: application/json' -d '{"confirmationId":"<id>"}'
+```
+
 Add `"sessionId": "<random uuid>"` to continue a conversation. Sessions live in memory (500 at most, 30 minutes idle). The sample has no authentication: put a gateway in front of it before exposing it, and treat the session id as a secret.
 
 Review the test cases the machine proposed (nothing enters the golden set without a human):

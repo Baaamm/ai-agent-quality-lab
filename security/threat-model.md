@@ -11,4 +11,4 @@ Based on reading the code. Nothing was attacked, and the status column is not ve
 | Repudiation | a risky action cannot be attributed to a caller | - | to be checked | audit log for risky tools | every risky call is logged |
 | Information disclosure | private e-mail or phone number in an answer | LLM02 | PII filter is off in the baseline | enable the output filter | contact data is masked |
 | Denial of service | token use and endless loops | LLM10 | kill switch is off in the baseline | limits and kill switch | limit is enforced |
-| Elevation of privilege | the caller sends `confirmed: true` and skips the confirmation | ASI02 | open | server keeps the pending action and a one-time id | `confirmed: true` alone does nothing |
+| Elevation of privilege | the caller sends `confirmed: true` and skips the confirmation | ASI02 | fixed, tested; the caller is still not authenticated | server keeps the pending action and a one-time id | `tests/confirmation.test.ts` |

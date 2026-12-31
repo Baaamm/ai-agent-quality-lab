@@ -155,8 +155,8 @@ The workflow `.github/workflows/security.yml` runs on every pull request and can
 | Static analysis | Semgrep | the source code, including two project rules |
 | Dynamic scan | ZAP baseline (passive) | the running travel bot, not the lab agent |
 
-The jobs only report: findings do not fail the run. One known open finding is that `/ask` takes the
-confirmation for a risky action from the request body. See [`security/README.md`](security/README.md) and the
+The jobs only report: findings do not fail the run. Semgrep found that `/ask` took the confirmation for a
+risky action from the request body; this is fixed. See [`security/README.md`](security/README.md) and the
 [threat model](security/threat-model.md).
 
 ## Documentation
@@ -194,20 +194,6 @@ pnpm build       # emits dist/
 ```
 
 Layout: `src/llm` (HTTP client, mock, fault injection), `src/rag` (chunkers, stores, rerank, pipeline), `src/agent` (loop, guardrails, kill switch, conversation sessions), `src/mcp` (tools, server, client, chaos), `src/eval` (metrics, judges, suites), `src/sim` (optimizer, runner, report), `src/travelbot` (demo bot), `src/training` (small intent model), `src/prompt-optimizer` and `prompt-optimizer` (instructions of the local model), `src/obs` (tracing, metrics), `data` (documents, graph, golden sets), `deploy` (Kubernetes).
-
-## Security pipeline
-
-The workflow `.github/workflows/security.yml` runs on every pull request and can be started by hand.
-
-| Check | Tool | Target |
-|---|---|---|
-| Threat model | Threagile | the architecture model in `security/threagile.yaml` |
-| Static analysis | Semgrep | the source code, including two project rules |
-| Dynamic scan | ZAP baseline (passive) | the running travel bot, not the lab agent |
-
-The jobs only report: findings do not fail the run. One known open finding is that `/ask` takes the
-confirmation for a risky action from the request body. See [`security/README.md`](security/README.md) and the
-[threat model](security/threat-model.md).
 
 ## Contributing and security
 
