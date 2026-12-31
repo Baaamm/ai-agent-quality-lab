@@ -48,6 +48,8 @@ export interface AgentResult {
   steps: number;
   toolCalls: ToolCallRecord[];
   usage: Usage;
+  /** The risky call that was stopped and can be confirmed. */
+  pendingCall?: ToolCall;
 }
 
 export interface AgentDeps {
@@ -63,7 +65,7 @@ export interface AgentDeps {
 }
 
 export interface AgentRunOptions {
-  /** The user explicitly confirmed risky actions for this request. */
+  /** For trusted callers such as the test suites. The server never takes this from a request. */
   confirmed?: boolean;
   /** Earlier turns of this conversation, oldest first. Trimmed to the configured window. */
   history?: readonly Turn[];
@@ -131,6 +133,26 @@ export class Agent {
       },
       { question },
     );
+  }
+
+  /**
+   * Runs a call that was stopped for confirmation. The model is not asked again, so it cannot
+   * change the action between the question and the confirmation.
+   */
+  async runConfirmed(call: ToolCall): Promise<AgentResult> {
+    const result = emptyResult();
+    try {
+      this.deps.killSwitch.check();
+      const record = { name: call.name, args: call.arguments, executed: false, ok: false };
+      await this.executeTool(call, new LoopDetector(), record);
+      result.toolCalls.push(record);
+      if (!record.ok) {
+        return finish(result, "tool_failed", `The action '${call.name}' failed.`);
+      }
+      return finish(result, "ok", `The action '${call.name}' was executed.`);
+    } catch (error) {
+      return failedResult(result, error);
+    }
   }
 
   private async execute(question: string, options: AgentRunOptions): Promise<AgentResult> {
@@ -245,6 +267,9 @@ export class Agent {
           );
         }
         if (outcome.terminate) {
+          if (outcome.record.blockedBy === "confirmation") {
+            result.pendingCall = call;
+          }
           return finish(result, outcome.terminate.status, outcome.terminate.answer);
         }
       }

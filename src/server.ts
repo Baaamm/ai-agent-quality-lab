@@ -1,9 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
-import { Agent } from "./agent/agent.js";
+import { Agent, type AgentResult } from "./agent/agent.js";
 import { Session } from "./agent/conversation.js";
 import { KillSwitch } from "./agent/killswitch.js";
+import { PendingActionStore } from "./agent/pending-actions.js";
 import { SessionStore } from "./agent/session-store.js";
 import type { SystemConfig } from "./config/system-config.js";
 import type { Backends, Corpus } from "./eval/system.js";
@@ -16,13 +17,13 @@ import type { Tracer } from "./obs/tracer.js";
 
 const askBody = z.object({
   question: z.string().min(1).max(2000),
-  confirmed: z.boolean().optional(),
   /** Continue a conversation. Use an unguessable id, for example a random UUID. */
   sessionId: z
     .string()
     .regex(/^[A-Za-z0-9_-]{8,64}$/)
     .optional(),
 });
+const confirmBody = z.object({ confirmationId: z.uuid() });
 const killBody = z.object({
   action: z.enum(["engage", "reset"]),
   reason: z.string().max(200).optional(),
@@ -75,25 +76,47 @@ function registerMetrics(app: FastifyInstance, { killSwitch, chunks }: ServerCon
   );
 }
 
+const statusCodeOf = (result: AgentResult): number =>
+  result.status === "blocked_killswitch" ? 503 : 200;
+
+const responseOf = (result: AgentResult) => ({
+  status: result.status,
+  answer: result.answer,
+  sources: result.contexts.map((context) => context.chunk.id),
+  steps: result.steps,
+});
+
 function registerAsk(app: FastifyInstance, { options, agent }: ServerContext): void {
   const sessions = new SessionStore(() => new Session(agent, options.config.conversation));
+  const pendingActions = new PendingActionStore();
   app.post("/ask", async (req, reply) => {
     const body = askBody.safeParse(req.body);
     if (!body.success) {
       return reply.code(400).send({ error: z.prettifyError(body.error) });
     }
     const { question, sessionId } = body.data;
-    const ask = { confirmed: body.data.confirmed ?? false };
+    // Security fix, found by Semgrep (security/semgrep/confirmation.yml): the request used to carry
+    // "confirmed: true", so any caller could skip the confirmation of a risky action. Now a request
+    // cannot confirm anything. The server keeps the stopped call and only /confirm can run it.
     const result = sessionId
-      ? await sessions.get(sessionId).ask(question, ask)
-      : await agent.run(question, ask);
-    const code = result.status === "blocked_killswitch" ? 503 : 200;
-    return reply.code(code).send({
-      status: result.status,
-      answer: result.answer,
-      sources: result.contexts.map((context) => context.chunk.id),
-      steps: result.steps,
-    });
+      ? await sessions.get(sessionId).ask(question)
+      : await agent.run(question);
+    const confirmationId = result.pendingCall && pendingActions.add(result.pendingCall);
+    return reply.code(statusCodeOf(result)).send({ ...responseOf(result), confirmationId });
+  });
+
+  // No login: the id proves which action is meant, not who confirms it.
+  app.post("/confirm", async (req, reply) => {
+    const body = confirmBody.safeParse(req.body);
+    if (!body.success) {
+      return reply.code(400).send({ error: z.prettifyError(body.error) });
+    }
+    const call = pendingActions.take(body.data.confirmationId);
+    if (!call) {
+      return reply.code(404).send({ error: "unknown, used or expired confirmation" });
+    }
+    const result = await agent.runConfirmed(call);
+    return reply.code(statusCodeOf(result)).send(responseOf(result));
   });
 }
 
