@@ -316,6 +316,36 @@ The workflow [`train`](../.github/workflows/train.yml) does the whole chain on a
 
 Measured on 2026-12-30: about 11 minutes without search, 1 hour 47 minutes with 15 search runs.
 
+## When is it worth it?
+
+**Hardware.** Neither model here needs a GPU: training and inference ran on standard GitHub-hosted CPU runners,
+and a LoRA training run without a search took 6 to 9 minutes (2026-12-30). A larger model or many parallel users
+make a GPU worthwhile; that was not measured here.
+
+| | SmolLM2 360M with LoRA | Qwen2.5 1.5B with an optimized prompt |
+|---|---|---|
+| End test (40) | 35 | 37 |
+| Hold-out conversations (14) | 14 | 12 |
+| Parameters | 360 million | 1.5 billion, so more memory and slower answers |
+| Upkeep | training data, training runs, model releases | only the prompt |
+
+The test sets are small, see [the experiment](docs/experiment-prompt-vs-lora.md). The bot runs the merged model,
+not the small adapter alone.
+
+Try the cheaper step first: rules, then a better prompt, then fine-tuning.
+
+## Learning from production (idea, not built)
+
+1. Langfuse collects the traces and scores them.
+2. An alert on a score reports that quality dropped. Langfuse offers alerts on Cloud and on self-hosted version 4
+   or later; none is configured in this repository.
+3. A person reviews the failed cases and labels them, for example in Label Studio.
+4. If a better prompt or rule does not fix them, the cases go into the training data.
+5. The new model is used only if it passes the gate on test sets that are never trained on.
+
+This should not run without a person: unreviewed traffic teaches the model its own mistakes, users could push
+wrong examples into the training data on purpose, and real messages may contain personal data.
+
 ## Decisions
 
 The larger ones are written up with context and costs in [`docs/adr`](docs/adr/README.md). The smaller ones:
