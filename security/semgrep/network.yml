@@ -1,0 +1,6 @@
+rules:
+  - id: listen-on-all-interfaces
+    languages: [typescript]
+    severity: WARNING
+    message: The service listens on all interfaces. Check that it requires authentication.
+    pattern: '$APP.listen({ ..., host: "0.0.0.0" })'
