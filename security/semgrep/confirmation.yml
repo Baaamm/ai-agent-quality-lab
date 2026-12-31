@@ -1,0 +1,6 @@
+rules:
+  - id: client-controlled-confirmation
+    languages: [typescript]
+    severity: ERROR
+    message: The confirmation for a risky action must not be taken from the request body.
+    pattern: "{ confirmed: $REQUEST.data.confirmed ?? false }"

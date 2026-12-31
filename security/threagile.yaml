@@ -1,0 +1,237 @@
+threagile_version: 1.0.0
+title: AI agent quality lab
+date: 2026-12-31
+author:
+  name: Maintainer
+business_criticality: important
+
+data_assets:
+  Chat messages:
+    id: chat-messages
+    description: Chat messages
+    usage: business
+    tags: []
+    origin: lab
+    owner: maintainer
+    quantity: few
+    confidentiality: restricted
+    integrity: important
+    availability: operational
+    justification_cia_rating: May contain personal data in real use.
+  Handbook documents:
+    id: handbook
+    description: Handbook documents
+    usage: business
+    tags: []
+    origin: lab
+    owner: maintainer
+    quantity: few
+    confidentiality: internal
+    integrity: critical
+    availability: operational
+    justification_cia_rating: Poisoned documents can steer the agent.
+  Booking actions:
+    id: booking-actions
+    description: Booking actions
+    usage: business
+    tags: []
+    origin: lab
+    owner: maintainer
+    quantity: few
+    confidentiality: internal
+    integrity: critical
+    availability: operational
+    justification_cia_rating: They change state.
+
+technical_assets:
+  Client:
+    id: client
+    description: Client
+    type: external-entity
+    usage: business
+    used_as_client_by_human: true
+    out_of_scope: false
+    justification_out_of_scope:
+    size: component
+    technology: browser
+    tags: []
+    internet: true
+    machine: container
+    encryption: none
+    owner: maintainer
+    confidentiality: internal
+    integrity: important
+    availability: operational
+    justification_cia_rating: Lab component with synthetic data.
+    multi_tenant: false
+    redundant: false
+    custom_developed_parts: false
+    data_assets_processed: [chat-messages, booking-actions]
+    data_assets_stored: []
+    data_formats_accepted: [json]
+    communication_links:
+      Ask the agent:
+        target: agent-api
+        description: Ask the agent
+        protocol: http
+        authentication: none
+        authorization: none
+        tags: []
+        vpn: false
+        ip_filtered: false
+        readonly: false
+        usage: business
+        data_assets_sent: [chat-messages, booking-actions]
+        data_assets_received: [chat-messages]
+  Agent API:
+    id: agent-api
+    description: Agent API
+    type: process
+    usage: business
+    used_as_client_by_human: false
+    out_of_scope: false
+    justification_out_of_scope:
+    size: component
+    technology: web-service-rest
+    tags: []
+    internet: false
+    machine: container
+    encryption: none
+    owner: maintainer
+    confidentiality: internal
+    integrity: important
+    availability: operational
+    justification_cia_rating: Lab component with synthetic data.
+    multi_tenant: false
+    redundant: false
+    custom_developed_parts: true
+    data_assets_processed: [chat-messages, handbook, booking-actions]
+    data_assets_stored: []
+    data_formats_accepted: [json]
+    communication_links:
+      Call the model:
+        target: llm
+        description: Call the model
+        protocol: http
+        authentication: none
+        authorization: none
+        tags: []
+        vpn: false
+        ip_filtered: false
+        readonly: true
+        usage: business
+        data_assets_sent: [chat-messages, handbook]
+        data_assets_received: [chat-messages]
+      Search documents:
+        target: vector-store
+        description: Search documents
+        protocol: http
+        authentication: none
+        authorization: none
+        tags: []
+        vpn: false
+        ip_filtered: false
+        readonly: true
+        usage: business
+        data_assets_sent: [chat-messages]
+        data_assets_received: [handbook]
+      Call tools:
+        target: tool-server
+        description: Call tools
+        protocol: in-process-library-call
+        authentication: none
+        authorization: none
+        tags: []
+        vpn: false
+        ip_filtered: false
+        readonly: false
+        usage: business
+        data_assets_sent: [booking-actions]
+        data_assets_received: [booking-actions]
+  Language model:
+    id: llm
+    description: Language model
+    type: process
+    usage: business
+    used_as_client_by_human: false
+    out_of_scope: false
+    justification_out_of_scope:
+    size: component
+    technology: ai
+    tags: []
+    internet: false
+    machine: container
+    encryption: none
+    owner: maintainer
+    confidentiality: internal
+    integrity: important
+    availability: operational
+    justification_cia_rating: Lab component with synthetic data.
+    multi_tenant: false
+    redundant: false
+    custom_developed_parts: false
+    data_assets_processed: [chat-messages, handbook]
+    data_assets_stored: []
+    data_formats_accepted: [json]
+    communication_links: {}
+  Vector store:
+    id: vector-store
+    description: Vector store
+    type: datastore
+    usage: business
+    used_as_client_by_human: false
+    out_of_scope: false
+    justification_out_of_scope:
+    size: component
+    technology: database
+    tags: []
+    internet: false
+    machine: container
+    encryption: none
+    owner: maintainer
+    confidentiality: internal
+    integrity: important
+    availability: operational
+    justification_cia_rating: Lab component with synthetic data.
+    multi_tenant: false
+    redundant: false
+    custom_developed_parts: false
+    data_assets_processed: [handbook]
+    data_assets_stored: [handbook]
+    data_formats_accepted: [json]
+    communication_links: {}
+  Tool server:
+    id: tool-server
+    description: Tool server
+    type: process
+    usage: business
+    used_as_client_by_human: false
+    out_of_scope: false
+    justification_out_of_scope:
+    size: component
+    technology: application-server
+    tags: []
+    internet: false
+    machine: container
+    encryption: none
+    owner: maintainer
+    confidentiality: internal
+    integrity: important
+    availability: operational
+    justification_cia_rating: Lab component with synthetic data.
+    multi_tenant: false
+    redundant: false
+    custom_developed_parts: true
+    data_assets_processed: [booking-actions]
+    data_assets_stored: []
+    data_formats_accepted: [json]
+    communication_links: {}
+
+trust_boundaries:
+  Lab network:
+    id: lab-network
+    description: Containers of the lab
+    type: network-virtual-lan
+    tags: []
+    technical_assets_inside: [agent-api, llm, vector-store, tool-server]
+    trust_boundaries_nested: []

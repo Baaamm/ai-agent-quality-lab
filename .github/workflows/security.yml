@@ -1,0 +1,61 @@
+name: security
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  threat-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run Threagile
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker run --rm -v "$PWD":/app/work threagile/threagile \
+            --model /app/work/security/threagile.yaml --output /app/work/reports
+      - uses: actions/upload-artifact@v7
+        with:
+          name: threat-model-report
+          path: reports/
+
+  sast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Semgrep scan
+        run: |
+          docker run --rm -v "$PWD":/src semgrep/semgrep \
+            semgrep scan --config p/typescript --config p/secrets --config p/dockerfile \
+            --config security/semgrep
+
+  dast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the travel bot
+        run: |
+          docker build -t travelbot .
+          docker network create scan
+          docker run -d --name travelbot --network scan \
+            -e TRAVELBOT_HOST=0.0.0.0 travelbot node dist/travelbot/cli.js serve
+          timeout 60 sh -c 'until docker exec travelbot wget -qO- http://127.0.0.1:8080/health; do sleep 2; done'
+      - name: ZAP baseline scan
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker run --rm --network scan -v "$PWD/reports":/zap/wrk \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://travelbot:8080 -r zap.html -I
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zap-report
+          path: reports/
+      - name: Bot logs on failure
+        if: failure()
+        run: docker logs travelbot
