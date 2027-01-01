@@ -13,7 +13,7 @@ services:
 
   ollama:
     profiles: !reset []
-    image: ollama/ollama:0.40.23
+    image: ollama/ollama:0.40.26
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 5s
@@ -35,7 +35,7 @@ services:
         cd out && sha256sum -c model.gguf.sha256
 
   model-import:
-    image: ollama/ollama:0.40.23
+    image: ollama/ollama:0.40.26
     working_dir: /model
     environment:
       OLLAMA_HOST: http://ollama:11434
