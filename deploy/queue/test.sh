@@ -7,12 +7,17 @@
 #   4. many messages at the same time are all answered
 #   5. the workers go back to zero
 #   6. the logs of the API, the workers, the queue and KEDA can be searched in VictoriaLogs
+# With LLM_GATEWAY=true (gateway on, fake model provider) it also checks:
+#   7. the workers get their answers from the model through the LiteLLM gateway, not from the keyword rules
+#   8. the gateway's logs are in VictoriaLogs
 # Needs: kubectl, curl, jq. The workflow .github/workflows/travelbot-queue.yml sets everything up.
 set -euo pipefail
 
 bot_namespace=ai-agent-quality-lab
 bot_url="http://localhost:18080"
 logs_url="http://localhost:19428"
+fake_url="http://localhost:18090"
+llm_gateway="${LLM_GATEWAY:-false}"
 failures=0
 port_forward_pids=()
 answers="$(mktemp -d)"
@@ -96,9 +101,23 @@ test_many_messages() {
   check "20 messages at the same time are all answered (${answered})" "$([ "$answered" = 20 ] && echo true || echo false)"
 }
 
+test_gateway() {
+  local calls
+  calls="$(curl -fs "${fake_url}/stats" | jq '.calls["fake-primary"]')"
+  check "the model calls went through the gateway to the provider (${calls})" \
+    "$([ "$calls" -gt 0 ] && echo true || echo false)"
+  check "no worker fell back to the keyword rules" \
+    "$([ "$(log_found '"failed, using rules"')" = false ] && echo true || echo false)"
+  check "the gateway's log is in VictoriaLogs" "$(wait_until 60 log_found 'kubernetes.container_name:"litellm"')"
+}
+
 forward "$bot_namespace" travelbot 18080 8080
 forward logging victoria-logs-victoria-logs-single-server 19428 9428
 curl -fs --retry 30 --retry-delay 1 --retry-all-errors "${bot_url}/health" >/dev/null
+if [ "$llm_gateway" = true ]; then
+  forward fake-llm fake-llm 18090 8080
+  curl -fs --retry 30 --retry-delay 1 --retry-all-errors "${fake_url}/stats" >/dev/null
+fi
 
 check "without messages no worker runs" "$(wait_until 240 no_workers)"
 
@@ -122,6 +141,9 @@ check "the queue's log is in VictoriaLogs" "$(wait_until 60 log_found 'kubernete
 check "KEDA's log is in VictoriaLogs" "$(wait_until 60 log_found 'kubernetes.namespace_name:"keda"')"
 check "the logs do not contain message texts" \
   "$([ "$(log_found '"Book R5 for 1 person"')" = false ] && echo true || echo false)"
+if [ "$llm_gateway" = true ]; then
+  test_gateway
+fi
 
 if [ "$failures" -gt 0 ]; then
   echo "${failures} check(s) failed"

@@ -134,7 +134,7 @@ stays the default. Queue mode shows how the same bot scales:
 | Queue, API side and worker side | `src/travelbot/queue.ts` |
 | Session lock across pods | `src/travelbot/session-lock.ts` |
 | Kubernetes objects | `deploy/helm/travelbot/templates/queue-*.yaml` |
-| Test in a kind cluster | `deploy/queue/test.sh` |
+| Test in a kind cluster, with and without the LLM gateway | `deploy/queue/test.sh` |
 
 Limits:
 
