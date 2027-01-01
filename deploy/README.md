@@ -84,13 +84,15 @@ The API, a Valkey queue and workers that KEDA scales from zero. Off by default. 
 
 1. `make cluster` creates the cluster and the platform with VictoriaLogs and Fluent Bit.
 2. `tofu -chdir=infra/stacks/platform apply -var enable_keda=true` adds KEDA.
-3. `make image` builds the bot and loads it into the cluster. The image in `release.yaml` is older than queue
-   mode and has no `worker` command until the next release.
+3. `make image` builds the bot from your code and loads it into the cluster. To use the released image instead,
+   skip this step and add `-f helm/travelbot/release.yaml` in front of `-f helm/travelbot/queue.yaml` in step 4
+   (v1.7.0 or newer).
 4. `TRAVELBOT_VALUES="-f helm/travelbot/queue.yaml" make travelbot-deploy` creates the secrets and rolls out.
 5. `make forward-logs` opens the log search at http://localhost:9428/select/vmui. The query
    `msg:"turn done"` lists the answered messages.
 
-The workflow `travelbot-queue` does the same on a free runner and checks it with `queue/test.sh`.
+The workflow `travelbot-queue` does the same on a free runner, with and without the LLM gateway, and checks it
+with `queue/test.sh`. Start it by hand under Actions, **Run workflow**. Its cluster is gone after the run.
 
 ## LLM gateway
 
@@ -317,6 +319,8 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, both failure switches), the metric and Prometheus helper functions against local stand-ins, test values rendered and schema-checked | **passed** |
 | LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry was not reachable where this was built, and GitHub Actions minutes were used up. This is the first thing to run |
 | Network, log and evaluation-job checks in CI | **not run** |
+| Queue mode in a kind cluster, with and without the LLM gateway (`travelbot-queue` workflow): scale from and to zero, a booking across two worker pods, 20 messages at once, logs in VictoriaLogs | **passed** on GitHub, 2027-01-01 |
+| Queue mode under lasting load (how many workers KEDA starts) | **not run** |
 | Image workflow and cosign: build, scan, signing (v1.3.0), verification of signature and SBOM (`verify-image.yml`) | **passed** on GitHub, 2026-12-30 |
 
 The own renderer is a temporary test aid (about 100 lines, not part of the repository). It is not Helm, so

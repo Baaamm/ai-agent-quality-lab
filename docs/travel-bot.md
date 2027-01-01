@@ -129,6 +129,11 @@ stays the default. Queue mode shows how the same bot scales:
 3. The conversation state is in Postgres (LangGraph checkpoints), so the next message can go to any worker.
 4. KEDA looks at the length of the queue and changes the number of workers, from 0 to 5.
 
+How KEDA scales: it reads the two BullMQ lists in Valkey (waiting and active messages) every 5 seconds. It does
+not use Prometheus. KEDA starts the first worker itself. From one worker on, a HorizontalPodAutoscaler that KEDA
+creates aims at 4 messages per pod. After 60 seconds without messages the workers go back to zero. Going down
+from several pods takes longer, because the autoscaler waits 5 minutes by default.
+
 | What | Where |
 |---|---|
 | Queue, API side and worker side | `src/travelbot/queue.ts` |
@@ -139,6 +144,9 @@ stays the default. Queue mode shows how the same bot scales:
 Limits:
 
 - With no worker running, the first message waits until a pod has started.
+- KEDA rates waiting and active messages separately and takes the larger result, not the sum. With 2 full
+  workers (8 active) and 8 waiting it stays at 2 pods, although 4 would be right.
+- The queue and Postgres are one pod each. If one of them is down, the bot is down.
 - A message that waited longer than 60 seconds is dropped, so nothing is booked after the customer got an error.
   A turn that already runs is finished, even if the API has stopped waiting.
 - BullMQ runs a job a second time if a worker dies in the middle of it. A booking is then still made only once,
