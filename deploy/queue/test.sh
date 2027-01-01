@@ -66,8 +66,11 @@ worker_replicas() {
   kubectl -n "$bot_namespace" get deployment travelbot-worker -o jsonpath='{.spec.replicas}'
 }
 
+# Also waits for the last pod to end: a pod that is still stopping can take a message.
 no_workers() {
-  [ "$(worker_replicas)" = 0 ] && echo true || echo false
+  local pods
+  pods="$(kubectl -n "$bot_namespace" get pods -l app.kubernetes.io/name=travelbot-worker -o name)"
+  [ "$(worker_replicas)" = 0 ] && [ -z "$pods" ] && echo true || echo false
 }
 
 chat() {
