@@ -76,6 +76,22 @@ one runner: cluster, platform with Prometheus, Argo CD, then Langfuse and Grafan
 the cluster; there are no backups. The pictures are in the
 [main README](../README.md#architecture).
 
+## Queue mode
+
+The API, a Valkey queue and workers that KEDA scales from zero. Off by default. Why:
+[ADR 0009](docs/adr/0009-queue-and-workers-for-the-travel-bot.md). How it works:
+[Travel bot, queue mode](../docs/travel-bot.md#queue-mode). Each step is one command, run from `deploy/`:
+
+1. `make cluster` creates the cluster and the platform with VictoriaLogs and Fluent Bit.
+2. `tofu -chdir=infra/stacks/platform apply -var enable_keda=true` adds KEDA.
+3. `make image` builds the bot and loads it into the cluster. The image in `release.yaml` is older than queue
+   mode and has no `worker` command until the next release.
+4. `TRAVELBOT_VALUES="-f helm/travelbot/queue.yaml" make travelbot-deploy` creates the secrets and rolls out.
+5. `make forward-logs` opens the log search at http://localhost:9428/select/vmui. The query
+   `msg:"turn done"` lists the answered messages.
+
+The workflow `travelbot-queue` does the same on a free runner and checks it with `queue/test.sh`.
+
 ## LLM gateway
 
 ![Architecture of the LLM gateway](docs/gateway-architecture.png)

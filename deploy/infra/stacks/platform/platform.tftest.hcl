@@ -17,6 +17,7 @@ run "rejects_unpinned_chart_version" {
       victoria_logs = "0.13.15"
       fluent_bit    = "0.59.1"
       falco         = "9.2.2"
+      keda          = "2.21.2"
     }
   }
 
@@ -42,5 +43,14 @@ run "logging_can_be_turned_off" {
   assert {
     condition     = length(module.victoria_logs) == 0 && length(module.fluent_bit) == 0
     error_message = "No log stack without enable_logging."
+  }
+}
+
+run "keda_is_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(module.keda) == 0
+    error_message = "KEDA must be opt-in."
   }
 }

@@ -1,0 +1,114 @@
+name: travelbot-queue
+
+# Tests the queue mode of the travel bot in a throwaway kind cluster on a free runner: API, Valkey queue,
+# workers scaled by KEDA from zero, sessions in Postgres and central logs in VictoriaLogs. The bot uses the
+# keyword rules, so no model, no key and no credentials are needed. Checks: deploy/queue/test.sh.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/travelbot-queue.yml"
+      - "src/travelbot/**"
+      - "src/obs/**"
+      - "deploy/helm/travelbot/**"
+      - "deploy/observability/**"
+      - "deploy/queue/**"
+      - "package.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: travelbot-queue-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: "v3.19.0"
+  # Keep in step with deploy/infra/stacks/platform/variables.tf.
+  CILIUM_VERSION: "1.18.1"
+  KYVERNO_CHART_VERSION: "3.4.4"
+  KEDA_CHART_VERSION: "2.21.2"
+  VICTORIA_LOGS_CHART_VERSION: "0.13.15"
+  FLUENT_BIT_CHART_VERSION: "0.59.1"
+
+jobs:
+  queue:
+    name: Queue, KEDA and logs in a kind cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Build the bot image
+        run: docker build -t ai-agent-quality-lab:local .
+
+      - name: Install kind
+        uses: helm/kind-action@v1
+        with:
+          install_only: true
+
+      - name: Create the cluster without a default CNI
+        run: kind create cluster --name queue --config deploy/ci/kind-config.yaml --wait 0s
+
+      - name: Install Cilium (enforces the network policies)
+        run: |
+          helm repo add cilium https://helm.cilium.io/
+          helm install cilium cilium/cilium --version "$CILIUM_VERSION" \
+            --namespace kube-system --set operator.replicas=1 --set ipam.mode=kubernetes --wait --timeout 8m
+          kubectl wait --for=condition=Ready nodes --all --timeout=5m
+
+      - name: Load the bot image into the cluster
+        run: kind load docker-image ai-agent-quality-lab:local --name queue
+
+      - name: Install Kyverno and apply the policies
+        run: |
+          helm repo add kyverno https://kyverno.github.io/kyverno/
+          helm install kyverno kyverno/kyverno --version "$KYVERNO_CHART_VERSION" \
+            --namespace kyverno --create-namespace --wait --timeout 8m
+          kubectl apply -f deploy/policies/disallow-latest-tag.yaml \
+            -f deploy/policies/require-resources.yaml \
+            -f deploy/policies/pod-security.yaml \
+            -f deploy/policies/restrict-registries.yaml
+          kubectl wait --for=condition=Ready clusterpolicy --all --timeout=2m
+
+      - name: Install the log stack and KEDA
+        run: |
+          helm repo add vm https://victoriametrics.github.io/helm-charts/
+          helm repo add fluent https://fluent.github.io/helm-charts
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm install victoria-logs vm/victoria-logs-single --version "$VICTORIA_LOGS_CHART_VERSION" \
+            --namespace logging --create-namespace -f deploy/observability/victoria-logs-values.yaml --wait --timeout 8m
+          helm install fluent-bit fluent/fluent-bit --version "$FLUENT_BIT_CHART_VERSION" \
+            --namespace logging -f deploy/observability/fluent-bit-values.yaml --wait --timeout 8m
+          helm install keda kedacore/keda --version "$KEDA_CHART_VERSION" \
+            --namespace keda --create-namespace --wait --timeout 8m
+
+      - name: Deploy the bot in queue mode
+        run: |
+          kubectl apply -f deploy/ci/namespace.yaml
+          make -C deploy travelbot-secrets
+          helm template travelbot deploy/helm/travelbot -n ai-agent-quality-lab \
+            -f deploy/helm/travelbot/queue.yaml | kubectl apply -f -
+          kubectl -n travelbot-data rollout status statefulset/postgres --timeout 3m
+          kubectl -n travelbot-data rollout status deployment/valkey --timeout 3m
+          kubectl -n ai-agent-quality-lab rollout status deployment/travelbot --timeout 3m
+
+      - name: Test queue, scaling and logs
+        run: deploy/queue/test.sh
+
+      - name: State on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
+          kubectl -n ai-agent-quality-lab describe scaledobject travelbot-worker || true
+          for target in ai-agent-quality-lab/deployment/travelbot ai-agent-quality-lab/deployment/travelbot-worker \
+            travelbot-data/deployment/valkey keda/deployment/keda-operator logging/daemonset/fluent-bit; do
+            echo "::group::logs of ${target}"
+            kubectl -n "${target%%/*}" logs "${target#*/}" --tail=80 || true
+            echo "::endgroup::"
+          done

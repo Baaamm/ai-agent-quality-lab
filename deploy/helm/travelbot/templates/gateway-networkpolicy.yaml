@@ -10,7 +10,7 @@ spec:
   ingress:
     - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Release.Namespace }} } }
-          podSelector: { matchLabels: { app.kubernetes.io/name: travelbot } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: {{ include "travelbot.botName" . }} } }
       ports: [{ protocol: TCP, port: 4000 }]
     {{- if .Values.gateway.metrics.enabled }}
     # The metrics port has no key. Only Prometheus may reach it.

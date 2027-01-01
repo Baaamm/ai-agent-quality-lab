@@ -12,3 +12,4 @@ Short notes on why the platform looks the way it does. Each record states the co
 | [0006](0006-chainsaw-for-post-deploy-tests.md) | Chainsaw for post-deploy tests |
 | [0007](0007-ansible-for-host-hardening.md) | Ansible for host hardening, tested for idempotence |
 | [0008](0008-litellm-as-llm-gateway.md) | LiteLLM as the LLM gateway between the bot and the model provider |
+| [0009](0009-queue-and-workers-for-the-travel-bot.md) | A queue and stateless workers for the travel bot |

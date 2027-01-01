@@ -1,0 +1,61 @@
+{{- if .Values.queue.enabled }}
+# Answers the queued messages. Sessions live in Postgres, so any worker can take any message,
+# and a database lock keeps two messages of one session from running at the same time.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travelbot-worker
+  namespace: {{ .Release.Namespace }}
+  labels: { app.kubernetes.io/name: travelbot-worker }
+spec:
+  # With KEDA the ScaledObject owns the number of pods, so it is not set here.
+  {{- if not .Values.queue.keda.enabled }}
+  replicas: {{ .Values.queue.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: travelbot-worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: travelbot-worker }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      # Running turns finish before the pod stops.
+      terminationGracePeriodSeconds: 60
+      {{- with .Values.image.pullSecret }}
+      imagePullSecrets: [{ name: {{ . }} }]
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: travelbot
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/travelbot/cli.js", "worker"]
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: TRAVELBOT_HOST, value: "0.0.0.0" }
+            - { name: WORKER_CONCURRENCY, value: {{ .Values.queue.workerConcurrency | quote }} }
+            - name: QUEUE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.queue.secretName }}, key: url } }
+            {{- include "travelbot.botEnv" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 15, periodSeconds: 20 }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+{{- end }}

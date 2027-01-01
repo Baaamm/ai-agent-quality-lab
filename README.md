@@ -127,6 +127,14 @@ the cluster exists only for the length of the job. The dashed box is optional: w
 [LLM gateway](deploy/README.md#llm-gateway) switched on, the bot reaches the model through LiteLLM (virtual key,
 cache, fallback); without it, the bot calls the model directly.
 
+### Travel bot in queue mode
+
+![Travel bot in queue mode: API, Valkey queue, workers scaled by KEDA, sessions in Postgres, logs in VictoriaLogs](docs/travel-bot-queue.svg)
+
+Optional and off by default. The API only queues a message, and workers that keep no state answer it.
+For a few users one service is enough; this mode is here to show how an agent scales.
+Details: [Queue mode](docs/travel-bot.md#queue-mode).
+
 ### Workflow: from a bad answer to a release
 
 ```mermaid
