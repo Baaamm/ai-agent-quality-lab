@@ -2,7 +2,8 @@ name: travelbot-queue
 
 # Tests the queue mode of the travel bot in a throwaway kind cluster on a free runner: API, Valkey queue,
 # workers scaled by KEDA from zero, sessions in Postgres and central logs in VictoriaLogs. The bot uses the
-# keyword rules, so no model, no key and no credentials are needed. Checks: deploy/queue/test.sh.
+# keyword rules, so no model, no key and no credentials are needed. A second run puts the LiteLLM gateway
+# between the workers and a fake model provider, as in travelbot-gateway.yml. Checks: deploy/queue/test.sh.
 
 on:
   workflow_dispatch:
@@ -14,6 +15,8 @@ on:
       - "deploy/helm/travelbot/**"
       - "deploy/observability/**"
       - "deploy/queue/**"
+      - "deploy/gateway/**"
+      - "deploy/ci/gateway-test/**"
       - "package.json"
 
 permissions:
@@ -34,14 +37,48 @@ env:
 
 jobs:
   queue:
-    name: Queue, KEDA and logs in a kind cluster
+    name: Queue, KEDA and logs (LLM gateway ${{ matrix.gateway && 'on' || 'off' }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gateway: [false, true]
+    env:
+      LLM_GATEWAY: ${{ matrix.gateway }}
+      # Keep in step with .github/workflows/travelbot-gateway.yml.
+      LITELLM_TAG: v1.114.2
+      COSIGN_IDENTITY: https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main
+      COSIGN_ISSUER: https://token.actions.githubusercontent.com
     steps:
       - uses: actions/checkout@v7
+
+      # Three kind nodes plus the large LiteLLM image fill the runner's disk. These tool chains are not used here.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: azure/setup-helm@v5
         with:
           version: ${{ env.HELM_VERSION }}
+
+      - uses: sigstore/cosign-installer@v3
+        if: matrix.gateway
+
+      - name: Look up the digest of the LiteLLM image and verify its signature
+        if: matrix.gateway
+        run: |
+          set -euo pipefail
+          image="ghcr.io/berriai/litellm:${LITELLM_TAG}"
+          digest="$(docker buildx imagetools inspect "$image" | awk '/^Digest:/ && !found {print $2; found = 1}')"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::could not read the digest of ${image}"; exit 1
+          fi
+          cosign verify \
+            --certificate-identity "$COSIGN_IDENTITY" \
+            --certificate-oidc-issuer "$COSIGN_ISSUER" \
+            "ghcr.io/berriai/litellm@${digest}" >/dev/null
+          echo "LITELLM_DIGEST=${digest}" >> "$GITHUB_ENV"
 
       - name: Build the bot image
         run: docker build -t ai-agent-quality-lab:local .
@@ -87,15 +124,40 @@ jobs:
           helm install keda kedacore/keda --version "$KEDA_CHART_VERSION" \
             --namespace keda --create-namespace --wait --timeout 8m
 
-      - name: Deploy the bot in queue mode
+      - name: Namespaces and secrets
         run: |
           kubectl apply -f deploy/ci/namespace.yaml
           make -C deploy travelbot-secrets
-          helm template travelbot deploy/helm/travelbot -n ai-agent-quality-lab \
-            -f deploy/helm/travelbot/queue.yaml | kubectl apply -f -
+
+      - name: Gateway secrets and the fake model provider
+        if: matrix.gateway
+        run: |
+          # The key is a dummy: the model provider of this test is the fake server, not Groq.
+          GROQ_API_KEY=dummy-key-for-the-fake-provider make -C deploy travelbot-gateway-secrets
+          kubectl apply -f deploy/ci/gateway-test/fake-llm.yaml
+          kubectl -n fake-llm create configmap fake-llm-script --from-file=deploy/ci/gateway-test/fake-llm.js
+          kubectl -n fake-llm rollout status deployment/fake-llm --timeout 3m
+
+      - name: Deploy the bot in queue mode
+        run: |
+          values=(-f deploy/helm/travelbot/queue.yaml)
+          if [ "$LLM_GATEWAY" = true ]; then
+            values+=(-f deploy/ci/gateway-test/values.yaml
+              --set "gateway.image.tag=${LITELLM_TAG}" --set "gateway.image.digest=${LITELLM_DIGEST}")
+          fi
+          helm template travelbot deploy/helm/travelbot -n ai-agent-quality-lab "${values[@]}" | kubectl apply -f -
           kubectl -n travelbot-data rollout status statefulset/postgres --timeout 3m
           kubectl -n travelbot-data rollout status deployment/valkey --timeout 3m
           kubectl -n ai-agent-quality-lab rollout status deployment/travelbot --timeout 3m
+
+      - name: Give the workers their virtual key
+        if: matrix.gateway
+        run: |
+          kubectl -n travelbot-gateway rollout status statefulset/postgres --timeout 3m
+          kubectl -n travelbot-gateway rollout status deployment/redis --timeout 3m
+          # The first start applies the database migrations of LiteLLM, which takes a while.
+          kubectl -n travelbot-gateway rollout status deployment/litellm --timeout 8m
+          make -C deploy travelbot-gateway-key
 
       - name: Test queue, scaling and logs
         run: deploy/queue/test.sh
@@ -107,7 +169,8 @@ jobs:
           kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
           kubectl -n ai-agent-quality-lab describe scaledobject travelbot-worker || true
           for target in ai-agent-quality-lab/deployment/travelbot ai-agent-quality-lab/deployment/travelbot-worker \
-            travelbot-data/deployment/valkey keda/deployment/keda-operator logging/daemonset/fluent-bit; do
+            travelbot-data/deployment/valkey keda/deployment/keda-operator logging/daemonset/fluent-bit \
+            travelbot-gateway/deployment/litellm; do
             echo "::group::logs of ${target}"
             kubectl -n "${target%%/*}" logs "${target#*/}" --tail=80 || true
             echo "::endgroup::"

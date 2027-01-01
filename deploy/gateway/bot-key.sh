@@ -41,5 +41,10 @@ printf '%s' "$bot_key" |
   kubectl -n "$bot_namespace" create secret generic travelbot-llm --from-file=apiKey=/dev/stdin \
     --dry-run=client -o yaml |
   kubectl apply -f -
-kubectl -n "$bot_namespace" rollout restart deployment/travelbot
+# In queue mode the workers run the bot and read the key, else the API does.
+bot_deployment=travelbot
+if kubectl -n "$bot_namespace" get deployment travelbot-worker >/dev/null 2>&1; then
+  bot_deployment=travelbot-worker
+fi
+kubectl -n "$bot_namespace" rollout restart "deployment/${bot_deployment}"
 echo "the bot now uses a virtual key of the gateway"
