@@ -1,0 +1,21 @@
+{{- if .Values.queue.enabled }}
+# Who may talk to the queue: the API, the workers and KEDA. It may call nobody.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: valkey, namespace: {{ .Values.database.namespace }} }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: travelbot-valkey }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Release.Namespace }} } }
+          podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [travelbot, travelbot-worker] }
+        {{- if .Values.queue.keda.enabled }}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.queue.keda.namespace }} } }
+          podSelector: { matchLabels: { app: keda-operator } }
+        {{- end }}
+      ports: [{ protocol: TCP, port: 6379 }]
+{{- end }}

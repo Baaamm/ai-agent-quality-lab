@@ -33,6 +33,29 @@ llm:
   provider: ""
   secretName: travelbot-llm
 
+# Queue and workers. Off by default. When on, the API only puts messages into a Valkey queue and
+# worker pods answer them. Needs an image that knows the "worker" command, and KEDA in the cluster
+# (tofu variable enable_keda) unless keda.enabled is false. Why: deploy/docs/adr/0009.
+queue:
+  enabled: false
+  image: valkey/valkey:8-alpine
+  # Secret "travelbot-queue" with key "password" (database and app namespace) and key "url" (app
+  # namespace). Created by: make -C deploy travelbot-secrets
+  secretName: travelbot-queue
+  # Messages one worker pod answers at the same time.
+  workerConcurrency: 4
+  # Only used while KEDA is off.
+  replicas: 2
+  keda:
+    enabled: true
+    namespace: keda
+    # Zero: no worker runs while nobody writes. The first message then waits for a pod to start.
+    minReplicas: 0
+    maxReplicas: 5
+    # Target number of messages per worker pod.
+    listLength: 4
+    cooldownSeconds: 60
+
 # LLM gateway (LiteLLM) between the bot and the model provider. Off by default. When on, the bot sends
 # its model calls to the gateway, and only the gateway may reach api.groq.com. Why: deploy/docs/adr/0008.
 gateway:

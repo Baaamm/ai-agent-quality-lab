@@ -23,6 +23,7 @@ variable "chart_versions" {
     victoria_logs = string
     fluent_bit    = string
     falco         = string
+    keda          = string
   })
   default = {
     cilium        = "1.18.1"
@@ -32,6 +33,7 @@ variable "chart_versions" {
     victoria_logs = "0.13.15"
     fluent_bit    = "0.59.1"
     falco         = "9.2.2"
+    keda          = "2.21.2"
   }
 
   validation {
@@ -42,6 +44,12 @@ variable "chart_versions" {
 
 variable "enable_falco" {
   description = "Install Falco for runtime detection. Needs a kernel with eBPF support (Docker Desktop and most Linux hosts work)."
+  type        = bool
+  default     = false
+}
+
+variable "enable_keda" {
+  description = "Install KEDA. Needed for the travel bot's queue mode, where workers scale with the queue."
   type        = bool
   default     = false
 }

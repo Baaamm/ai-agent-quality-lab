@@ -1,13 +1,16 @@
 # Values for the fluent/fluent-bit Helm chart (Apache-2.0).
 # Collects the application's container logs and ships them to VictoriaLogs.
-# Only the ai-agent-quality-lab pods are collected, so the demo stays small.
+# Only the app, the travel bot (API, workers, queue, LLM gateway) and KEDA are collected, so the
+# demo stays small.
 config:
   inputs: |
     [INPUT]
         Name              tail
         Tag               kube.*
-        Path              /var/log/containers/ai-agent-quality-lab-*_ai-agent-quality-lab_app-*.log
+        Path              /var/log/containers/ai-agent-quality-lab-*_ai-agent-quality-lab_app-*.log,/var/log/containers/travelbot-*_ai-agent-quality-lab_travelbot-*.log,/var/log/containers/litellm-*_travelbot-gateway_litellm-*.log,/var/log/containers/valkey-*_travelbot-data_valkey-*.log,/var/log/containers/keda-operator-*_keda_keda-operator-*.log
         multiline.parser  cri
+        # Workers come and go with the queue. The default of 60 s could miss a short-lived pod.
+        Refresh_Interval  5
         Mem_Buf_Limit     5MB
         Skip_Long_Lines   On
 
