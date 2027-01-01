@@ -131,7 +131,7 @@ stays the default. Queue mode shows how the same bot scales:
 
 How KEDA scales: it reads the two BullMQ lists in Valkey (waiting and active messages) every 5 seconds. It does
 not use Prometheus. KEDA starts the first worker itself. From one worker on, a HorizontalPodAutoscaler that KEDA
-creates aims at 4 messages per pod. After 60 seconds without messages the workers go back to zero. Going down
+creates aims at 4 messages per pod, waiting and active ones added up (`scalingModifiers` in KEDA). After 60 seconds without messages the workers go back to zero. Going down
 from several pods takes longer, because the autoscaler waits 5 minutes by default.
 
 | What | Where |
@@ -144,8 +144,7 @@ from several pods takes longer, because the autoscaler waits 5 minutes by defaul
 Limits:
 
 - With no worker running, the first message waits until a pod has started.
-- KEDA rates waiting and active messages separately and takes the larger result, not the sum. With 2 full
-  workers (8 active) and 8 waiting it stays at 2 pods, although 4 would be right.
+- The autoscaler looks every 15 seconds, so more workers come a moment after a burst of messages.
 - The queue and Postgres are one pod each. If one of them is down, the bot is down.
 - A message that waited longer than 60 seconds is dropped, so nothing is booked after the customer got an error.
   A turn that already runs is finished, even if the API has stopped waiting.

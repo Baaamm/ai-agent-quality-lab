@@ -18,11 +18,19 @@ spec:
   # the last pod goes away.
   pollingInterval: 5
   cooldownPeriod: {{ .Values.queue.keda.cooldownSeconds }}
+  advanced:
+    # Without this, KEDA rates each list alone and takes the larger result, which starts too few workers.
+    scalingModifiers:
+      formula: "waiting + active"
+      # Target number of messages per worker pod.
+      target: {{ .Values.queue.keda.listLength | quote }}
+      metricType: AverageValue
   triggers:
     # Waiting messages, and messages a worker is answering right now. Without the second one
     # KEDA would remove busy workers. The key names come from BullMQ and the queue name "chat".
-    {{- range $list := list "bull:chat:wait" "bull:chat:active" }}
+    {{- range $name, $list := dict "waiting" "bull:chat:wait" "active" "bull:chat:active" }}
     - type: redis
+      name: {{ $name }}
       metadata:
         address: "valkey.{{ $.Values.database.namespace }}.svc:6379"
         listName: {{ $list | quote }}

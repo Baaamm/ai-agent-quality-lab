@@ -8,7 +8,7 @@ CPU usage says little about the load.
 
 **Decision.** An optional queue mode. The API queues the message in Valkey (BullMQ) and waits for the answer.
 Workers take the jobs, lock the session with a Postgres advisory lock and keep the state in Postgres. KEDA scales
-the workers on the length of the queue, down to zero. Logs are JSON lines that Fluent Bit ships to VictoriaLogs.
+the workers on the number of waiting plus active messages, down to zero. Logs are JSON lines that Fluent Bit ships to VictoriaLogs.
 
 Valkey instead of Redis because of its BSD license. KEDA instead of an HPA on CPU because it can see the queue and
 can scale to zero. No Karpenter: it adds cloud machines, and kind has none. No model server such as vLLM: the bot
