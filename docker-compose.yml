@@ -203,7 +203,7 @@ services:
       retries: 10
 
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:26.11.23.9 # Apache-2.0
+    image: docker.io/clickhouse/clickhouse-server:26.12.10.4 # Apache-2.0
     restart: unless-stopped
     user: "101:101"
     environment:
