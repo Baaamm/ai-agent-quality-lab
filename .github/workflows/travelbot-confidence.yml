@@ -1,0 +1,61 @@
+name: travelbot-confidence
+
+# Measures confidence, time and right or wrong of the local intent model on the end test.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/travelbot/confidence.ts
+      - .github/workflows/travelbot-confidence.yml
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["smollm2:360m", "travelbot-intent"]
+    services:
+      ollama:
+        image: ollama/ollama:0.40.23
+        ports: ["11434:11434"]
+        options: >-
+          --health-cmd "ollama list" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Load the untrained model
+        if: matrix.model != 'travelbot-intent'
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          jq -n --arg model "$MODEL" '{model: $model, stream: false}' |
+            curl -fsS http://127.0.0.1:11434/api/pull -d @-
+      - name: Load the trained model from its release
+        if: matrix.model == 'travelbot-intent'
+        env:
+          OLLAMA_CONTAINER: ${{ job.services.ollama.id }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/download/travelbot-model-52751042878
+        run: |
+          mkdir -p training/out
+          curl -fsSL -o training/out/model.gguf "$RELEASE_URL/model.gguf"
+          curl -fsSL -o training/out/model.gguf.sha256 "$RELEASE_URL/model.gguf.sha256"
+          (cd training/out && sha256sum -c model.gguf.sha256)
+          docker exec "$OLLAMA_CONTAINER" mkdir -p /tmp/model/out
+          docker cp training/Modelfile "$OLLAMA_CONTAINER:/tmp/model/Modelfile"
+          docker cp training/out/model.gguf "$OLLAMA_CONTAINER:/tmp/model/out/model.gguf"
+          docker exec -w /tmp/model "$OLLAMA_CONTAINER" ollama create travelbot-intent -f Modelfile
+      - name: Measure
+        env:
+          TRAVELBOT_PROVIDER: ollama
+          OLLAMA_MODEL: ${{ matrix.model }}
+        run: pnpm --silent travelbot eval confidence | tee -a "$GITHUB_STEP_SUMMARY"

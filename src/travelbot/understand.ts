@@ -98,12 +98,23 @@ export interface OllamaTarget {
   system: string;
 }
 
-/** Asks an Ollama model for the intent. Throws on every problem, the caller decides what to do. */
-export async function classifyWithOllama(
+export interface TokenLogprob {
+  token: string;
+  logprob: number;
+}
+
+export interface OllamaReply {
+  message?: { content?: string };
+  logprobs?: TokenLogprob[];
+}
+
+/** The classification request. `withLogprobs` also returns how likely every token of the answer was. */
+export async function requestOllamaIntent(
   target: OllamaTarget,
   text: string,
   fetchFn: typeof fetch = fetch,
-): Promise<OllamaIntent> {
+  withLogprobs = false,
+): Promise<OllamaReply> {
   const res = await fetchFn(apiUrl(target.baseUrl, "api/chat"), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -111,6 +122,7 @@ export async function classifyWithOllama(
       model: target.model,
       stream: false,
       options: { temperature: 0 },
+      ...(withLogprobs ? { logprobs: true } : {}),
       format: {
         type: "object",
         properties: { intent: { type: "string", enum: OLLAMA_INTENTS } },
@@ -126,8 +138,20 @@ export async function classifyWithOllama(
   if (!res.ok) {
     throw new Error(`Ollama ${res.status}`);
   }
-  const data = (await res.json()) as { message?: { content?: string } };
-  return LlmAnswer.parse(JSON.parse(data.message?.content ?? "")).intent;
+  return (await res.json()) as OllamaReply;
+}
+
+export function parseOllamaIntent(reply: OllamaReply): OllamaIntent {
+  return LlmAnswer.parse(JSON.parse(reply.message?.content ?? "")).intent;
+}
+
+/** Asks an Ollama model for the intent. Throws on every problem, the caller decides what to do. */
+export async function classifyWithOllama(
+  target: OllamaTarget,
+  text: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<OllamaIntent> {
+  return parseOllamaIntent(await requestOllamaIntent(target, text, fetchFn));
 }
 
 /**
