@@ -1,0 +1,40 @@
+{{- if and .Values.queue.enabled .Values.queue.keda.enabled }}
+# KEDA does not look at pod labels: it changes the one Deployment named in scaleTargetRef.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata: { name: travelbot-queue, namespace: {{ .Release.Namespace }} }
+spec:
+  secretTargetRef:
+    - { parameter: password, name: {{ .Values.queue.secretName }}, key: password }
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: travelbot-worker, namespace: {{ .Release.Namespace }} }
+spec:
+  scaleTargetRef: { name: travelbot-worker }
+  minReplicaCount: {{ .Values.queue.keda.minReplicas }}
+  maxReplicaCount: {{ .Values.queue.keda.maxReplicas }}
+  # How often the queue is read while there is no pod, and how long it must be empty before
+  # the last pod goes away.
+  pollingInterval: 5
+  cooldownPeriod: {{ .Values.queue.keda.cooldownSeconds }}
+  advanced:
+    # Without this, KEDA rates each list alone and takes the larger result, which starts too few workers.
+    scalingModifiers:
+      formula: "waiting + active"
+      # Target number of messages per worker pod.
+      target: {{ .Values.queue.keda.listLength | quote }}
+      metricType: AverageValue
+  triggers:
+    # Waiting messages, and messages a worker is answering right now. Without the second one
+    # KEDA would remove busy workers. The key names come from BullMQ and the queue name "chat".
+    {{- range $name, $list := dict "waiting" "bull:chat:wait" "active" "bull:chat:active" }}
+    - type: redis
+      name: {{ $name }}
+      metadata:
+        address: "valkey.{{ $.Values.database.namespace }}.svc:6379"
+        listName: {{ $list | quote }}
+        listLength: {{ $.Values.queue.keda.listLength | quote }}
+      authenticationRef: { name: travelbot-queue }
+    {{- end }}
+{{- end }}

@@ -29,6 +29,8 @@ policy-test: ## Policy unit tests, no cluster needed
 	helm template travelbot helm/travelbot -n ai-agent-quality-lab --set gateway.enabled=true --set gateway.image.tag=ci \
 	  --set gateway.image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > /tmp/rendered-gateway.yaml
 	kyverno apply policies/*.yaml --resource /tmp/rendered-gateway.yaml
+	helm template travelbot helm/travelbot -n ai-agent-quality-lab -f helm/travelbot/queue.yaml > /tmp/rendered-queue.yaml
+	kyverno apply policies/*.yaml --resource /tmp/rendered-queue.yaml
 
 cluster: ## kind + Cilium + Kyverno + Argo CD + logging + Prometheus (about 10 minutes)
 	tofu -chdir=infra/stacks/cluster init
@@ -59,7 +61,7 @@ down:
 	tofu -chdir=infra/stacks/cluster destroy -auto-approve
 
 .PHONY: travelbot-secrets travelbot-deploy
-travelbot-secrets: ## Random database password, kept only in the cluster
+travelbot-secrets: ## Random database and queue passwords, kept only in the cluster
 	kubectl create namespace ai-agent-quality-lab --dry-run=client -o yaml | kubectl apply -f -
 	kubectl create namespace travelbot-data --dry-run=client -o yaml | kubectl apply -f -
 	@if kubectl -n travelbot-data get secret travelbot-db >/dev/null 2>&1; then echo "secret exists"; else \
@@ -67,7 +69,13 @@ travelbot-secrets: ## Random database password, kept only in the cluster
 	  kubectl -n travelbot-data create secret generic travelbot-db --from-literal=password=$$pw && \
 	  kubectl -n ai-agent-quality-lab create secret generic travelbot-db \
 	    --from-literal=url=postgres://travelbot:$$pw@postgres.travelbot-data.svc:5432/travelbot; fi
+	@if kubectl -n travelbot-data get secret travelbot-queue >/dev/null 2>&1; then echo "secret exists"; else \
+	  pw=$$(openssl rand -hex 24); \
+	  kubectl -n travelbot-data create secret generic travelbot-queue --from-literal=password=$$pw && \
+	  kubectl -n ai-agent-quality-lab create secret generic travelbot-queue --from-literal=password=$$pw \
+	    --from-literal=url=redis://:$$pw@valkey.travelbot-data.svc:6379; fi
 
+# With queue and workers: TRAVELBOT_VALUES="-f helm/travelbot/queue.yaml" make travelbot-deploy
 # With the LLM gateway: TRAVELBOT_VALUES="-f helm/travelbot/gateway.yaml" make travelbot-deploy
 TRAVELBOT_VALUES ?=
 travelbot-deploy: policies travelbot-secrets ## Travel bot and its Postgres (after make cluster image)

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 960" width="900" height="960" font-family="Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
+<rect width="900" height="960" fill="#ffffff"/>
+<rect x="20" y="106" width="860" height="662" rx="14" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.4"/>
+<text x="40" y="132" font-size="16" fill="#0f766e" font-weight="700" text-anchor="start">Travel bot</text>
+<rect x="330" y="16" width="240" height="54" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="450.0" y="49.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Client</text>
+<rect x="330" y="140" width="240" height="76" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="450.0" y="174.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Travel bot API</text>
+<text x="450.0" y="196.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">stateless, only queues</text>
+<path d="M330 286 a120.0 10 0 0 1 240 0 v60 a120.0 10 0 0 1 -240 0 z" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<path d="M330 286 a120.0 10 0 0 0 240 0" fill="none" stroke="#334155" stroke-width="1.5"/>
+<text x="450.0" y="322.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Valkey queue</text>
+<text x="450.0" y="342.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">BullMQ</text>
+<rect x="342" y="436" width="240" height="90" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="462.0" y="487.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle"></text>
+<rect x="330" y="424" width="240" height="90" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="450.0" y="465.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Worker pods (0 to 5)</text>
+<text x="450.0" y="487.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">any pod, any session</text>
+<path d="M640 434 a110.0 10 0 0 1 220 0 v70 a110.0 10 0 0 1 -220 0 z" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<path d="M640 434 a110.0 10 0 0 0 220 0" fill="none" stroke="#334155" stroke-width="1.5"/>
+<text x="750.0" y="475.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Postgres</text>
+<text x="750.0" y="495.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">sessions, bookings, lock</text>
+<rect x="330" y="576" width="240" height="70" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="450.0" y="607.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">LiteLLM gateway</text>
+<text x="450.0" y="629.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">optional: cache, fallback</text>
+<rect x="330" y="690" width="240" height="60" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="450.0" y="716.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Model</text>
+<text x="450.0" y="738.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">Groq (external), or keyword rules</text>
+<rect x="40" y="276" width="200" height="80" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="140.0" y="312.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">KEDA</text>
+<text x="140.0" y="334.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">watches the queue</text>
+<path d="M450 70 L450 140" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="411.0" y="82" width="78.0" height="19" rx="4" fill="#f1f5f9"/>
+<text x="450" y="96" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">POST /chat</text>
+<path d="M450 216 L450 276" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="378.0" y="236" width="144.0" height="19" rx="4" fill="#f1f5f9"/>
+<text x="450" y="250" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">job, then the answer</text>
+<path d="M450 356 L450 424" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="401.1" y="380" width="97.8" height="19" rx="4" fill="#f1f5f9"/>
+<text x="450" y="394" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">takes the job</text>
+<path d="M582 470 L640 470" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M450 526 L450 576" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M450 646 L450 690" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M240 316 L330 316" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="259.2" y="292" width="51.599999999999994" height="19" rx="4" fill="#f1f5f9"/>
+<text x="285" y="306" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">length</text>
+<path d="M140 356 L140 470 L330 470" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)" stroke-dasharray="6 5"/>
+<rect x="114.2" y="406" width="51.599999999999994" height="19" rx="4" fill="#f1f5f9"/>
+<text x="140" y="420" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">scales</text>
+<rect x="40" y="826" width="240" height="80" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="160.0" y="862.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Fluent Bit</text>
+<text x="160.0" y="884.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">reads the container logs</text>
+<rect x="330" y="826" width="240" height="80" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="450.0" y="862.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">VictoriaLogs</text>
+<text x="450.0" y="884.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">search: sessionId, msg</text>
+<rect x="640" y="826" width="220" height="80" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="750.0" y="862.0" font-size="16" fill="#0f172a" font-weight="600" text-anchor="middle">Prometheus</text>
+<text x="750.0" y="884.0" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">metrics: API, workers</text>
+<path d="M160 768 L160 826" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="90.0" y="788" width="276.0" height="19" rx="4" fill="#f1f5f9"/>
+<text x="228" y="802" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">logs: API, workers, queue, gateway, KEDA</text>
+<path d="M280 866 L330 866" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M750 826 L750 768" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="720.9" y="788" width="58.199999999999996" height="19" rx="4" fill="#f1f5f9"/>
+<text x="750" y="802" font-size="13" fill="#475569" font-weight="400" text-anchor="middle">scrapes</text>
+<text x="450" y="940" font-size="14" fill="#475569" font-weight="400" text-anchor="middle">In production Karpenter would add nodes when more pods do not fit. kind cannot do that.</text>
+</svg>

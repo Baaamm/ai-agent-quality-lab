@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
+import { log } from "../obs/log.js";
 import { buildProvenance, contentHash, type Provenance } from "../util/provenance.js";
 import { evaluateAdvice } from "./advice-eval.js";
 import { Bot } from "./bot.js";
@@ -22,11 +23,15 @@ import { langfuseApi, readTurns } from "./langfuse.js";
 import { formatGroqStats } from "./model-http.js";
 import { optimize } from "./optimize.js";
 import { systemPrompt } from "./prompt.js";
+import { openQueuedTurns, startTurnWorker } from "./queue.js";
 import { buildServer } from "./server.js";
+import { postgresSessionLock } from "./session-lock.js";
 import { analyse, sendTraffic, TrafficSchema, waitForTurns } from "./simulate.js";
 import { formatReport, resultRecord, type SimulationOutcome } from "./simulation-report.js";
 import { PostgresStore } from "./store.js";
+import { type TurnHandler, withTracing } from "./turn.js";
 import { createUnderstander, llmStats } from "./understand.js";
+import { buildWorkerServer } from "./worker-server.js";
 
 const CASES_PATH = "data/travelbot/cases.json";
 const END_TEST_PATH = "data/travelbot/endtest.json";
@@ -52,23 +57,69 @@ async function createBot(): Promise<{ bot: Bot; close: () => Promise<void> }> {
   };
 }
 
-async function serve(): Promise<void> {
-  const { bot, close } = await createBot();
-  const langfuse = createLangfuseTracer(loadEnv());
-  const app = buildServer(bot, langfuse?.tracer, langfuseApi());
+/** Runs `shutdown` once on the first stop signal of Kubernetes or the terminal. */
+function onStop(shutdown: () => Promise<void>): void {
   const stop = async () => {
-    await app.close();
-    await langfuse?.shutdown();
-    await close();
+    await shutdown();
     process.exit(0);
   };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
+}
+
+/** With QUEUE_URL the API only queues messages and "worker" processes answer them. */
+async function createApiHandler(): Promise<{ handler: TurnHandler; close: () => Promise<void> }> {
+  const queueUrl = process.env.QUEUE_URL;
+  if (queueUrl) {
+    const queued = await openQueuedTurns(queueUrl);
+    return { handler: queued, close: () => queued.close() };
+  }
+  const { bot, close } = await createBot();
+  return { handler: bot, close };
+}
+
+async function serve(): Promise<void> {
+  const { handler, close } = await createApiHandler();
+  // In queue mode the workers record the turns, because they run the bot.
+  const langfuse = process.env.QUEUE_URL ? undefined : createLangfuseTracer(loadEnv());
+  const app = buildServer(handler, langfuse?.tracer, langfuse ? langfuseApi() : undefined);
+  onStop(async () => {
+    await app.close();
+    await langfuse?.shutdown();
+    await close();
+  });
   // No login, so only localhost unless a container sets the host explicitly.
   const host = process.env.TRAVELBOT_HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 8080);
   await app.listen({ host, port });
-  console.log(`travelbot on http://${host}:${port}`);
+  log.info("travelbot api started", { url: `http://${host}:${port}` });
+}
+
+/** Answers queued messages. Sessions live in Postgres, so any worker can take any message. */
+async function runWorker(): Promise<void> {
+  const queueUrl = process.env.QUEUE_URL;
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!queueUrl || !databaseUrl) {
+    throw new Error("worker needs QUEUE_URL and DATABASE_URL");
+  }
+  const concurrency = readConcurrency(process.env.WORKER_CONCURRENCY);
+  const { bot, close } = await createBot();
+  const langfuse = createLangfuseTracer(loadEnv());
+  const lock = postgresSessionLock(databaseUrl, concurrency);
+  const handler = lock.protect(withTracing(bot, langfuse?.tracer, langfuseApi()));
+  const worker = startTurnWorker(queueUrl, handler, { concurrency });
+  const app = buildWorkerServer(() => worker.isRunning());
+  onStop(async () => {
+    await app.close();
+    // Waits for the running turns before the connections close.
+    await worker.close();
+    await lock.close();
+    await langfuse?.shutdown();
+    await close();
+  });
+  const host = process.env.TRAVELBOT_HOST ?? "127.0.0.1";
+  await app.listen({ host, port: Number(process.env.PORT ?? 8080) });
+  log.info("travelbot worker started", { concurrency });
 }
 
 async function chat(): Promise<void> {
@@ -240,6 +291,7 @@ type Command = (args: string[]) => Promise<void>;
 
 const COMMANDS = new Map<string, Command>([
   ["serve", serve],
+  ["worker", runWorker],
   ["chat", chat],
   ["eval", ([mode]) => runEval(mode)],
   ["simulate", runSimulate],
@@ -253,7 +305,7 @@ if (command) {
   await command(args);
 } else {
   console.error(
-    "usage: travelbot serve | chat | eval | optimize [--apply] | simulate | compare <config> <cases>",
+    "usage: travelbot serve | worker | chat | eval | optimize [--apply] | simulate | compare <config> <cases>",
   );
   process.exitCode = 2;
 }

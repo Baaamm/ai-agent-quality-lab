@@ -5,7 +5,8 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels: { app.kubernetes.io/name: travelbot }
 spec:
-  # One replica: turns of a session are serialised inside the process.
+  # One replica: without the queue, turns of a session are serialised inside the process.
+  # With the queue the workers scale (queue-worker.yaml); one API pod is enough for this demo.
   replicas: 1
   selector:
     matchLabels: { app.kubernetes.io/name: travelbot }
@@ -34,25 +35,12 @@ spec:
           ports: [{ name: http, containerPort: 8080 }]
           env:
             - { name: TRAVELBOT_HOST, value: "0.0.0.0" }
-            - name: DATABASE_URL
-              valueFrom: { secretKeyRef: { name: {{ .Values.database.secretName }}, key: url } }
-            {{- if or (eq .Values.llm.provider "groq") .Values.gateway.enabled }}
-            - { name: TRAVELBOT_PROVIDER, value: groq }
-            - name: GROQ_API_KEY
-              valueFrom: { secretKeyRef: { name: {{ .Values.llm.secretName }}, key: apiKey } }
-            {{- end }}
-            {{- if .Values.gateway.enabled }}
-            # The bot speaks the Groq (OpenAI compatible) protocol, so the gateway takes the place of Groq.
-            # The key is then a virtual key of the gateway, not the Groq key.
-            - { name: GROQ_BASE_URL, value: "http://litellm.{{ .Values.gateway.namespace }}.svc:4000/v1" }
-            - { name: GROQ_MODEL, value: {{ .Values.gateway.primary.name | quote }} }
-            {{- end }}
-            {{- if .Values.langfuse.baseUrl }}
-            - { name: LANGFUSE_BASE_URL, value: {{ .Values.langfuse.baseUrl | quote }} }
-            - name: LANGFUSE_PUBLIC_KEY
-              valueFrom: { secretKeyRef: { name: {{ .Values.langfuse.secretName }}, key: publicKey } }
-            - name: LANGFUSE_SECRET_KEY
-              valueFrom: { secretKeyRef: { name: {{ .Values.langfuse.secretName }}, key: secretKey } }
+            {{- if .Values.queue.enabled }}
+            # The API only queues messages, so it needs no database and no model.
+            - name: QUEUE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.queue.secretName }}, key: url } }
+            {{- else }}
+            {{- include "travelbot.botEnv" . | nindent 12 }}
             {{- end }}
           securityContext:
             allowPrivilegeEscalation: false

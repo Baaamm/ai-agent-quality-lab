@@ -55,6 +55,21 @@ module "argocd" {
   depends_on = [module.kyverno]
 }
 
+# Autoscaling on events (optional): KEDA scales the travel bot's workers with the queue length.
+module "keda" {
+  count  = var.enable_keda ? 1 : 0
+  source = "../../modules/helm-release"
+
+  name             = "keda"
+  repository       = "https://kedacore.github.io/charts"
+  chart            = "keda"
+  chart_version    = var.chart_versions.keda
+  namespace        = "keda"
+  create_namespace = true
+
+  depends_on = [module.cilium]
+}
+
 # Logging: Fluent Bit ships to VictoriaLogs. Grafana and Loki are AGPL-3.0; this project
 # allows MIT and Apache-2.0 only, so logs go to VictoriaLogs with its built-in query UI.
 module "victoria_logs" {

@@ -115,3 +115,40 @@ flowchart LR
 ```
 
 Only `advise` is free. The route to a booking is fixed, and code checks the "yes".
+
+## Queue mode
+
+![Travel bot in queue mode](travel-bot-queue.svg)
+
+Without the queue, one process takes the request and runs the bot. That is enough for a few users, and it
+stays the default. Queue mode shows how the same bot scales:
+
+1. The API puts the message into a Valkey queue and waits for the answer (up to 60 seconds).
+2. A worker takes it. Before it answers, it takes a lock for this session in Postgres, so two messages of one
+   session never run at the same time, even on two pods.
+3. The conversation state is in Postgres (LangGraph checkpoints), so the next message can go to any worker.
+4. KEDA looks at the length of the queue and changes the number of workers, from 0 to 5.
+
+How KEDA scales: it reads the two BullMQ lists in Valkey (waiting and active messages) every 5 seconds. It does
+not use Prometheus. KEDA starts the first worker itself. From one worker on, a HorizontalPodAutoscaler that KEDA
+creates aims at 4 messages per pod, waiting and active ones added up (`scalingModifiers` in KEDA). After 60 seconds without messages the workers go back to zero. Going down
+from several pods takes longer, because the autoscaler waits 5 minutes by default.
+
+| What | Where |
+|---|---|
+| Queue, API side and worker side | `src/travelbot/queue.ts` |
+| Session lock across pods | `src/travelbot/session-lock.ts` |
+| Kubernetes objects | `deploy/helm/travelbot/templates/queue-*.yaml` |
+| Test in a kind cluster, with and without the LLM gateway | `deploy/queue/test.sh` |
+
+Limits:
+
+- With no worker running, the first message waits until a pod has started.
+- The autoscaler looks every 15 seconds, so more workers come a moment after a burst of messages.
+- The queue and Postgres are one pod each. If one of them is down, the bot is down.
+- A message that waited longer than 60 seconds is dropped, so nothing is booked after the customer got an error.
+  A turn that already runs is finished, even if the API has stopped waiting.
+- BullMQ runs a job a second time if a worker dies in the middle of it. A booking is then still made only once,
+  because it has an idempotency key.
+- The message text is in the queue's memory while the job runs, and up to 10 minutes after a failed one.
+  Logs never contain it.

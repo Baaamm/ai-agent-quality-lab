@@ -1,0 +1,3 @@
+# TRAVELBOT_VALUES="-f helm/travelbot/queue.yaml" make travelbot-deploy
+queue:
+  enabled: true
