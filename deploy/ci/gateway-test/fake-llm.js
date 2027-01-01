@@ -2,7 +2,7 @@
 // A tiny OpenAI compatible server for the gateway test. It answers a chat request with the intent
 // "book" if the customer's message says so and with "search" otherwise, counts the calls per model and can be told to fail for the primary and the backup model.
 //   GET  /stats    -> the call counts and the failure switches
-//   POST /control  -> {"failPrimary": true|false, "failBackup": true|false, "reset": true}
+//   POST /control  -> {"failPrimary": true|false, "failBackup": true|false, "delayMs": 0, "reset": true}
 //   POST /v1/chat/completions
 const http = require("node:http");
 
@@ -10,7 +10,7 @@ const PORT = 8080;
 const PRIMARY = "fake-primary";
 const BACKUP = "fake-backup";
 
-const state = { calls: { [PRIMARY]: 0, [BACKUP]: 0 }, failPrimary: false, failBackup: false };
+const state = { calls: { [PRIMARY]: 0, [BACKUP]: 0 }, failPrimary: false, failBackup: false, delayMs: 0 };
 
 function sendJson(response, status, body) {
   response.writeHead(status, { "content-type": "application/json" });
@@ -55,6 +55,9 @@ function applyControl(body) {
   if (typeof body.failBackup === "boolean") {
     state.failBackup = body.failBackup;
   }
+  if (typeof body.delayMs === "number") {
+    state.delayMs = body.delayMs;
+  }
   if (body.reset === true) {
     state.calls[PRIMARY] = 0;
     state.calls[BACKUP] = 0;
@@ -70,6 +73,8 @@ async function handleChat(request, response) {
   if (model in state.calls) {
     state.calls[model] += 1;
   }
+  // A slow model lets messages pile up in the queue, for the scaling test.
+  await new Promise((resolve) => setTimeout(resolve, state.delayMs));
   if (isSwitchedOff(model)) {
     sendJson(response, 500, {
       error: { message: `the model ${model} is switched off`, type: "server_error" },

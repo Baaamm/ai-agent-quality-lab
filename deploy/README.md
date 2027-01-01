@@ -320,7 +320,8 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry was not reachable where this was built, and GitHub Actions minutes were used up. This is the first thing to run |
 | Network, log and evaluation-job checks in CI | **not run** |
 | Queue mode in a kind cluster, with and without the LLM gateway (`travelbot-queue` workflow): scale from and to zero, a booking across two worker pods, 20 messages at once, logs in VictoriaLogs | **passed** on GitHub, 2027-01-01 |
-| Queue mode under lasting load (how many workers KEDA starts) | **not run** |
+| Queue mode: 8 active and 8 waiting messages start 4 workers (slow fake model, `travelbot-queue` workflow) | **passed** on GitHub, 2027-01-01 |
+| Queue mode under lasting load | **not run** |
 | Image workflow and cosign: build, scan, signing (v1.3.0), verification of signature and SBOM (`verify-image.yml`) | **passed** on GitHub, 2026-12-30 |
 
 The own renderer is a temporary test aid (about 100 lines, not part of the repository). It is not Helm, so

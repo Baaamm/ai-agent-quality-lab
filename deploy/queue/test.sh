@@ -10,6 +10,7 @@
 # With LLM_GATEWAY=true (gateway on, fake model provider) it also checks:
 #   7. the workers get their answers from the model through the LiteLLM gateway, not from the keyword rules
 #   8. the gateway's logs are in VictoriaLogs
+#   9. KEDA counts waiting and running messages together: 8 of each need 4 workers, not 2
 # Needs: kubectl, curl, jq. The workflow .github/workflows/travelbot-queue.yml sets everything up.
 set -euo pipefail
 
@@ -65,8 +66,11 @@ worker_replicas() {
   kubectl -n "$bot_namespace" get deployment travelbot-worker -o jsonpath='{.spec.replicas}'
 }
 
+# Also waits for the last pod to end: a pod that is still stopping can take a message.
 no_workers() {
-  [ "$(worker_replicas)" = 0 ] && echo true || echo false
+  local pods
+  pods="$(kubectl -n "$bot_namespace" get pods -l app.kubernetes.io/name=travelbot-worker -o name)"
+  [ "$(worker_replicas)" = 0 ] && [ -z "$pods" ] && echo true || echo false
 }
 
 chat() {
@@ -111,6 +115,41 @@ test_gateway() {
   check "the gateway's log is in VictoriaLogs" "$(wait_until 60 log_found 'kubernetes.container_name:"litellm"')"
 }
 
+set_minimum_workers() {
+  kubectl -n "$bot_namespace" patch scaledobject travelbot-worker --type merge \
+    -p "{\"spec\":{\"minReplicaCount\":$1}}" >/dev/null
+}
+
+two_workers_ready() {
+  [ "$(kubectl -n "$bot_namespace" get deployment travelbot-worker -o jsonpath='{.status.readyReplicas}')" = 2 ] &&
+    echo true || echo false
+}
+
+four_workers_wanted() {
+  [ "$(worker_replicas)" -ge 4 ] && echo true || echo false
+}
+
+# Each message is different, so the gateway cannot answer it from its cache.
+send_slow_messages() {
+  local number
+  for number in $(seq 1 "$1"); do
+    chat "$(cat /proc/sys/kernel/random/uuid)" "search a trip by the sea, request ${RANDOM}${number}" >/dev/null &
+  done
+}
+
+# Two workers take 4 messages each. With 8 more waiting there are 16, which is 4 workers' work.
+test_scaling_under_load() {
+  set_minimum_workers 2
+  check "two workers are ready" "$(wait_until 120 two_workers_ready)"
+  curl -fs -X POST "${fake_url}/control" -d '{"delayMs": 25000}' >/dev/null
+  send_slow_messages 8
+  sleep 3
+  send_slow_messages 8
+  check "8 running and 8 waiting messages start 4 workers" "$(wait_until 40 four_workers_wanted)"
+  curl -fs -X POST "${fake_url}/control" -d '{"delayMs": 0}' >/dev/null
+  set_minimum_workers 0
+}
+
 forward "$bot_namespace" travelbot 18080 8080
 forward logging victoria-logs-victoria-logs-single-server 19428 9428
 curl -fs --retry 30 --retry-delay 1 --retry-all-errors "${bot_url}/health" >/dev/null
@@ -143,6 +182,7 @@ check "the logs do not contain message texts" \
   "$([ "$(log_found '"Book R5 for 1 person"')" = false ] && echo true || echo false)"
 if [ "$llm_gateway" = true ]; then
   test_gateway
+  test_scaling_under_load
 fi
 
 if [ "$failures" -gt 0 ]; then
