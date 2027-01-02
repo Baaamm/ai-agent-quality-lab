@@ -9,6 +9,9 @@ AI agents answer questions and carry out tasks, such as booking a trip. They can
 after a small change. This project shows how to test, secure, improve and operate such an agent with established
 engineering methods, using a fictional travel company as the example.
 
+Everything runs on free, standard GitHub-hosted runners, from model training to deployment on a temporary Kubernetes
+cluster with Argo CD and Postgres. You need no local setup, GPU, cloud account or server.
+
 ## How do you know that a change made your agent better, and not just different?
 
 **What it does.** It runs a closed loop: **measure → find → change → check → decide**. A change is accepted only if
