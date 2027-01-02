@@ -60,6 +60,20 @@ model is not used in the bot yet. Models, setup and limits:
 2. [Threat model](security/threat-model.md): what can go wrong and what is still open
 3. [Travel bot](docs/travel-bot.md): how the agent works and why code, not the model, confirms a booking
 
+## Runs entirely on GitHub
+
+No GPU, no cloud account, no server of my own. Every workflow runs on a standard GitHub-hosted runner:
+
+| What | On the runner |
+|---|---|
+| LoRA fine-tuning | 6 to 9 minutes on a CPU ([details](training/README.md#running-it-on-github)) |
+| Kubernetes cluster | created, tested and gone after the job |
+| Evaluation and security scans | on every pull request |
+| Release | versioned, built, scanned and signed automatically |
+
+Training and prompt optimization are started by hand. Two steps stay with a person on purpose: reviewing a change and
+merging it. Only the prompt rewriting and some optional tests use an external model (Groq).
+
 ## Architecture
 
 ![Overall architecture: build and test, release, run, observe and improve](docs/architecture.svg)
