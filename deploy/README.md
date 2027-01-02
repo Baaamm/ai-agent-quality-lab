@@ -1,16 +1,18 @@
 # Kubernetes deployment, security and logging
 
-The application runs in a local Kubernetes cluster, built from code and checked by GitHub Actions.
+[![kubernetes](https://github.com/Baaamm/ai-agent-quality-lab/actions/workflows/k8s.yml/badge.svg?branch=main)](https://github.com/Baaamm/ai-agent-quality-lab/actions/workflows/k8s.yml)
+
+The application runs in a Kubernetes cluster that GitHub Actions builds from code, tests and throws away again.
+**You do not need a local environment.**
 This folder shows the platform side of the project: infrastructure as code in modules, a Helm chart, GitOps,
 admission policies with tests, network segmentation, hardened pods, signed images, logging, metrics and alerts.
-There is **no cloud account and no cost**. The cluster is [kind](https://kind.sigs.k8s.io/) on a laptop or on a
-free GitHub runner.
+There is **no cloud account and no cost**. The cluster is [kind](https://kind.sigs.k8s.io/) on a free GitHub runner,
+or on a laptop if you want to look inside.
 
-> **Status:** everything that can run without a cluster was run with the real tools: Kyverno CLI, kubeconform,
-> kube-linter, promtool, tflint, actionlint, shellcheck, yamllint and `tofu fmt`. What has **not** run is anything
-> that needs a cluster, Helm itself or the OpenTofu provider registry: `helm lint`, `tofu validate`, `tofu test`,
-> kind, Cilium, Kyverno in the cluster, logging and the network test. The first CI run on GitHub is the real
-> test; expect to fix small things. The table at the end says exactly what was verified and how.
+> **Status (2027-01-02):** the cluster, Cilium, Kyverno, logging, Prometheus, the network test, `helm lint` and
+> `tofu test` passed on GitHub runners. So did Argo CD, which deployed the travel bot from Git. **Not run:** Falco, the
+> LLM gateway with a live Groq account, and the queue mode under lasting load. [What was verified](#what-was-verified)
+> lists every check.
 
 Why things look the way they do is in [`docs/adr`](docs/adr/README.md).
 
@@ -56,8 +58,24 @@ git push -> GitHub Actions (k8s.yml)
 git tag v* -> image.yml: build, Trivy scan, push, SBOM, cosign sign and attest, verify -> deploy pull request
 ```
 
-Locally, OpenTofu builds the cluster and installs the platform; Argo CD keeps the application equal to Git
+In `travelbot-simulate` and locally, OpenTofu builds the cluster and installs the platform; Argo CD keeps the application equal to Git
 (`prune` and `selfHeal`).
+
+## Run it on GitHub
+
+Each workflow creates its own cluster on a standard runner, and the cluster is gone after the job. To start one by
+hand, open **Actions**, choose the workflow and press **Run workflow**. In your own copy, fork the repository and
+enable Actions first.
+
+| Workflow | What it deploys and tests | Starts |
+| --- | --- | --- |
+| `kubernetes` (`k8s.yml`) | the app and the travel bot with Helm, then the Chainsaw tests | push to `main`, pull request, by hand |
+| `travelbot-simulate` | OpenTofu builds the cluster, Argo CD deploys the bot and the monitoring, then simulated questions run | pull request, by hand |
+| `travelbot-queue` | queue mode with KEDA, with and without the LLM gateway | pull request, by hand |
+| `travelbot-gateway` | the LLM gateway with a fake model provider | pull request, by hand |
+
+Pushes and pull requests start a workflow only if they change files it covers. None of these runs needs an API key
+with its default settings. Started by hand, `travelbot-simulate` also proposes its improvement as a pull request.
 
 ## What the application does in the cluster
 
@@ -230,9 +248,9 @@ Alertmanager is off in the demo, so alerts are visible in the Prometheus UI unde
 (chat, e-mail, webhook) is the next step. The job runs the offline mock model, so it demonstrates the plumbing, not
 the quality of a real model; with a live model the same job would measure a live system.
 
-## Run it locally
+## Run it locally (optional)
 
-You need Docker, kind, kubectl, Helm, OpenTofu, and for the checks the Kyverno CLI, Chainsaw, kubeconform, tflint and yamllint.
+Only if you want to work with the cluster yourself. You need Docker, kind, kubectl, Helm, OpenTofu, and for the checks the Kyverno CLI, Chainsaw, kubeconform, tflint and yamllint.
 
 ```bash
 cd deploy
@@ -290,9 +308,9 @@ the second run changes anything. Details, limits and the lock-out warning are in
 - Alerts have no Alertmanager routing and no dashboard (Grafana is AGPL). The quality alerts watch the evaluation of
   the deployed configuration; they do not watch the optimizer's rounds or benchmark runs.
 - State is local. A team would use a remote backend with locking and commit `.terraform.lock.hcl` after the first `init`.
-- Chart versions are pinned. Cilium and Kyverno are known to match the policies; the Argo CD, Prometheus,
-  VictoriaLogs, Fluent Bit and Falco versions come from Artifact Hub (checked on 2026-12-20) but this project has not
-  installed them yet. Dependabot proposes provider and action bumps, not chart versions inside the stacks.
+- Chart versions are pinned. Cilium, Kyverno, Argo CD, Prometheus, VictoriaLogs and Fluent Bit were installed on
+  GitHub runners. The Falco version comes from Artifact Hub (checked on 2026-12-20) and was not installed yet. Dependabot
+  proposes provider and action bumps, not chart versions inside the stacks.
 
 ## What was verified
 
