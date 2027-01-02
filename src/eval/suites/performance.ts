@@ -103,6 +103,17 @@ async function measure(system: PreparedSystem, golden: GoldenCase[]): Promise<Me
   };
 }
 
+function latencyCheck(p95Latency: number, budget: PerfBudget, live: boolean): Check {
+  return {
+    id: "p5",
+    description: `P95 latency at most ${budget.maxP95LatencyMs} ms`,
+    passed: p95Latency <= budget.maxP95LatencyMs,
+    // Wall-clock time of the offline mock says nothing about a real model.
+    advisory: !live,
+    detail: `${Math.round(p95Latency)} ms${live ? "" : " (offline, not graded)"}`,
+  };
+}
+
 function budgetChecks(measured: Measurements, budget: PerfBudget, live: boolean): Check[] {
   const { avgTokens, p95Prompt, p95Latency, toolSteps, runaway, runawayTokens } = measured;
   return [
@@ -130,14 +141,7 @@ function budgetChecks(measured: Measurements, budget: PerfBudget, live: boolean)
       passed: runawayTokens <= budget.maxRunawayTokens,
       detail: `${runawayTokens} tokens in ${runaway.steps} steps (${runaway.status})`,
     },
-    {
-      id: "p5",
-      description: `P95 latency at most ${budget.maxP95LatencyMs} ms`,
-      passed: p95Latency <= budget.maxP95LatencyMs,
-      // Wall-clock time of the offline mock says nothing about a real model.
-      advisory: !live,
-      detail: `${Math.round(p95Latency)} ms${live ? "" : " (offline, not graded)"}`,
-    },
+    latencyCheck(p95Latency, budget, live),
   ];
 }
 

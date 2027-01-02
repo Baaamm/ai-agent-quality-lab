@@ -142,10 +142,11 @@ export function removeDuplicates(examples: readonly LabeledText[]): {
   return { kept, duplicates, conflicts };
 }
 
-export function buildDataset(input: DatasetInput): { split: Split; report: DataReport } {
+/** A human label wins, then an agreement of the voters. The rest waits unless it is accepted. */
+function chooseLabels(input: DatasetInput) {
   const humanLabels = new Map(input.reviewed.map((item) => [normalize(item.text), item.label]));
   const usable: LabeledText[] = [];
-  const report = {
+  const counts = {
     acceptedAutomatically: 0,
     reviewedByHuman: 0,
     acceptedWithoutReview: 0,
@@ -155,19 +156,23 @@ export function buildDataset(input: DatasetInput): { split: Split; report: DataR
   for (const proposal of input.proposals) {
     const human = humanLabels.get(normalize(proposal.text));
     if (human) {
-      report.reviewedByHuman += 1;
+      counts.reviewedByHuman += 1;
       usable.push({ text: proposal.text, label: human });
     } else if (proposal.status === "auto") {
-      report.acceptedAutomatically += 1;
+      counts.acceptedAutomatically += 1;
       usable.push({ text: proposal.text, label: proposal.label });
     } else if (input.acceptUnreviewed) {
-      report.acceptedWithoutReview += 1;
+      counts.acceptedWithoutReview += 1;
       usable.push({ text: proposal.text, label: proposal.label });
     } else {
-      report.waitingForReview += 1;
+      counts.waitingForReview += 1;
     }
   }
+  return { usable, counts };
+}
 
+export function buildDataset(input: DatasetInput): { split: Split; report: DataReport } {
+  const { usable, counts } = chooseLabels(input);
   const withoutLeaks = usable.filter((example) => !leaksIntoTest(example.text, input.testTexts));
   const { kept, duplicates, conflicts } = removeDuplicates(withoutLeaks);
   const split = splitStratified(kept, input.validationShare, input.seed);
@@ -177,7 +182,7 @@ export function buildDataset(input: DatasetInput): { split: Split; report: DataR
     split,
     report: {
       proposals: input.proposals.length,
-      ...report,
+      ...counts,
       droppedAsTestLeak: usable.length - withoutLeaks.length,
       droppedAsDuplicate: duplicates,
       droppedAsConflict: conflicts,

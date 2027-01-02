@@ -40,6 +40,15 @@ function emptyPerClass(): PerClass {
   ) as PerClass;
 }
 
+/** A failed call is a wrong answer, not a crash of the whole comparison. */
+async function predict(contender: Contender, text: string): Promise<TrainingLabel | "error"> {
+  try {
+    return await contender.classify(text);
+  } catch {
+    return "error";
+  }
+}
+
 export async function scoreContender(
   contender: Contender,
   testSet: readonly LabeledText[],
@@ -51,16 +60,13 @@ export async function scoreContender(
 
   for (const example of testSet) {
     perClass[example.label].total += 1;
-    try {
-      const predicted = await contender.classify(example.text);
-      predictions[example.text] = predicted;
-      if (predicted === example.label) {
-        correct += 1;
-        perClass[example.label].correct += 1;
-      }
-    } catch {
+    const predicted = await predict(contender, example.text);
+    predictions[example.text] = predicted;
+    if (predicted === "error") {
       errors += 1;
-      predictions[example.text] = "error";
+    } else if (predicted === example.label) {
+      correct += 1;
+      perClass[example.label].correct += 1;
     }
   }
 

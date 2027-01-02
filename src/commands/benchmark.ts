@@ -1,6 +1,6 @@
 import type { LabSettings } from "../config/lab-settings.js";
 import { applyPatch, BASELINE_CONFIG } from "../config/system-config.js";
-import { runBenchmark } from "../sim/benchmark.js";
+import { type RunRecord, runBenchmark } from "../sim/benchmark.js";
 import { renderBenchmarkHtml, renderBenchmarkReport } from "../sim/benchmark-report.js";
 import { parseSpec } from "../sim/strategies/index.js";
 import {
@@ -44,6 +44,36 @@ function announce(options: ReturnType<typeof benchmarkOptions>, mode: "offline" 
   );
 }
 
+function printRun(run: RunRecord): void {
+  const overall = (run.truth.overall * 100).toFixed(1);
+  console.log(
+    `${run.strategy.padEnd(38)} noise=${run.noise} seed=${run.seed}  overall=${overall}%  evaluations=${run.evaluations}`,
+  );
+}
+
+/** Runs all strategies from the same baseline and writes the reports. */
+async function runAndReport(
+  context: CommandContext,
+  settings: LabSettings,
+  options: ReturnType<typeof benchmarkOptions>,
+): Promise<string[]> {
+  const startedAt = new Date().toISOString();
+  const runId = createRunId("bench", startedAt);
+  const { mode } = context.backends;
+  // The benchmark runs without a tracer: thousands of evaluations would flood Langfuse.
+  const { tracer: _unused, ...evalContext } = await createEvalContext(context, settings);
+  const baseline = applyPatch(BASELINE_CONFIG, settings.baseline);
+  const result = await runBenchmark(evalContext, { ...options, baseline }, { onRun: printRun });
+
+  const meta = { mode, startedAt };
+  const provenance = await labProvenance(context, evalContext, baseline);
+  return writeReports(settings, `benchmark-${mode}-${runId}`, "latest-benchmark", {
+    md: () => renderBenchmarkReport(result, meta),
+    html: () => renderBenchmarkHtml(result, meta),
+    json: () => JSON.stringify({ ...result, provenance }, null, 2),
+  });
+}
+
 export async function benchmarkCommand(context: CommandContext): Promise<void> {
   const { values, backends } = context;
   const settings = await resolveSettings(values);
@@ -53,33 +83,6 @@ export async function benchmarkCommand(context: CommandContext): Promise<void> {
   }
   announce(options, backends.mode);
 
-  const startedAt = new Date().toISOString();
-  const runId = createRunId("bench", startedAt);
-  // The benchmark runs without a tracer: thousands of evaluations would flood Langfuse.
-  const { tracer: _unused, ...evalContext } = await createEvalContext(context, settings);
-  const result = await runBenchmark(
-    evalContext,
-    { ...options, baseline: applyPatch(BASELINE_CONFIG, settings.baseline) },
-    {
-      onRun: (run) =>
-        console.log(
-          `${run.strategy.padEnd(38)} noise=${run.noise} seed=${run.seed}  overall=${(run.truth.overall * 100).toFixed(1)}%  evaluations=${run.evaluations}`,
-        ),
-    },
-  );
-
-  const meta = { mode: backends.mode, startedAt };
-  const baseline = applyPatch(BASELINE_CONFIG, settings.baseline);
-  const provenance = await labProvenance(context, evalContext, baseline);
-  const written = await writeReports(
-    settings,
-    `benchmark-${backends.mode}-${runId}`,
-    "latest-benchmark",
-    {
-      md: () => renderBenchmarkReport(result, meta),
-      html: () => renderBenchmarkHtml(result, meta),
-      json: () => JSON.stringify({ ...result, provenance }, null, 2),
-    },
-  );
+  const written = await runAndReport(context, settings, options);
   console.log(`\nBenchmark reports: ${written.join(", ")}`);
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Fastify from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import { log } from "../obs/log.js";
 import type { Tracer } from "../obs/tracer.js";
@@ -13,20 +13,7 @@ const ChatBody = z.strictObject({
   message: z.string().trim().min(1).max(500),
 });
 
-/** No login on purpose: bind to localhost or keep it behind the cluster network. */
-export function buildServer(bot: TurnHandler, tracer?: Tracer, scores?: LangfuseApi) {
-  const handler = withTracing(bot, tracer, scores);
-  const app = Fastify({ bodyLimit: 4096 });
-  const metrics = new BotMetrics();
-
-  app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(PAGE));
-
-  app.get("/health", async () => ({ status: "ok" }));
-
-  app.get("/metrics", async (_req, reply) =>
-    reply.type("text/plain; version=0.0.4").send(metrics.render()),
-  );
-
+function registerChat(app: FastifyInstance, handler: TurnHandler, metrics: BotMetrics): void {
   app.post("/chat", async (req, reply) => {
     const body = ChatBody.safeParse(req.body);
     if (!body.success) {
@@ -50,6 +37,22 @@ export function buildServer(bot: TurnHandler, tracer?: Tracer, scores?: Langfuse
       return reply.code(500).send({ error: "internal error" });
     }
   });
+}
 
+/** No login on purpose: bind to localhost or keep it behind the cluster network. */
+export function buildServer(bot: TurnHandler, tracer?: Tracer, scores?: LangfuseApi) {
+  const handler = withTracing(bot, tracer, scores);
+  const app = Fastify({ bodyLimit: 4096 });
+  const metrics = new BotMetrics();
+
+  app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(PAGE));
+
+  app.get("/health", async () => ({ status: "ok" }));
+
+  app.get("/metrics", async (_req, reply) =>
+    reply.type("text/plain; version=0.0.4").send(metrics.render()),
+  );
+
+  registerChat(app, handler, metrics);
   return app;
 }

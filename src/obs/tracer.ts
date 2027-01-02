@@ -50,6 +50,26 @@ export interface RecordedSpan {
   error?: string;
 }
 
+/** Writes the updates of a running step into its record. */
+function recordingHandle(span: RecordedSpan): SpanHandle {
+  return {
+    set: (update) => {
+      if (update.input !== undefined) {
+        span.input = update.input;
+      }
+      if (update.output !== undefined) {
+        span.output = update.output;
+      }
+      if (update.metadata) {
+        Object.assign(span.metadata, update.metadata);
+      }
+      if (update.level === "ERROR") {
+        span.error = update.statusMessage ?? "error";
+      }
+    },
+  };
+}
+
 /** Records spans in memory. Used by the prompt-flow suite to assert pipeline stage order. */
 export class RecordingTracer implements Tracer {
   readonly spans: RecordedSpan[] = [];
@@ -70,24 +90,8 @@ export class RecordingTracer implements Tracer {
       ...(input !== undefined ? { input } : {}),
     };
     this.spans.push(span);
-    const handle: SpanHandle = {
-      set: (update) => {
-        if (update.input !== undefined) {
-          span.input = update.input;
-        }
-        if (update.output !== undefined) {
-          span.output = update.output;
-        }
-        if (update.metadata) {
-          Object.assign(span.metadata, update.metadata);
-        }
-        if (update.level === "ERROR") {
-          span.error = update.statusMessage ?? "error";
-        }
-      },
-    };
     try {
-      return await this.depth.run(span.depth + 1, () => fn(handle));
+      return await this.depth.run(span.depth + 1, () => fn(recordingHandle(span)));
     } catch (err) {
       span.error = err instanceof Error ? err.message : String(err);
       throw err;

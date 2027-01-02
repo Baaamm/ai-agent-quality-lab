@@ -119,6 +119,33 @@ function checkpoints(result: BenchmarkResult, noise: number): string {
   return head + lines.join("\n");
 }
 
+const COLUMN_NOTES = [
+  "## Columns",
+  "",
+  "- **Final score:** true overall score of the configuration the strategy ended with (mean ± standard deviation over seeds).",
+  "- **Area under curve:** mean true score across the whole budget. Rewards strategies that are good early, not only at the end.",
+  "- **To target:** evaluations until the true score first reached the target, over the runs that got there.",
+  "- **Optimism:** what the strategy believed about its final configuration, minus the truth. Positive means it fitted the noise.",
+  "- **Open serious findings:** findings of severity critical or high that the final configuration still has.",
+  "",
+];
+
+function noiseMarkdown(result: BenchmarkResult, noise: number): string[] {
+  const rows = ranked(result, noise);
+  return [
+    `## ${noiseLabel(noise)}`,
+    "",
+    ...highlights(rows, result.options.target).map((line) => `- ${line}`),
+    "",
+    summaryTable(rows),
+    "",
+    "True overall score of the best configuration after k evaluations:",
+    "",
+    checkpoints(result, noise),
+    "",
+  ];
+}
+
 export function renderBenchmarkReport(result: BenchmarkResult, meta: BenchmarkMeta): string {
   const options = result.options;
   const out: string[] = [
@@ -129,32 +156,9 @@ export function renderBenchmarkReport(result: BenchmarkResult, meta: BenchmarkMe
     `Every strategy starts from the same weak baseline (overall score ${pct(result.baseline.overall)}, security ${pct(result.baseline.security)}) and may use the same number of evaluations. All changes pass the same acceptance gate. Scores are the true scores of the final configuration, measured again without noise.`,
     "",
   ];
-  for (const noise of options.noise) {
-    const rows = ranked(result, noise);
-    out.push(
-      `## ${noiseLabel(noise)}`,
-      "",
-      ...highlights(rows, options.target).map((line) => `- ${line}`),
-      "",
-      summaryTable(rows),
-      "",
-      "True overall score of the best configuration after k evaluations:",
-      "",
-      checkpoints(result, noise),
-      "",
-    );
-  }
+  out.push(...options.noise.flatMap((noise) => noiseMarkdown(result, noise)));
   out.push("## How to read this", "", ...CAVEATS.map((caveat) => `- ${caveat}`), "");
-  out.push(
-    "## Columns",
-    "",
-    "- **Final score:** true overall score of the configuration the strategy ended with (mean ± standard deviation over seeds).",
-    "- **Area under curve:** mean true score across the whole budget. Rewards strategies that are good early, not only at the end.",
-    "- **To target:** evaluations until the true score first reached the target, over the runs that got there.",
-    "- **Optimism:** what the strategy believed about its final configuration, minus the truth. Positive means it fitted the noise.",
-    "- **Open serious findings:** findings of severity critical or high that the final configuration still has.",
-    "",
-  );
+  out.push(...COLUMN_NOTES);
   return out.join("\n");
 }
 
