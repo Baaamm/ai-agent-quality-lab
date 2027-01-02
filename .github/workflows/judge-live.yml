@@ -4,8 +4,6 @@ name: judge-live
 # Started by hand, because the free Groq plan allows 100 requests a day and one run needs 37.
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/live-judge]
 
 permissions:
   contents: read

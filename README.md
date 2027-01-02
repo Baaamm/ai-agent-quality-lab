@@ -20,7 +20,7 @@ questions by hand does not show that.
 
 | Question | Method | Details |
 |---|---|---|
-| Is the answer good? | Golden datasets, LLM-as-a-judge (connected, not yet run live) | [The lab](docs/lab.md) |
+| Is the answer good? | Golden datasets, LLM-as-a-judge | [The lab](docs/lab.md), [judge run](docs/judge-live.md) |
 | Did it only learn the test? | Hold-out set | [Test design](docs/test-design.md) |
 | Is it safe? | STRIDE, OWASP Top 10 for Agentic Applications, red teaming | [Threat model](security/threat-model.md) |
 | How does it improve? | Prompt optimization (GEPA), LoRA fine-tuning | [Experiment](training/docs/experiment-prompt-vs-lora.md) |
@@ -115,7 +115,8 @@ The offline run shows the method, not the quality of a real model. Full stack: [
 
 - [ ] Review the training labels by hand in Label Studio.
 - [ ] Use the trained model in the travel bot.
-- [ ] Run the LLM judge and the Compose stack with a real model.
+- [ ] Grade a sample of answers by hand and compare with the LLM judge.
+- [ ] Run the Compose stack with a real model.
 
 ## Contributing and license
 

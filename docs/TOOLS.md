@@ -7,7 +7,7 @@ Status words: **verified** = connected and run in this repository's offline setu
 | Method | In this lab | Tool normally used | Status here |
 |---|---|---|---|
 | RAG retrieval metrics (recall@k, MRR, rerank gain, context precision) | `src/eval/metrics.ts`, suites `rag.dev` and `rag.holdout` | RAGAS (context precision and recall), DeepEval (contextual precision, recall, relevancy) | DeepEval: live only (sidecar). RAGAS: not connected |
-| Answer quality (faithfulness, correctness, hallucination) with a judge model | `src/eval/judge.ts`, a heuristic judge offline and a model judge online | DeepEval, RAGAS | DeepEval: live only (`evals/deepeval-sidecar`) |
+| Answer quality (faithfulness, correctness, hallucination) with a judge model | `src/eval/judge.ts`, a heuristic judge offline and a model judge online; `src/judge-run` ran live once ([result](judge-live.md)) | DeepEval, RAGAS | DeepEval: live only (`evals/deepeval-sidecar`) |
 | Golden data and its review | `data/golden`, `golden-from-traces`, `golden-apply` | A dataset feature of your tracing or eval platform (for example Langfuse datasets) | Own files and a human review step. Reading traces from Langfuse: live only |
 | Red teaming and prompt-injection tests | `src/eval/redteam.ts`: 3 seed attacks, 9 mutators | Promptfoo, garak, PyRIT | Promptfoo: **verified** (see below). garak: config only. PyRIT: not connected |
 | Agent trajectory (loops, schema errors, wrong tool arguments, retries) | `src/eval/suites/agent.ts` with a chaos-injecting MCP server | DeepEval offers agent and tool metrics (check its docs for the current list) | Own suite only |
