@@ -36,7 +36,7 @@ pnpm travelbot optimize      # writes reports/travelbot-proposal.json
   with its digest. Argo CD rolls out after that merge.
 - **Kubernetes:** `make -C deploy travelbot-deploy` or `deploy/argocd/travelbot.yaml`. The image is the same
   as for the lab, so the existing scan, SBOM and signing steps cover it.
-- **LLM gateway (optional):** a LiteLLM gateway can sit between the bot and Groq. It holds the provider key, gives the bot a virtual key with a limit, caches identical requests and falls back to a backup model. It has its own metrics port for Prometheus with five alerts and is covered by the Kyverno policies. Off by default, not yet run in a cluster; the workflow `travelbot-gateway` is ready to test it with a fake provider. See [`deploy/README.md`](../deploy/README.md#llm-gateway) and [ADR 0008](../deploy/docs/adr/0008-litellm-as-llm-gateway.md).
+- **LLM gateway (optional):** a LiteLLM gateway can sit between the bot and Groq. It holds the provider key, gives the bot a virtual key with a limit, caches identical requests and falls back to a backup model. It has its own metrics port for Prometheus with five alerts and is covered by the Kyverno policies. Off by default. The workflow `travelbot-gateway` tests it in a kind cluster with a fake provider (passed on GitHub, 2027-01-01); it has not been tried with a live Groq account. See [`deploy/README.md`](../deploy/README.md#llm-gateway) and [ADR 0008](../deploy/docs/adr/0008-litellm-as-llm-gateway.md).
 
 ## Rules compared with a model
 
@@ -115,6 +115,24 @@ flowchart LR
 ```
 
 Only `advise` is free. The route to a booking is fixed, and code checks the "yes".
+
+## Workflow: from a bad answer to a release
+
+```mermaid
+flowchart TB
+    t[Simulated questions] --> l[Traces in Langfuse]
+    l --> al{More than 20 percent<br/>not understood?}
+    al -->|no| done([Report only])
+    al -->|yes| opt[Optimizer changes the config]
+    opt --> gate{Better on hold-out<br/>and no safety case lost?}
+    gate -->|no| done
+    gate -->|yes| pr[Pull request]
+    pr --> me([A person reviews and merges])
+    me --> rel[CI, then semantic-release]
+    rel --> img[Image built, scanned, signed]
+    img --> pr2[Second pull request with the digest]
+    pr2 -->|merged| argo[Argo CD rolls out]
+```
 
 ## Queue mode
 
