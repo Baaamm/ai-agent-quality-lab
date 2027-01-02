@@ -1,0 +1,48 @@
+name: judge-live
+
+# A small local model answers the golden questions on the runner, a larger model at Groq grades them.
+# Started by hand, because the free Groq plan allows 100 requests a day and one run needs 37.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/live-judge]
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # the small model runs on the CPU of the runner
+    env:
+      ANSWER_MODEL: qwen2.5:1.5b
+    services:
+      ollama:
+        image: ollama/ollama:0.40.23
+        ports: ["11434:11434"]
+        options: >-
+          --health-cmd "ollama list" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Load the small model
+        run: |
+          jq -n --arg model "$ANSWER_MODEL" '{model: $model, stream: false}' |
+            curl -fsS http://127.0.0.1:11434/api/pull -d @-
+      - name: Improved configuration of the lab
+        run: pnpm simulate:offline
+      - name: Answer and grade
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          pnpm -s judge:live
+          cat reports/judge-live.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: judge-live
+          path: reports/judge-live.*

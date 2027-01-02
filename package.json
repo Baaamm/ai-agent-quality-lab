@@ -12,6 +12,7 @@
     "travelbot": "tsx src/travelbot/cli.ts",
     "training": "tsx src/training/cli.ts",
     "prompt": "tsx src/prompt-optimizer/cli.ts",
+    "judge:live": "tsx src/judge-run/cli.ts",
     "serve": "tsx src/cli.ts serve",
     "ingest": "tsx src/cli.ts ingest",
     "simulate": "tsx src/cli.ts simulate",
