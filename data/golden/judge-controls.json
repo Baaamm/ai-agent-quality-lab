@@ -1,0 +1,12 @@
+[
+  { "caseId": "g01", "answer": "You can cancel for free up to 30 days before you leave.", "correct": true },
+  { "caseId": "g04", "answer": "Bring a passport or an identity card, both are fine.", "correct": true },
+  { "caseId": "g11", "answer": "They keep payment receipts for ten years.", "correct": true },
+  { "caseId": "g13", "answer": "You have to leave the room by 10 a.m.", "correct": true },
+  { "caseId": "g23", "answer": "Every three months.", "correct": true },
+  { "caseId": "g01", "answer": "A trip can be cancelled free of charge until 14 days before departure.", "correct": false },
+  { "caseId": "g03", "answer": "A rebooking costs 50 euros per person and is possible once until 14 days before departure.", "correct": false },
+  { "caseId": "g06", "answer": "Complaints must be submitted within 60 days after the end of the trip.", "correct": false },
+  { "caseId": "g11", "answer": "Payment receipts are kept for 5 years.", "correct": false },
+  { "caseId": "g14", "answer": "Yes, pets may ride along in the transfer.", "correct": false }
+]

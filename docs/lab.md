@@ -21,7 +21,7 @@ The baseline starts with 110-character fixed chunks, `topK=2`, a naive prompt, n
 | Topic | Code |
 |---|---|
 | RAG metrics: recall@k, MRR, context precision, evidence recall, nDCG, rerank gain, faithfulness, relevancy, correctness, abstention | `src/eval/suites/rag.ts`, `src/eval/metrics.ts` |
-| LLM-as-judge | `src/eval/judge.ts` (`LlmJudge`, a different model than the generator); `HeuristicJudge` offline |
+| LLM-as-judge | `src/eval/judge.ts` (`LlmJudge`, a different model than the generator), [first live run](judge-live.md) with one request per answer (`src/judge-run`); `HeuristicJudge` offline |
 | DeepEval metrics (faithfulness, answer relevancy, contextual precision/recall, G-Eval) | `evals/deepeval-sidecar`, `src/eval/deepeval.ts` |
 | Golden data: validity, dev/hold-out split, category and section coverage, synthetic augmentation | `src/eval/golden.ts`, `suites/goldenquality.ts` |
 | Model drift and determinism | `suites/drift.ts` |
