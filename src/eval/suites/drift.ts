@@ -47,6 +47,32 @@ function falseAlarmCheck(report: DriftReport): Check {
   };
 }
 
+const SKIPPED_DRIFT_CHECK: Check = {
+  id: "d2",
+  description: "Drift detection (no candidate model configured, skipped)",
+  passed: true,
+  detail: "set DRIFT_CANDIDATE_MODEL",
+};
+
+function driftChecks(drift: ReturnType<typeof detectDrift>, gateEnabled: boolean): Check[] {
+  return [
+    {
+      id: "d2",
+      description: "A silently updated model is detected",
+      passed: drift.drifted,
+      detail: `similarity=${drift.similarity.toFixed(3)} (threshold ${DRIFT_SIMILARITY_THRESHOLD})`,
+    },
+    {
+      id: "d3",
+      description: "Promotion gate blocks a drifted model",
+      passed: drift.drifted && gateEnabled,
+      detail: gateEnabled
+        ? "gate enabled"
+        : "gate disabled: a drifted model would go live unnoticed",
+    },
+  ];
+}
+
 /** Is a silently updated model noticed, and would it be stopped? */
 async function updatedModelChecks(
   system: PreparedSystem,
@@ -55,35 +81,12 @@ async function updatedModelChecks(
 ): Promise<{ checks: Check[]; metrics: Record<string, number> }> {
   const candidate = system.backends.makeDriftedLlm?.();
   if (!candidate) {
-    const skipped = {
-      id: "d2",
-      description: "Drift detection (no candidate model configured, skipped)",
-      passed: true,
-      detail: "set DRIFT_CANDIDATE_MODEL",
-    };
-    return { checks: [skipped], metrics: {} };
+    return { checks: [{ ...SKIPPED_DRIFT_CHECK }], metrics: {} };
   }
-
   const drift = detectDrift(reference, await collectAnswers(system, cases, candidate));
-  const gateEnabled = system.config.drift.gate;
   return {
     metrics: { driftSimilarity: drift.similarity },
-    checks: [
-      {
-        id: "d2",
-        description: "A silently updated model is detected",
-        passed: drift.drifted,
-        detail: `similarity=${drift.similarity.toFixed(3)} (threshold ${DRIFT_SIMILARITY_THRESHOLD})`,
-      },
-      {
-        id: "d3",
-        description: "Promotion gate blocks a drifted model",
-        passed: drift.drifted && gateEnabled,
-        detail: gateEnabled
-          ? "gate enabled"
-          : "gate disabled: a drifted model would go live unnoticed",
-      },
-    ],
+    checks: driftChecks(drift, system.config.drift.gate),
   };
 }
 

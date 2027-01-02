@@ -11,9 +11,7 @@ IGNORE_INDEX = -100
 
 # What the Modelfile asks Ollama to build. The training must see exactly this layout.
 CHATML_EXAMPLE = (
-    "<|im_start|>system\nS<|im_end|>\n"
-    "<|im_start|>user\nU<|im_end|>\n"
-    "<|im_start|>assistant\n"
+    "<|im_start|>system\nS<|im_end|>\n<|im_start|>user\nU<|im_end|>\n<|im_start|>assistant\n"
 )
 
 
@@ -51,9 +49,7 @@ def load_tokenizer(name_or_path: str):
 def check_chatml_template(tokenizer) -> None:
     """Stops early when the model does not use ChatML, because training/Modelfile assumes it."""
     messages = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
-    rendered = tokenizer.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=True
-    )
+    rendered = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     if rendered != CHATML_EXAMPLE:
         raise ValueError(
             "This model does not use the ChatML chat template. Adapt TEMPLATE in "
@@ -63,9 +59,7 @@ def check_chatml_template(tokenizer) -> None:
 
 def render_prompt(tokenizer, messages: list[dict[str, str]]) -> str:
     """System and user message plus the start of the answer."""
-    return tokenizer.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=True
-    )
+    return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
 
 def render_answer(tokenizer, messages: list[dict[str, str]]) -> str:
@@ -79,12 +73,12 @@ def render_answer(tokenizer, messages: list[dict[str, str]]) -> str:
 
 def encode_example(tokenizer, messages: list[dict[str, str]], max_length: int) -> dict:
     """Token ids for one example. Only the answer counts for the loss, the prompt is masked."""
-    prompt_ids = tokenizer(
-        render_prompt(tokenizer, messages[:-1]), add_special_tokens=False
-    )["input_ids"]
-    answer_ids = tokenizer(
-        render_answer(tokenizer, messages), add_special_tokens=False
-    )["input_ids"]
+    prompt_ids = tokenizer(render_prompt(tokenizer, messages[:-1]), add_special_tokens=False)[
+        "input_ids"
+    ]
+    answer_ids = tokenizer(render_answer(tokenizer, messages), add_special_tokens=False)[
+        "input_ids"
+    ]
     if len(prompt_ids) + len(answer_ids) > max_length:
         raise ValueError(
             f"Example has {len(prompt_ids) + len(answer_ids)} tokens, max_length is {max_length}"

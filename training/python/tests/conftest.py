@@ -85,7 +85,10 @@ def chat_files(tmp_path):
             messages = [
                 {"role": "system", "content": system},
                 {"role": "user", "content": text},
-                {"role": "assistant", "content": json.dumps({"intent": label}, separators=(",", ":"))},
+                {
+                    "role": "assistant",
+                    "content": json.dumps({"intent": label}, separators=(",", ":")),
+                },
             ]
             lines.append(json.dumps({"messages": messages}))
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")

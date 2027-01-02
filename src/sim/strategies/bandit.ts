@@ -119,15 +119,20 @@ function adoptBest(race: Race, top: Arm): void {
   race.env.stats.accepted += 1;
 }
 
-/** Applies all kept arms together and measures the combination before taking it. */
-async function adoptCombination(race: Race, kept: Arm[]): Promise<void> {
-  const { env, state } = race;
-  const top = kept[0] as Arm;
-  let combination: Candidate = { config: state.best.config, golden: state.best.golden };
+/** The best configuration so far with every kept change applied on top. */
+function combine(race: Race, kept: Arm[]): Candidate {
+  let combination: Candidate = {
+    config: race.state.best.config,
+    golden: race.state.best.golden,
+  };
   for (const arm of kept) {
-    combination = applyProposal(combination.config, combination.golden, arm.proposal, env.ctx);
+    combination = applyProposal(combination.config, combination.golden, arm.proposal, race.env.ctx);
   }
+  return combination;
+}
 
+/** Fewer than MIN_PULLS samples if the budget runs out or a measurement fails. */
+async function sampleCombination(race: Race, combination: Candidate): Promise<Evaluation[]> {
   const samples: Evaluation[] = [];
   for (let pull = 0; pull < MIN_PULLS; pull++) {
     const sample = await tryMeasure(race, "bandit-combined", combination);
@@ -136,6 +141,14 @@ async function adoptCombination(race: Race, kept: Arm[]): Promise<void> {
     }
     samples.push(sample);
   }
+  return samples;
+}
+
+/** Applies all kept arms together and measures the combination before taking it. */
+async function adoptCombination(race: Race, kept: Arm[]): Promise<void> {
+  const { env, state } = race;
+  const top = kept[0] as Arm;
+  const samples = await sampleCombination(race, combine(race, kept));
   if (race.exhausted && samples.length < MIN_PULLS) {
     // No budget left to check the combination.
     adoptBest(race, top);

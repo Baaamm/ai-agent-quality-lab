@@ -1,5 +1,4 @@
 import pytest
-
 from common import (
     CHATML_EXAMPLE,
     IGNORE_INDEX,

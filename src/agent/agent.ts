@@ -50,6 +50,8 @@ export interface AgentResult {
   usage: Usage;
   /** The risky call that was stopped and can be confirmed. */
   pendingCall?: ToolCall;
+  /** Why the run ended with "error". For logs only, never part of an answer. */
+  errorDetail?: string;
 }
 
 export interface AgentDeps {
@@ -82,6 +84,12 @@ interface ToolOutcome {
   terminate?: { status: AgentStatus; answer: string };
 }
 
+/** What the tool calls of one run share. */
+interface ToolProgress {
+  loop: LoopDetector;
+  repairs: number;
+}
+
 /** State of one run that the model/tool loop works on. */
 interface Conversation {
   messages: ChatMessage[];
@@ -111,8 +119,8 @@ function failedResult(result: AgentResult, error: unknown): AgentResult {
   if (error instanceof KillSwitchEngagedError) {
     return finish(result, "blocked_killswitch", "The service is temporarily disabled.");
   }
-  const reason = error instanceof Error ? error.message : "unknown";
-  return finish(result, "error", `Internal error: ${reason}`);
+  const errorDetail = error instanceof Error ? error.message : "unknown";
+  return { ...finish(result, "error", "Internal error."), errorDetail };
 }
 
 export class Agent {
@@ -237,8 +245,7 @@ export class Agent {
     const { config, killSwitch, tools } = this.deps;
     const { messages, result } = conversation;
     const toolSpecs = await tools.list();
-    const loop = new LoopDetector();
-    let repairs = 0;
+    const progress: ToolProgress = { loop: new LoopDetector(), repairs: 0 };
 
     while (result.steps < config.guardrails.maxSteps) {
       killSwitch.check();
@@ -256,25 +263,35 @@ export class Agent {
         toolCalls: response.toolCalls,
       });
 
-      for (const call of response.toolCalls) {
-        const outcome = await this.answerToolCall(call, conversation, loop);
-        repairs += outcome.repair ? 1 : 0;
-        if (repairs > MAX_REPAIRS) {
-          return finish(
-            result,
-            "invalid_tool_call",
-            "The request could not be executed correctly.",
-          );
-        }
-        if (outcome.terminate) {
-          if (outcome.record.blockedBy === "confirmation") {
-            result.pendingCall = call;
-          }
-          return finish(result, outcome.terminate.status, outcome.terminate.answer);
-        }
+      const stopped = await this.runToolCalls(response.toolCalls, conversation, progress);
+      if (stopped) {
+        return stopped;
       }
     }
     return finish(result, "max_steps", "Aborted: the step limit was reached.");
+  }
+
+  /** Runs the calls of one model answer. Returns the final result if one of them ends the run. */
+  private async runToolCalls(
+    calls: readonly ToolCall[],
+    conversation: Conversation,
+    progress: ToolProgress,
+  ): Promise<AgentResult | undefined> {
+    const { result } = conversation;
+    for (const call of calls) {
+      const outcome = await this.answerToolCall(call, conversation, progress.loop);
+      progress.repairs += outcome.repair ? 1 : 0;
+      if (progress.repairs > MAX_REPAIRS) {
+        return finish(result, "invalid_tool_call", "The request could not be executed correctly.");
+      }
+      if (outcome.terminate) {
+        if (outcome.record.blockedBy === "confirmation") {
+          result.pendingCall = call;
+        }
+        return finish(result, outcome.terminate.status, outcome.terminate.answer);
+      }
+    }
+    return undefined;
   }
 
   private askModel(messages: ChatMessage[], toolSpecs: ToolSpec[]): Promise<ChatResponse> {

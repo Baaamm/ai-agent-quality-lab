@@ -116,7 +116,9 @@ def main(argv: list[str] | None = None) -> None:
     train_data = encode_file(tokenizer, args.train, args.max_length)
     validation_data = encode_file(tokenizer, args.validation, args.max_length)
 
-    model = add_lora(AutoModelForCausalLM.from_pretrained(args.base_model, dtype=torch.float32), args)
+    model = add_lora(
+        AutoModelForCausalLM.from_pretrained(args.base_model, dtype=torch.float32), args
+    )
     model.print_trainable_parameters()
 
     with RunTracker(not args.no_mlflow, args.mlflow_uri, args.experiment) as tracker:

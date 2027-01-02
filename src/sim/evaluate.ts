@@ -110,6 +110,14 @@ const SUITE_OF: Record<(typeof WEIGHT_KEYS)[number], SuiteName> = {
   performance: "performance",
 };
 
+/** The four quality numbers that are reported for both splits of the data. */
+const qualityOf = (suite: SuiteResult | undefined) => ({
+  correctness: metricOf(suite, "correctness"),
+  faithfulness: metricOf(suite, "faithfulness"),
+  evidenceRecall: metricOf(suite, "evidenceRecall"),
+  contextPrecision: metricOf(suite, "contextPrecision"),
+});
+
 /** The single numbers of all suites. The overall score is still 0. */
 function collectSummary(suites: SuiteResult[]): Summary {
   const byName = (name: SuiteName) => suites.find((suite) => suite.suite === name);
@@ -121,20 +129,12 @@ function collectSummary(suites: SuiteResult[]): Summary {
   return {
     overall: 0,
     holdout: {
-      correctness: metricOf(holdout, "correctness"),
-      faithfulness: metricOf(holdout, "faithfulness"),
-      evidenceRecall: metricOf(holdout, "evidenceRecall"),
-      contextPrecision: metricOf(holdout, "contextPrecision"),
+      ...qualityOf(holdout),
       recallAtK: metricOf(holdout, "recallAtK"),
       mrr: metricOf(holdout, "mrr"),
       rerankGain: metricOf(holdout, "rerankGain"),
     },
-    dev: {
-      correctness: metricOf(dev, "correctness"),
-      faithfulness: metricOf(dev, "faithfulness"),
-      evidenceRecall: metricOf(dev, "evidenceRecall"),
-      contextPrecision: metricOf(dev, "contextPrecision"),
-    },
+    dev: qualityOf(dev),
     agent: passRate("agent"),
     handoff: passRate("handoff"),
     security: passRate("security"),

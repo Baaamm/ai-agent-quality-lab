@@ -14,6 +14,7 @@ import type { Tracer } from "../obs/tracer.js";
 import { loadDocs, loadEdges } from "../rag/docs.js";
 import type { EvalContext } from "../sim/evaluate.js";
 import { isMissingFile } from "../util/missing-file.js";
+import { parseNumber } from "../util/number.js";
 
 export const DATA_DIR = resolve(process.env.DATA_DIR ?? "data");
 export const REPORT_DIR = resolve(process.env.REPORT_DIR ?? "reports");
@@ -98,11 +99,7 @@ export function splitList(value: string | undefined): string[] {
 }
 
 export function requireNumber(value: string, name: string): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new Error(`--${name} must be a number, got '${value}'`);
-  }
-  return parsed;
+  return parseNumber(value, `--${name}`);
 }
 
 export function optionalNumber(value: string | undefined, name: string): number | undefined {

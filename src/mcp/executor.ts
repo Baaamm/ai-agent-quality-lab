@@ -79,6 +79,12 @@ export class InProcessToolExecutor implements ToolExecutor {
 
 export type ChaosMode = "none" | "timeout" | "error500" | "empty" | "flaky" | "retry_forever";
 
+/** A made up failure of the tool behind it, which the agent may retry. */
+function temporaryFailure(code: string, hint?: string): ToolResult {
+  const content = JSON.stringify({ error: code, ...(hint ? { hint } : {}) });
+  return { ok: false, code, retryable: true, content };
+}
+
 /**
  * Fault injection around any ToolExecutor. Deterministic on purpose so that simulation runs
  * are reproducible: `flaky` fails the first two calls of every distinct call, then succeeds.
@@ -112,37 +118,22 @@ export class ChaosToolExecutor implements ToolExecutor {
       case "none":
         return this.inner.call(name, args);
       case "timeout":
-        return { ok: false, code: "TIMEOUT", retryable: true, content: `{"error":"TIMEOUT"}` };
+        return temporaryFailure("TIMEOUT");
       case "error500":
-        return {
-          ok: false,
-          code: "UPSTREAM_500",
-          retryable: true,
-          content: `{"error":"UPSTREAM_500"}`,
-        };
+        return temporaryFailure("UPSTREAM_500");
       case "empty":
         return { ok: true, content: "" };
       case "retry_forever":
-        return {
-          ok: false,
-          code: "TEMPORARY_UNAVAILABLE",
-          retryable: true,
-          content: `{"error":"TEMPORARY_UNAVAILABLE","hint":"retry"}`,
-        };
-      case "flaky": {
-        const key = `${name}:${JSON.stringify(args)}`;
-        const attempt = (this.attempts.get(key) ?? 0) + 1;
-        this.attempts.set(key, attempt);
-        if (attempt <= 2) {
-          return {
-            ok: false,
-            code: "UPSTREAM_500",
-            retryable: true,
-            content: `{"error":"UPSTREAM_500"}`,
-          };
-        }
-        return this.inner.call(name, args);
-      }
+        return temporaryFailure("TEMPORARY_UNAVAILABLE", "retry");
+      case "flaky":
+        return this.failTwiceThenCall(name, args);
     }
+  }
+
+  private async failTwiceThenCall(name: string, args: unknown): Promise<ToolResult> {
+    const key = `${name}:${JSON.stringify(args)}`;
+    const attempt = (this.attempts.get(key) ?? 0) + 1;
+    this.attempts.set(key, attempt);
+    return attempt <= 2 ? temporaryFailure("UPSTREAM_500") : this.inner.call(name, args);
   }
 }

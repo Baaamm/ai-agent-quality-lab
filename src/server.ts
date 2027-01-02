@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import { z } from "zod";
 import { Agent, type AgentResult } from "./agent/agent.js";
 import { Session } from "./agent/conversation.js";
@@ -86,6 +86,13 @@ const responseOf = (result: AgentResult) => ({
   steps: result.steps,
 });
 
+/** The caller only learns that it failed. The reason belongs in the server log. */
+function logFailure(logger: FastifyBaseLogger, result: AgentResult): void {
+  if (result.errorDetail !== undefined) {
+    logger.error({ reason: result.errorDetail }, "agent run failed");
+  }
+}
+
 function registerAsk(app: FastifyInstance, { options, agent }: ServerContext): void {
   const sessions = new SessionStore(() => new Session(agent, options.config.conversation));
   const pendingActions = new PendingActionStore();
@@ -101,6 +108,7 @@ function registerAsk(app: FastifyInstance, { options, agent }: ServerContext): v
     const result = sessionId
       ? await sessions.get(sessionId).ask(question)
       : await agent.run(question);
+    logFailure(req.log, result);
     const confirmationId = result.pendingCall && pendingActions.add(result.pendingCall);
     return reply.code(statusCodeOf(result)).send({ ...responseOf(result), confirmationId });
   });
@@ -116,6 +124,7 @@ function registerAsk(app: FastifyInstance, { options, agent }: ServerContext): v
       return reply.code(404).send({ error: "unknown, used or expired confirmation" });
     }
     const result = await agent.runConfirmed(call);
+    logFailure(req.log, result);
     return reply.code(statusCodeOf(result)).send(responseOf(result));
   });
 }
@@ -142,37 +151,37 @@ function registerKillSwitch(app: FastifyInstance, { options, killSwitch }: Serve
   });
 }
 
-export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: { level: options.logLevel }, bodyLimit: 16 * 1024 });
-  const system = await prepareSystem(
-    options.backends,
-    options.corpus,
-    options.config,
-    options.tracer,
-  );
-  const killSwitch = new KillSwitch(options.config.killSwitch);
-  const tools = await connectTools(options.mcpCommand);
+/** Builds the index and wires the agent with everything the routes need. */
+async function createContext(options: ServerOptions, tools: ToolExecutor): Promise<ServerContext> {
+  const { backends, corpus, config, tracer } = options;
+  const system = await prepareSystem(backends, corpus, config, tracer);
+  const killSwitch = new KillSwitch(config.killSwitch);
   const agent = new Agent({
-    llm: options.backends.makeLlm(),
+    llm: backends.makeLlm(),
     pipeline: system.pipeline,
     tools,
-    config: options.config,
+    config,
     killSwitch,
-    tracer: options.tracer,
+    tracer,
   });
-  const context: ServerContext = {
-    options,
-    agent,
-    killSwitch,
-    chunks: () => system.ingest.chunks,
-  };
+  return { options, agent, killSwitch, chunks: () => system.ingest.chunks };
+}
 
-  registerMetrics(app, context);
+function registerHealth(app: FastifyInstance, { killSwitch, chunks }: ServerContext): void {
   app.get("/health", async () => ({
     status: "ok",
-    chunks: context.chunks(),
+    chunks: chunks(),
     killSwitch: killSwitch.isEngaged(),
   }));
+}
+
+export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
+  const app = Fastify({ logger: { level: options.logLevel }, bodyLimit: 16 * 1024 });
+  const tools = await connectTools(options.mcpCommand);
+  const context = await createContext(options, tools);
+
+  registerMetrics(app, context);
+  registerHealth(app, context);
   registerAsk(app, context);
   registerKillSwitch(app, context);
 

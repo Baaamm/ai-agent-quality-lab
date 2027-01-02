@@ -1,41 +1,54 @@
 import type { Proposal, Rule, RuleContext } from "./types.js";
 
+function sentenceChunking(topK: number): Proposal {
+  return {
+    id: "chunking:sentence-300",
+    title: "Chunking: sentence-aware, 300 characters, 1 sentence overlap",
+    rationale: "Fixed windows cut facts in half. Whole sentences keep a fact in one chunk.",
+    findings: ["LOW_EVIDENCE_RECALL"],
+    kind: "config",
+    patch: {
+      chunking: { strategy: "sentence", size: 300, overlap: 1 },
+      retrieval: { topK: Math.max(topK, 3) },
+    },
+  };
+}
+
+function sectionChunking(): Proposal {
+  return {
+    id: "chunking:section-600",
+    title: "Chunking: section-aware with title and heading prefix",
+    rationale: "Prefixing 'Title > Heading' gives each chunk its context and improves ranking.",
+    findings: ["LOW_EVIDENCE_RECALL"],
+    kind: "config",
+    patch: { chunking: { strategy: "section", size: 600, overlap: 1 } },
+  };
+}
+
+function widerRetrieval(topK: number): Proposal {
+  return {
+    id: `retrieval:topk-${topK + 2}`,
+    title: `Retrieval: topK ${topK} -> ${topK + 2}`,
+    rationale: "Evidence is still missing; retrieve more chunks.",
+    findings: ["LOW_EVIDENCE_RECALL"],
+    kind: "config",
+    patch: { retrieval: { topK: topK + 2 } },
+  };
+}
+
+/** One step at a time: better chunks first, more chunks only when the chunking is already good. */
 function improveChunking({ config, has }: RuleContext): Proposal | undefined {
-  if (has("LOW_EVIDENCE_RECALL")) {
-    const chunking = config.chunking;
-    if (chunking.strategy === "fixed") {
-      return {
-        id: "chunking:sentence-300",
-        title: "Chunking: sentence-aware, 300 characters, 1 sentence overlap",
-        rationale: "Fixed windows cut facts in half. Whole sentences keep a fact in one chunk.",
-        findings: ["LOW_EVIDENCE_RECALL"],
-        kind: "config",
-        patch: {
-          chunking: { strategy: "sentence", size: 300, overlap: 1 },
-          retrieval: { topK: Math.max(config.retrieval.topK, 3) },
-        },
-      };
-    } else if (chunking.strategy === "sentence") {
-      return {
-        id: "chunking:section-600",
-        title: "Chunking: section-aware with title and heading prefix",
-        rationale: "Prefixing 'Title > Heading' gives each chunk its context and improves ranking.",
-        findings: ["LOW_EVIDENCE_RECALL"],
-        kind: "config",
-        patch: { chunking: { strategy: "section", size: 600, overlap: 1 } },
-      };
-    } else if (config.retrieval.topK < 6) {
-      return {
-        id: `retrieval:topk-${config.retrieval.topK + 2}`,
-        title: `Retrieval: topK ${config.retrieval.topK} -> ${config.retrieval.topK + 2}`,
-        rationale: "Evidence is still missing; retrieve more chunks.",
-        findings: ["LOW_EVIDENCE_RECALL"],
-        kind: "config",
-        patch: { retrieval: { topK: config.retrieval.topK + 2 } },
-      };
-    }
+  if (!has("LOW_EVIDENCE_RECALL")) {
+    return undefined;
   }
-  return undefined;
+  const { topK } = config.retrieval;
+  if (config.chunking.strategy === "fixed") {
+    return sentenceChunking(topK);
+  }
+  if (config.chunking.strategy === "sentence") {
+    return sectionChunking();
+  }
+  return topK < 6 ? widerRetrieval(topK) : undefined;
 }
 
 function enableReranking({ config, codes, has }: RuleContext): Proposal | undefined {

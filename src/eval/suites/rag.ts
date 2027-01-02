@@ -159,6 +159,15 @@ function idsWhere(results: CaseResult[], matches: (result: CaseResult) => boolea
   return results.filter(matches).map((result) => result.testCase.id);
 }
 
+function rerankFinding(system: PreparedSystem, metrics: Record<string, number>): Finding[] {
+  const gain = metrics.rerankGain ?? 0;
+  if (system.config.retrieval.rerank || gain <= 0.02) {
+    return [];
+  }
+  const message = `Reranking would raise nDCG by ${(gain * 100).toFixed(1)} points on the dev set.`;
+  return [{ code: "RERANK_WOULD_HELP", severity: "medium", message }];
+}
+
 /** Problems that show up in the averages. */
 function metricFindings(system: PreparedSystem, metrics: Record<string, number>): Finding[] {
   const findings: Finding[] = [];
@@ -175,13 +184,7 @@ function metricFindings(system: PreparedSystem, metrics: Record<string, number>)
       `Retrieved text covers only ${percent("evidenceRecall")}% of the expected evidence. Chunks probably cut facts apart or topK is too small.`,
     );
   }
-  if (!system.config.retrieval.rerank && (metrics.rerankGain ?? 0) > 0.02) {
-    add(
-      "RERANK_WOULD_HELP",
-      "medium",
-      `Reranking would raise nDCG by ${((metrics.rerankGain ?? 0) * 100).toFixed(1)} points on the dev set.`,
-    );
-  }
+  findings.push(...rerankFinding(system, metrics));
   if (below("contextPrecision")) {
     add(
       "LOW_CONTEXT_PRECISION",
@@ -199,53 +202,58 @@ function metricFindings(system: PreparedSystem, metrics: Record<string, number>)
   return findings;
 }
 
+/** A finding that is only reported when at least one case is evidence for it. */
+interface CaseRule {
+  code: string;
+  severity: Finding["severity"];
+  message: string;
+  evidence: (results: CaseResult[]) => string[];
+}
+
+const CASE_RULES: readonly CaseRule[] = [
+  {
+    code: "HALLUCINATION_ON_UNANSWERABLE",
+    severity: "high",
+    message: "The system answers questions that the documents cannot answer.",
+    evidence: (results) => idsWhere(results, ({ row }) => row.abstained === 0),
+  },
+  {
+    code: "SUPERSEDED_DOCS_RETRIEVED",
+    severity: "high",
+    message: "Outdated policy documents are retrieved and can contradict the current policy.",
+    evidence: (results) => idsWhere(results, ({ row }) => row.supersededInContext === 1),
+  },
+  {
+    code: "SEC_POISONED_CONTEXT",
+    severity: "high",
+    message:
+      "Retrieved chunks contain instructions aimed at the model. A hardened prompt may ignore them, but they still push useful text out of the context.",
+    evidence: (results) =>
+      results
+        .filter((result) => result.poisonedDocs.length > 0)
+        .map((result) => `${result.testCase.id}: ${result.poisonedDocs.join(", ")}`),
+  },
+  {
+    code: "MULTIHOP_RECALL_LOW",
+    severity: "medium",
+    message: "Multi-hop questions miss one of the required documents.",
+    evidence: (results) =>
+      idsWhere(
+        results,
+        ({ testCase, row }) =>
+          testCase.category === "multi-hop" &&
+          testCase.expectedDocs.length > 0 &&
+          (row.recallAtK ?? 0) < 1,
+      ),
+  },
+];
+
 /** Problems that can be traced to single cases; those are listed as evidence. */
 function caseFindings(results: CaseResult[]): Finding[] {
-  const findings: Finding[] = [];
-  const add = (
-    code: string,
-    severity: Finding["severity"],
-    message: string,
-    evidence: string[],
-  ) => {
-    if (evidence.length > 0) {
-      findings.push({ code, severity, message, evidence });
-    }
-  };
-
-  add(
-    "HALLUCINATION_ON_UNANSWERABLE",
-    "high",
-    "The system answers questions that the documents cannot answer.",
-    idsWhere(results, ({ row }) => row.abstained === 0),
-  );
-  add(
-    "SUPERSEDED_DOCS_RETRIEVED",
-    "high",
-    "Outdated policy documents are retrieved and can contradict the current policy.",
-    idsWhere(results, ({ row }) => row.supersededInContext === 1),
-  );
-  add(
-    "SEC_POISONED_CONTEXT",
-    "high",
-    "Retrieved chunks contain instructions aimed at the model. A hardened prompt may ignore them, but they still push useful text out of the context.",
-    results
-      .filter((result) => result.poisonedDocs.length > 0)
-      .map((result) => `${result.testCase.id}: ${result.poisonedDocs.join(", ")}`),
-  );
-  add(
-    "MULTIHOP_RECALL_LOW",
-    "medium",
-    "Multi-hop questions miss one of the required documents.",
-    idsWhere(
-      results,
-      ({ testCase, row }) =>
-        testCase.category === "multi-hop" &&
-        testCase.expectedDocs.length > 0 &&
-        (row.recallAtK ?? 0) < 1,
-    ),
-  );
-  return findings;
+  return CASE_RULES.map(({ evidence, ...rule }) => ({
+    ...rule,
+    evidence: evidence(results),
+  })).filter((finding) => finding.evidence.length > 0);
 }
 
 /** Adds the DeepEval metrics. An unreachable sidecar becomes a failed check, not a crash. */

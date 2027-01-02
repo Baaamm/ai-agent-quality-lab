@@ -1,7 +1,6 @@
 import pytest
-from optuna.trial import FixedTrial
-
 import tune
+from optuna.trial import FixedTrial
 
 PARAMS = {"learning_rate": 0.0002, "lora_r": 8, "lora_dropout": 0.05, "epochs": 3}
 

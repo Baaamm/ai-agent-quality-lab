@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, type LabSettings } from "../config/lab-settings.js";
 import { applyPatch, type SystemConfig } from "../config/system-config.js";
 import type { GoldenCase } from "../eval/golden.js";
 import { augmentGolden } from "../eval/suites/goldenquality.js";
+import type { ChatClient } from "../llm/types.js";
 import { BudgetExhausted } from "./budget.js";
 import { type EvalContext, type Evaluation, evaluate, type Summary } from "./evaluate.js";
 import { askAdvisor, historyFromRounds } from "./llm-advisor.js";
@@ -203,46 +204,56 @@ function chooseArea(settings: LabSettings, candidates: Proposal[]): AreaProposal
   return { area, proposals: usable.filter((proposal) => areaOf(proposal) === area) };
 }
 
+const rulesFallback = (advisorNotes: string[]): Selection => ({
+  picked: undefined,
+  source: "rules-fallback",
+  advisorNotes,
+});
+
+/** Sends the advisor what it needs to know about this round. */
+function requestAdvice(simulation: Simulation, current: Evaluation, client: ChatClient) {
+  const { settings, rounds, rejected } = simulation;
+  const { model, maxProposals, historyLimit } = settings.optimizer.llm;
+  simulation.advisorCalls += 1;
+  return askAdvisor({
+    client,
+    model,
+    config: current.config,
+    findings: current.findings,
+    history: historyFromRounds(rounds),
+    rejected,
+    maxProposals,
+    historyLimit,
+  });
+}
+
 /** Asks the advisor model. Returns nothing to pick if it has no usable answer. */
 async function askForProposals(
   simulation: Simulation,
   current: Evaluation,
   rules: Proposal[],
 ): Promise<Selection> {
-  const { ctx, settings, rounds, rejected } = simulation;
-  const advisorSettings = settings.optimizer.llm;
-  const fallback = (advisorNotes: string[]): Selection => ({
-    picked: undefined,
-    source: "rules-fallback",
-    advisorNotes,
-  });
-  const advisor = ctx.backends.makeAdvisor?.(advisorSettings.model);
+  const { ctx, settings } = simulation;
+  const advisor = ctx.backends.makeAdvisor?.(settings.optimizer.llm.model);
   if (advisor === undefined) {
-    return fallback(["no advisor model available, the rules took over"]);
+    return rulesFallback(["no advisor model available, the rules took over"]);
   }
 
   try {
-    simulation.advisorCalls += 1;
-    const answer = await askAdvisor({
-      client: advisor,
-      model: advisorSettings.model,
-      config: current.config,
-      findings: current.findings,
-      history: historyFromRounds(rounds),
-      rejected,
-      maxProposals: advisorSettings.maxProposals,
-      historyLimit: advisorSettings.historyLimit,
-    });
+    const answer = await requestAdvice(simulation, current, advisor);
     // Test-data growth is not a configuration change, so it stays with the rules.
     const goldenRules = rules.filter((proposal) => proposal.kind === "golden");
     const picked = chooseArea(settings, [...answer.proposals, ...goldenRules]);
     if (picked?.proposals.some((proposal) => proposal.id.startsWith("llm:"))) {
       return { picked, source: "llm", advisorNotes: answer.notes };
     }
-    return fallback([...answer.notes, "no usable proposal from the model, the rules took over"]);
+    return rulesFallback([
+      ...answer.notes,
+      "no usable proposal from the model, the rules took over",
+    ]);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    return fallback([`advisor failed (${why.slice(0, 120)}), the rules took over`]);
+    return rulesFallback([`advisor failed (${why.slice(0, 120)}), the rules took over`]);
   }
 }
 

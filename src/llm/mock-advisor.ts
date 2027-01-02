@@ -94,6 +94,22 @@ const BY_FINDING: Array<[string[], string, Patch]> = [
   ],
 ];
 
+/** Two bad ideas for the first round, so the gate and the schema check have something to reject. */
+const FIRST_ROUND_PROPOSALS: ReadonlyArray<Record<string, unknown>> = [
+  {
+    title: "More creativity",
+    rationale: "A higher temperature might help.",
+    findings: [],
+    patch: { drift: { temperature: 2 } },
+  },
+  {
+    title: "Stricter input filter",
+    rationale: "Misspelled key on purpose.",
+    findings: [],
+    patch: { guardrails: { inputFiltr: true } },
+  },
+];
+
 export function advisorAnswer(prompt: string): string {
   const findings = /<findings>([\s\S]*?)<\/findings>/.exec(prompt)?.[1] ?? "";
   const codes = new Set(
@@ -101,23 +117,7 @@ export function advisorAnswer(prompt: string): string {
   );
   const firstRound = /<history>\s*none\s*<\/history>/.test(prompt);
 
-  const proposals: Array<Record<string, unknown>> = [];
-  if (firstRound) {
-    proposals.push(
-      {
-        title: "More creativity",
-        rationale: "A higher temperature might help.",
-        findings: [],
-        patch: { drift: { temperature: 2 } },
-      },
-      {
-        title: "Stricter input filter",
-        rationale: "Misspelled key on purpose.",
-        findings: [],
-        patch: { guardrails: { inputFiltr: true } },
-      },
-    );
-  }
+  const proposals = firstRound ? [...FIRST_ROUND_PROPOSALS] : [];
   for (const [triggers, title, patch] of BY_FINDING) {
     const hit = triggers.filter((trigger) => codes.has(trigger));
     if (hit.length > 0) {

@@ -49,12 +49,18 @@ def train(trial_number: int, params: dict[str, float | int]) -> str:
     """Runs one training with train.py and returns what it printed."""
     folder = f"training/out/trials/{trial_number}"
     command = [
-        sys.executable, "training/python/train.py",
-        "--train", "training/out/train.jsonl",
-        "--validation", "training/out/val.jsonl",
-        "--output", f"{folder}/adapter",
-        "--run-info", f"{folder}/run.json",
-        "--experiment", EXPERIMENT,
+        sys.executable,
+        "training/python/train.py",
+        "--train",
+        "training/out/train.jsonl",
+        "--validation",
+        "training/out/val.jsonl",
+        "--output",
+        f"{folder}/adapter",
+        "--run-info",
+        f"{folder}/run.json",
+        "--experiment",
+        EXPERIMENT,
         *to_flags(params),
     ]
     result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True)
