@@ -75,7 +75,8 @@ people". The bot has to ask again for 3 people instead of booking.
   with **Langfuse**, **Prometheus/Grafana** and **VictoriaLogs**.
 * **Full lifecycle and small-model training:** a stateful booking bot (releases through pull requests and
   `semantic-release`, optional **LiteLLM** gateway) and an experimental **LoRA fine-tuning pipeline**
-  (Label Studio, PEFT/SmolLM2, Optuna, MLflow); the tuned model passes its gate on a small test set of 29 messages.
+  (Label Studio, PEFT/SmolLM2, Optuna, MLflow); the tuned model got 35 of 40 on an end test that neither its
+  training nor the search for its settings used.
 
 ## Quick start
 
@@ -100,8 +101,9 @@ More in [Running it](docs/lab.md#running-it) and [Travel bot](docs/travel-bot.md
 
 **Intent classification of the travel bot, real models** (2026-12-30):
 
-* **End test:** 40 single questions, 10 per intent. They are used neither for training nor for optimizing a prompt
-  and give the final score.
+* **End test:** 40 single questions, 10 per intent. They are not used for training, and no prompt is written from
+  them. The acceptance gate of the prompt optimizer does read them: it rejects a new prompt if this score drops, so
+  for an optimized prompt the number is not a fully independent measurement.
 * **Hold-out:** 14 conversations with the whole bot, including safety cases. The optimizer never learns from them;
   the gate uses them to decide whether a change is accepted.
 

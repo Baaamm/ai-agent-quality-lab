@@ -26,7 +26,7 @@ control:
 |---|---|---|
 | Training questions | 160 (136 train, 24 validation) | LoRA training |
 | Optimizer questions | 157 of the 160 (31 to learn from, 126 to select) | prompt optimization |
-| End test | 40 questions, 10 per intent | final score, not used for training or optimization |
+| End test | 40 questions, 10 per intent | final score; not used to train or to write prompts, but read by the acceptance gate |
 | Hold-out conversations | 14 | the whole bot, including safety cases |
 
 ## Method
