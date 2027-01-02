@@ -307,18 +307,21 @@ the second run changes anything. Details, limits and the lock-out warning are in
 | yamllint (strict), actionlint with shellcheck, tflint, `tofu fmt`, `make -n` | **passed** |
 | App with the cluster config: `/health`, `/ask`, `/metrics`; unit test for metrics; full test suite | **passed** locally |
 | Chainsaw tests: `chainsaw lint` on all five tests and the configuration; desired-state files match the rendered chart; test pods pass the Kyverno policies | **passed** (Chainsaw 0.2.15) |
-| Chainsaw tests against a live cluster | **not run** |
+| Chainsaw tests against a live cluster (kind) | **passed** on GitHub, 2027-01-02 (`k8s` workflow) |
 | Ansible role: `ansible-lint` (production profile), syntax check; applied for real on Ubuntu 24.04 in a container: first run changes, second run `changed=0`, `verify.yml` passes, drift is detected | **passed** (ansible-core 2.22.1, ansible-lint 26.11.1). The container has no systemd, so the auditd service, the firewall unit and the AppArmor checks were not exercised |
 | Firewall rules: `nft -c` syntax check, loaded in a throw-away network namespace, reload is atomic; between two namespaces the allowed port connects, another port times out, ping works, and without the table the port connects | **passed** |
-| Ansible workflow on a GitHub runner | **not run** |
-| `helm lint`, `helm template` with the real Helm | **not run**: Helm could not be downloaded where this was built. The chart uses only simple template features (values, include, toYaml, nindent, quote, a checksum); CI is the first real render |
-| `tofu init`, `tofu validate`, `tofu test` | **not run**: the provider registry was not reachable where this was built |
-| Trivy | **not run** |
-| kind, Cilium, Kyverno in the cluster, Argo CD, logging, Prometheus, Falco | **not run** |
+| Ansible workflow on a GitHub runner: role applied twice without changes the second time, hardened state verified | **passed** on GitHub, 2026-12-29 |
+| `helm lint`, `helm template` with the real Helm | **passed** on GitHub, 2027-01-02 (`k8s` workflow) |
+| `tofu init` (without a backend), `tofu validate`, `tofu test` | **passed** on GitHub, 2027-01-02 (`k8s` workflow) |
+| Trivy misconfiguration scan of the chart | **passed** on GitHub, 2027-01-02 (`k8s` workflow) |
+| kind, Cilium, Kyverno, logging and Prometheus in the cluster | **passed** on GitHub, 2027-01-02 (`k8s` workflow) |
+| Argo CD deploys the travel bot and the monitoring from Git (kind, `travelbot-simulate` workflow) | **passed** on GitHub, 2027-01-02 |
+| Falco in a cluster | **not run** |
 | LLM gateway: chart rendered with and without the gateway (without: identical to before), 18 of 19 resources schema-valid, kube-linter, shellcheck on the two scripts | **passed** (own renderer, kubeconform 0.6.7, kube-linter 0.7.6; the Cilium policy has no schema and was skipped) |
 | LLM gateway test workflow: actionlint, yamllint, shellcheck on `test.sh`, the fake provider run on its own (counts, both failure switches), the metric and Prometheus helper functions against local stand-ins, test values rendered and schema-checked | **passed** |
-| LLM gateway in a cluster: start, migrations, cache hit, fallback, virtual key, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **not run**: the image registry was not reachable where this was built, and GitHub Actions minutes were used up. This is the first thing to run |
-| Network, log and evaluation-job checks in CI | **not run** |
+| LLM gateway in a cluster with a fake provider: start, cache hit, fallback, virtual key and limit, network rule, metrics port, Prometheus scrape, Kyverno admission (`travelbot-gateway` workflow) | **passed** on GitHub, 2027-01-01 |
+| LLM gateway with a live Groq account | **not run** |
+| Network, log and evaluation-job checks in CI (Chainsaw tests 03 to 05) | **passed** on GitHub, 2027-01-02 (`k8s` workflow) |
 | Queue mode in a kind cluster, with and without the LLM gateway (`travelbot-queue` workflow): scale from and to zero, a booking across two worker pods, 20 messages at once, logs in VictoriaLogs | **passed** on GitHub, 2027-01-01 |
 | Queue mode: 8 active and 8 waiting messages start 4 workers (slow fake model, `travelbot-queue` workflow) | **passed** on GitHub, 2027-01-01 |
 | Queue mode under lasting load | **not run** |
