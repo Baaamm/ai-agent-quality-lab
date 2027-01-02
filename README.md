@@ -1,6 +1,7 @@
 # ai-agent-quality-lab
 
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6) ![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
+[![CI](https://github.com/Baaamm/ai-agent-quality-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Baaamm/ai-agent-quality-lab/actions/workflows/ci.yml) [![kubernetes](https://github.com/Baaamm/ai-agent-quality-lab/actions/workflows/k8s.yml/badge.svg?branch=main)](https://github.com/Baaamm/ai-agent-quality-lab/actions/workflows/k8s.yml)
 
 **End-to-end AI agent architecture, closed-loop optimization, and hardened deployment, reproducible offline or run as a full stack.**
 
@@ -62,12 +63,14 @@ model is not used in the bot yet. Models, setup and limits:
 
 ## Runs entirely on GitHub
 
-No GPU, no cloud account, no server of my own. Every workflow runs on a standard GitHub-hosted runner:
+Training, tests and deployment run as pipelines in [GitHub Actions](https://github.com/Baaamm/ai-agent-quality-lab/actions).
+**You do not need a local environment**, a GPU, a cloud account or a server. Every workflow runs on a standard
+GitHub-hosted runner:
 
 | What | On the runner |
 |---|---|
 | LoRA fine-tuning | 6 to 9 minutes on a CPU ([details](training/README.md#running-it-on-github)) |
-| Kubernetes cluster | created, tested and gone after the job |
+| Deployment | OpenTofu builds a Kubernetes cluster, Argo CD deploys the bot and the monitoring, tests run, then the cluster is gone ([details](deploy/README.md#run-it-on-github)) |
 | Evaluation and security scans | on every pull request |
 | Release | versioned, built, scanned and signed automatically |
 
@@ -82,6 +85,11 @@ Each workflow or Compose file starts only the parts it needs. The [LLM gateway](
 [queue mode](docs/travel-bot.md#queue-mode) are optional and off by default.
 
 ## Quick start
+
+**Without installing anything:** open [Actions](https://github.com/Baaamm/ai-agent-quality-lab/actions) and look at the
+finished runs, or fork the repository, enable Actions and press **Run workflow**.
+
+**On your machine (optional):**
 
 ```bash
 # offline: mock model, no API keys, no Docker
