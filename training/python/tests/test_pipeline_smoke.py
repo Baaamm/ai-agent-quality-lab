@@ -18,13 +18,20 @@ def test_train_merge_and_predict(tiny_model_dir, chat_files, tmp_path):
 
     train.main(
         [
-            "--train", str(train_file),
-            "--validation", str(validation_file),
-            "--base-model", str(tiny_model_dir),
-            "--output", str(adapter),
-            "--run-info", str(run_info),
-            "--epochs", "1",
-            "--batch-size", "4",
+            "--train",
+            str(train_file),
+            "--validation",
+            str(validation_file),
+            "--base-model",
+            str(tiny_model_dir),
+            "--output",
+            str(adapter),
+            "--run-info",
+            str(run_info),
+            "--epochs",
+            "1",
+            "--batch-size",
+            "4",
             "--no-mlflow",
         ]
     )
@@ -33,7 +40,14 @@ def test_train_merge_and_predict(tiny_model_dir, chat_files, tmp_path):
 
     merged = tmp_path / "merged"
     subprocess.run(
-        [sys.executable, str(HERE / "merge_adapter.py"), "--adapter", str(adapter), "--output", str(merged)],
+        [
+            sys.executable,
+            str(HERE / "merge_adapter.py"),
+            "--adapter",
+            str(adapter),
+            "--output",
+            str(merged),
+        ],
         check=True,
         cwd=HERE,
     )
@@ -43,14 +57,23 @@ def test_train_merge_and_predict(tiny_model_dir, chat_files, tmp_path):
     predictions_file = tmp_path / "predictions.json"
     subprocess.run(
         [
-            sys.executable, str(HERE / "predict.py"),
-            "--model", str(merged),
-            "--data", str(validation_file),
-            "--output", str(predictions_file),
+            sys.executable,
+            str(HERE / "predict.py"),
+            "--model",
+            str(merged),
+            "--data",
+            str(validation_file),
+            "--output",
+            str(predictions_file),
         ],
         check=True,
         cwd=HERE,
     )
     predictions = json.loads(predictions_file.read_text())
-    assert set(predictions) == {"Can I cancel?", "Book R1 for 2 people", "Search a trip to Rome", "Hello there"}
+    assert set(predictions) == {
+        "Can I cancel?",
+        "Book R1 for 2 people",
+        "Search a trip to Rome",
+        "Hello there",
+    }
     assert all(value in (*LABELS, "error") for value in predictions.values())

@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import gepa
-
 from adapter import COMPONENT, Classify, IntentPromptAdapter, Question
 from writer import GROQ_BASE_URL, ChatWriter
 

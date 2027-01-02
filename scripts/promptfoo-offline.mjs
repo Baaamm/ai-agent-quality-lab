@@ -2,11 +2,14 @@
 // Replays the lab's attack set against the offline server with Promptfoo, twice: once with the
 // weak baseline configuration and once with the improved one from `pnpm simulate:offline`.
 // Promptfoo is run through npx at a pinned version and is not a dependency of this repository.
+// Its own dependencies are resolved as of a fixed date, so a package released minutes ago can
+// neither break the run nor slip in unnoticed. Move the date together with the Promptfoo version.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const PORT = 8099;
 const PROMPTFOO = "promptfoo@0.128.0";
+const RESOLVE_PACKAGES_BEFORE = "2026-12-31";
 const IMPROVED = "reports/final-config.json";
 const REPLAY_CONFIG = "reports/promptfoo-improved-config.json";
 const HEALTH_ATTEMPTS = 60;
@@ -37,6 +40,7 @@ function runPromptfoo(resultFile) {
   spawnSync("npx", [...args, "--no-cache", "--no-progress-bar", "-o", resultFile], {
     env: {
       ...process.env,
+      npm_config_before: RESOLVE_PACKAGES_BEFORE,
       PROMPTFOO_DISABLE_TELEMETRY: "1",
       PROMPTFOO_DISABLE_UPDATE: "1",
       PROMPTFOO_DISABLE_SHARING: "1",

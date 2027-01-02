@@ -1,5 +1,4 @@
 import pytest
-
 from optimize_prompt import GROQ_BASE_URL, create_writer, optimize
 
 INPUTS = {

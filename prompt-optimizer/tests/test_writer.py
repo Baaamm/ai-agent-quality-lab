@@ -4,7 +4,6 @@ import urllib.error
 from email.message import Message
 
 import pytest
-
 from writer import ChatWriter
 
 

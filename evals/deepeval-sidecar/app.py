@@ -45,7 +45,7 @@ class OpenAICompatibleJudge(DeepEvalBaseLLM):
         self._headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
         super().__init__(model)
 
-    def load_model(self) -> "OpenAICompatibleJudge":
+    def load_model(self) -> OpenAICompatibleJudge:
         return self
 
     def _body(self, prompt: str, schema: type[BaseModel] | None) -> dict[str, Any]:
@@ -144,7 +144,7 @@ def evaluate(payload: EvaluateRequest) -> dict[str, Any]:
                 scores[name] = float(metric.score) if metric.score is not None else None
                 if getattr(metric, "reason", None):
                     reasons[name] = str(metric.reason)
-            except Exception as error:  # one failing metric must not abort the whole run
+            except Exception as error:  # noqa: BLE001 - one failing metric must not abort the whole run
                 scores[name] = None
                 reasons[name] = f"error: {error}"[:300]
         results.append({"id": case.id, "scores": scores, "reasons": reasons})

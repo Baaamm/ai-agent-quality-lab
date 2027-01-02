@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Self
 
 
 def file_sha256(path: str | Path) -> str:
@@ -22,7 +23,7 @@ class RunTracker:
             mlflow.set_experiment(experiment)
             self._mlflow = mlflow
 
-    def __enter__(self) -> "RunTracker":
+    def __enter__(self) -> Self:
         if self._mlflow:
             self.run_id = self._mlflow.start_run().info.run_id
         return self
