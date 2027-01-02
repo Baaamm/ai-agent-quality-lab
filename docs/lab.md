@@ -42,6 +42,22 @@ The suites here are small teaching versions. [`docs/TOOLS.md`](TOOLS.md) maps ea
 
 ## How the system improves itself
 
+One round, step by step:
+
+| Step | What happens | Why |
+|---|---|---|
+| 1. Measure | Test suites run questions, conversations and attacks against the assistant. | A number instead of a gut feeling. |
+| 2. Find | Each problem becomes a finding, for example "answers vary between identical runs". | It says what to fix. |
+| 3. Change | The optimizer proposes a change to the configuration: chunking, retrieval, prompt, guardrails or temperature. It never changes code. | Small changes can be checked and undone. |
+| 4. Check | The tests run again, including a hold-out set that never produces findings. | So the optimizer cannot just learn the test. |
+| 5. Decide | A gate keeps the change only if the score rises, no security or red-team check gets worse and the hold-out results hold up. | A better average must not hide a new hole. |
+
+**Example, round 1 of the offline run:** identical questions got different answers. The proposal was to lower the
+temperature from 0.7 to 0. The overall score rose from 43.4% to 44.6%, so the change was kept. After ten rounds the
+score is 92.5%. Some findings are still open and are left for a person ([all rounds](../examples/rounds/)).
+
+The loop in detail:
+
 ```
 evaluate(config)  ->  findings  ->  optimizer proposes changes  ->  evaluate(candidate)
        ^                                                                   |
