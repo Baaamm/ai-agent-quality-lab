@@ -4,6 +4,7 @@ import { loadConfig } from "../travelbot/config.js";
 import { CasesSchema } from "../travelbot/evaluate.js";
 import { systemPrompt } from "../travelbot/prompt.js";
 import { classifyWithOllama } from "../travelbot/understand.js";
+import { parseNumber, parseShare } from "../util/number.js";
 import { buildProvenance, contentHash, ollamaDigest, type Provenance } from "../util/provenance.js";
 import {
   agreement,
@@ -179,67 +180,77 @@ async function evalProvenance(
   });
 }
 
-async function evaluateModels(options: {
+interface EvalOptions {
   baseModel: string;
   tunedModel: string;
   minAccuracy: number;
   minAgreement: number;
   logMlflow: boolean;
-}): Promise<void> {
-  const testSet = readTestSet();
+}
+
+/** Everything the tuned model has to be at least as good as. */
+function scoreBaselines(
+  baseModel: string,
+  testSet: readonly LabeledText[],
+): Promise<ContenderResult[]> {
   const fewShot = buildFewShotSystem(botPrompt(), readLabeledChat(PATHS.train));
-  const baselines = await Promise.all(
-    [
-      rulesContender(),
-      ollamaContender(`${options.baseModel} zero-shot`, options.baseModel),
-      ollamaContender(`${options.baseModel} few-shot`, options.baseModel, fewShot),
-    ].map((contender) => scoreContender(contender, testSet)),
-  );
-  const tuned = await scoreContender(
-    ollamaContender(`${options.tunedModel} (LoRA)`, options.tunedModel),
-    testSet,
-  );
+  const contenders = [
+    rulesContender(),
+    ollamaContender(`${baseModel} zero-shot`, baseModel),
+    ollamaContender(`${baseModel} few-shot`, baseModel, fewShot),
+  ];
+  return Promise.all(contenders.map((contender) => scoreContender(contender, testSet)));
+}
 
-  const pythonPredictions = readJson(PATHS.pythonPredictions, z.record(z.string(), z.string()));
-  const gate = decideGate({
-    tuned,
-    baselines,
-    minAccuracy: options.minAccuracy,
-    agreementWithPython: agreement(pythonPredictions, tuned.predictions),
-    minAgreement: options.minAgreement,
-  });
-
-  const results = [...baselines, tuned];
-  console.log(formatTable(results));
+function readOpenPoints(): string[] {
   const labels = readJson(
     PATHS.dataReport,
     z.object({ reviewedByHuman: z.number(), acceptedWithoutReview: z.number() }),
   );
-  const notCovered = openPoints(labels);
-  console.log(`Not covered:\n- ${notCovered.join("\n- ")}`);
-  const provenance = await evalProvenance(testSet, [options.baseModel, options.tunedModel]);
-  writeJson(PATHS.evalReport, {
-    testSize: testSet.length,
-    results,
-    gate,
-    notCovered,
-    provenance,
-  });
-  if (options.logMlflow) {
-    await logToMlflow(results).catch((error: unknown) => {
-      console.warn(`Not logged to MLflow: ${error instanceof Error ? error.message : error}`);
-    });
-  }
-  if (!gate.passed) {
-    console.error(`GATE FAILED:\n- ${gate.reasons.join("\n- ")}`);
-    process.exitCode = 1;
-    return;
-  }
-  console.log("Gate passed: the tuned model is not worse than any baseline.");
+  return openPoints(labels);
 }
 
-async function main(): Promise<void> {
-  const { positionals, values } = parseArgs({
+/** MLflow is optional: a missing server must not change the result of the gate. */
+async function tryLogToMlflow(results: readonly ContenderResult[]): Promise<void> {
+  try {
+    await logToMlflow(results);
+  } catch (error) {
+    console.warn(`Not logged to MLflow: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+function announceGate(gate: ReturnType<typeof decideGate>): void {
+  if (gate.passed) {
+    console.log("Gate passed: the tuned model is not worse than any baseline.");
+    return;
+  }
+  console.error(`GATE FAILED:\n- ${gate.reasons.join("\n- ")}`);
+  process.exitCode = 1;
+}
+
+async function evaluateModels(options: EvalOptions): Promise<void> {
+  const { baseModel, tunedModel, minAccuracy, minAgreement } = options;
+  const testSet = readTestSet();
+  const baselines = await scoreBaselines(baseModel, testSet);
+  const tuned = await scoreContender(ollamaContender(`${tunedModel} (LoRA)`, tunedModel), testSet);
+  const pythonPredictions = readJson(PATHS.pythonPredictions, z.record(z.string(), z.string()));
+  const agreementWithPython = agreement(pythonPredictions, tuned.predictions);
+  const gate = decideGate({ tuned, baselines, minAccuracy, agreementWithPython, minAgreement });
+
+  const results = [...baselines, tuned];
+  console.log(formatTable(results));
+  const notCovered = readOpenPoints();
+  console.log(`Not covered:\n- ${notCovered.join("\n- ")}`);
+  const provenance = await evalProvenance(testSet, [baseModel, tunedModel]);
+  writeJson(PATHS.evalReport, { testSize: testSet.length, results, gate, notCovered, provenance });
+  if (options.logMlflow) {
+    await tryLogToMlflow(results);
+  }
+  announceGate(gate);
+}
+
+function parseCommandLine() {
+  return parseArgs({
     allowPositionals: true,
     options: {
       model: { type: "string" },
@@ -254,6 +265,26 @@ async function main(): Promise<void> {
       "log-mlflow": { type: "boolean", default: false },
     },
   });
+}
+
+type CliValues = ReturnType<typeof parseCommandLine>["values"];
+
+const dataOptions = (values: CliValues) => ({
+  acceptUnreviewed: values["accept-unreviewed"],
+  validationShare: parseShare(values["validation-share"], "--validation-share"),
+  seed: parseNumber(values.seed, "--seed"),
+});
+
+const evalOptions = (values: CliValues): EvalOptions => ({
+  baseModel: values["base-model"],
+  tunedModel: values["tuned-model"],
+  minAccuracy: parseShare(values["min-accuracy"], "--min-accuracy"),
+  minAgreement: parseShare(values["min-agreement"], "--min-agreement"),
+  logMlflow: values["log-mlflow"],
+});
+
+async function main(): Promise<void> {
+  const { positionals, values } = parseCommandLine();
   switch (positionals[0]) {
     case "label":
       return label({ model: values.model });
@@ -262,19 +293,9 @@ async function main(): Promise<void> {
     case "review-export":
       return reviewExport();
     case "data":
-      return buildData({
-        acceptUnreviewed: values["accept-unreviewed"],
-        validationShare: Number(values["validation-share"]),
-        seed: Number(values.seed),
-      });
+      return buildData(dataOptions(values));
     case "eval":
-      return evaluateModels({
-        baseModel: values["base-model"],
-        tunedModel: values["tuned-model"],
-        minAccuracy: Number(values["min-accuracy"]),
-        minAgreement: Number(values["min-agreement"]),
-        logMlflow: values["log-mlflow"],
-      });
+      return evaluateModels(evalOptions(values));
     default:
       throw new Error("Commands: label, review-import, review-export, data, eval");
   }

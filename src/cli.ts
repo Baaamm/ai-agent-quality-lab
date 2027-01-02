@@ -12,6 +12,7 @@ import { createLiveBackends, createOfflineBackends } from "./eval/system.js";
 import { GOLDEN_COMMANDS, runGoldenCommand } from "./golden-cli.js";
 import { createLangfuseTracer } from "./obs/langfuse.js";
 import { NoopTracer } from "./obs/tracer.js";
+import { parseCount } from "./util/number.js";
 
 const COMMANDS: Record<string, (context: CommandContext) => Promise<void>> = {
   ingest: ingestCommand,
@@ -69,7 +70,7 @@ async function runGolden(
     reportDir: REPORT_DIR,
     env,
     file: values.file,
-    limit: Number(values.limit),
+    limit: parseCount(values.limit ?? "100", "--limit"),
   });
 }
 

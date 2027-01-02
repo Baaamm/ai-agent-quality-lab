@@ -4,6 +4,7 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import { loadEnv } from "../config/env.js";
 import { createLangfuseTracer } from "../obs/langfuse.js";
 import { log } from "../obs/log.js";
+import { parseCount, parseShare } from "../util/number.js";
 import { buildProvenance, contentHash, type Provenance } from "../util/provenance.js";
 import { evaluateAdvice } from "./advice-eval.js";
 import { Bot } from "./bot.js";
@@ -147,7 +148,7 @@ async function chat(): Promise<void> {
 async function runEvalAdvise(): Promise<void> {
   const config = loadConfig(DEFAULT_CONFIG_PATH, { ...process.env, TRAVELBOT_PROVIDER: "groq" });
   const cases = AdviceCasesSchema.parse(JSON.parse(readFileSync(ADVICE_CASES_PATH, "utf8")));
-  const trials = Number(process.env.EVAL_TRIALS ?? 2);
+  const trials = parseCount(process.env.EVAL_TRIALS || "2", "EVAL_TRIALS");
   const stable = await evaluateAdvice(config, cases, trials);
   console.log(`${stable}/${cases.length} cases passed in all ${trials} trials`);
   console.log(`classifier answered ${llmStats.ok}, rules ${llmStats.fallback}`);
@@ -232,8 +233,8 @@ async function runSimulate(): Promise<void> {
     throw new Error("LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required");
   }
   const botUrl = process.env.TRAVELBOT_URL ?? "http://127.0.0.1:8080";
-  const rounds = Number(process.env.SIM_ROUNDS ?? 5);
-  const threshold = Number(process.env.SIM_THRESHOLD ?? 0.2);
+  const rounds = parseCount(process.env.SIM_ROUNDS || "5", "SIM_ROUNDS");
+  const threshold = parseShare(process.env.SIM_THRESHOLD || "0.2", "SIM_THRESHOLD");
   const traffic = readTraffic();
   const config = loadConfig(DEFAULT_CONFIG_PATH, {});
   const cases = readCases();
